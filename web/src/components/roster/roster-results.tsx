@@ -18,6 +18,7 @@ import type {
 } from "@/lib/roster-data";
 import { ROLE_CATALOGUE, ROLE_LABEL as CATALOGUE_LABEL } from "@/lib/team-config";
 import { MissBadge } from "./miss-badge";
+import { EXTRA_KINDS, EXTRA_PART_LABEL, EXTRA_PART_SHORT, hasExtras, readSessionExtras } from "@/lib/session-extras";
 
 /** A part's full name: the band's, or a media team's role (e.g. Wide Angle Cam). */
 const partLabel = (r: string) => ROLE_LABEL[r] ?? CATALOGUE_LABEL[r] ?? r;
@@ -40,6 +41,8 @@ const COLUMNS = [
   "acoustic guitar",
   "bass",
   "drums",
+  // Youth Worship's adult mentor (not a musician): after the band.
+  "adult mentor",
   // Media teams' roles, in catalogue order (only the ones a roster's sessions need show).
   ...ROLE_CATALOGUE.map((r) => r.value as string).filter((r) => !ROLES.some((b) => b.value === r)),
 ];
@@ -52,6 +55,7 @@ const HEADER: Record<string, string> = {
   "acoustic guitar": "AG",
   bass: "Bass",
   drums: "Drums",
+  "adult mentor": "Mentor",
 };
 
 /** The roster as a table: one row per session, one column per part, names stacked in each cell. */
@@ -74,7 +78,10 @@ export function RosterTable({
   onTogglePast,
   meId,
   showMinistry = usesMinistry(sessions),
+  onExtrasClick,
 }: {
+  /** When set (the lead on a draft), the pre-service and ministry time cells open their editor. */
+  onExtrasClick?: (sessionId: string) => void;
   sessions: SessionRow[];
   assignments: AssignmentRow[];
   /** The EM/CM column (default: when some of these sessions are EM or CM). */
@@ -153,6 +160,10 @@ export function RosterTable({
   // The viewer's cells ("sessionId|role"), boxed in a soft orange.
   const mine = new Set(meId ? assignments.filter((a) => a.member_id === meId).map((a) => `${a.session_id}|${a.role}`) : []);
   const MINE = "inset-ring-2 inset-ring-orange-300/70";
+  // Youth Worship: pre-service and ministry time, picked from each session's band (session-extras.ts).
+  const extraColumns = hasExtras(active) ? EXTRA_KINDS : [];
+  const nameIn = (sessionId: string, memberId: string) =>
+    assignments.find((a) => a.session_id === sessionId && a.member_id === memberId)?.name ?? nameOf?.(memberId) ?? "?";
 
   const table = (
     <div className="overflow-x-auto rounded-xl border border-border bg-surface">
@@ -178,6 +189,11 @@ export function RosterTable({
                 title={partLabel(c)}
               >
                 {HEADER[c] ?? partLabel(c)}
+              </th>
+            ))}
+            {extraColumns.map((k, i) => (
+              <th key={k.value} scope="col" className={`px-2 py-1.5 font-semibold ${i === 0 ? "border-l border-border" : ""}`}>
+                {k.label}
               </th>
             ))}
           </tr>
@@ -288,6 +304,33 @@ export function RosterTable({
                             </>,
                           ),
                         )}
+                      </CellList>
+                    )}
+                  </td>
+                );
+              })}
+              {extraColumns.map((k, i) => {
+                const picks = readSessionExtras(s.extras)[k.value] ?? [];
+                const when = formatDate(s.date, { day: "numeric", month: "short" });
+                const editable = Boolean(onExtrasClick) && picks.length > 0;
+                const isMine = Boolean(meId) && picks.some((p) => p.member === meId);
+                const Item = editable ? "span" : "li";
+                return (
+                  <td key={k.value} className={`px-2 py-1.5 ${i === 0 ? "border-l border-border" : ""} ${isMine ? MINE : ""}`}>
+                    {picks.length === 0 ? (
+                      <span className="text-border" aria-label="none">
+                        –
+                      </span>
+                    ) : (
+                      <CellList editable={editable} label={`Change ${k.label.toLowerCase()} (${s.name}, ${when})`} onClick={() => onExtrasClick?.(s.id)}>
+                        {picks.map((p, j) => (
+                          <Item key={j} className={`${editable ? "block " : ""}whitespace-nowrap`}>
+                            {p.member ? nameIn(s.id, p.member) : <span className="text-xs text-danger">Unfilled</span>}
+                            <span className="ml-1 text-xs font-semibold text-muted" title={EXTRA_PART_LABEL[p.part]}>
+                              {EXTRA_PART_SHORT[p.part]}
+                            </span>
+                          </Item>
+                        ))}
                       </CellList>
                     )}
                   </td>

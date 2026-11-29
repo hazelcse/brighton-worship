@@ -4,6 +4,7 @@ import type { SessionDetail } from "@/lib/sessions";
 import { PartCues } from "@/components/sessions/part-cues";
 import { BandName } from "@/components/sessions/band-name";
 import { ROLE_LABEL as CATALOGUE_LABEL } from "@/lib/team-config";
+import { EXTRA_SEAT_LABEL } from "@/lib/session-extras";
 
 /** A part's name: the band's from the roster, media roles (e.g. Wide Angle Cam) from the team catalogue. */
 const role = (r: string) => ROLE_LABEL[r] ?? CATALOGUE_LABEL[r] ?? r;
@@ -53,6 +54,51 @@ function bandByPart(band: SessionDetail["band"]) {
   const parts = new Map<string, SessionDetail["band"]>();
   for (const m of band) parts.set(m.role, [...(parts.get(m.role) ?? []), m]);
   return [...parts];
+}
+
+/** The band's parts, one line each (two columns, filled top to bottom, once the card is wide enough). */
+function BandList({ band }: { band: SessionDetail["band"] }) {
+  return (
+    <dl className="gap-x-6 text-sm @md:columns-2">
+      {bandByPart(band).map(([part, members]) => (
+        <div key={part} className="flex break-inside-avoid gap-3 py-0.5">
+          <dt className="w-24 shrink-0 text-xs leading-5 text-muted">{role(part)}</dt>
+          <dd className="min-w-0 flex-1">
+            {members.map((m, i) => (
+              <span key={m.id}>
+                {i > 0 && ", "}
+                <BandName name={m.name} role={m.role} you={m.you} />
+                {m.also.map((r) => (
+                  <span key={r} className="ml-1 text-xs font-semibold text-accent" title={ROLE_LABEL[r]}>
+                    +{ROLE_SHORT[r] ?? r}
+                  </span>
+                ))}
+              </span>
+            ))}
+          </dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+/** Pre-service or ministry time: who's on each place (from the band), "Nobody" where nobody could be. */
+function ExtraBlock({ x }: { x: SessionDetail["extras"][number] }) {
+  return (
+    <div>
+      <p className={heading}>{x.label}</p>
+      <dl className="gap-x-6 text-sm @md:columns-2">
+        {x.seats.map((seat, i) => (
+          <div key={i} className="flex break-inside-avoid gap-3 py-0.5">
+            <dt className="w-24 shrink-0 text-xs leading-5 text-muted">{EXTRA_SEAT_LABEL[seat.part]}</dt>
+            <dd className="min-w-0 flex-1">
+              {seat.member ? <BandName name={seat.member.name} role={seat.member.role} you={seat.member.you} /> : <span className="text-muted">Nobody</span>}
+            </dd>
+          </div>
+        ))}
+      </dl>
+    </div>
+  );
 }
 
 function PlanSongs({ plan }: { plan: NonNullable<SessionDetail["plan"]> }) {
@@ -118,6 +164,8 @@ export function SessionCard({
 }) {
   // A media team's session: its crew (headed "Crew") where the band would be.
   const people = s.crew ? "crew" : "band";
+  const pre = s.extras.find((x) => x.kind === "pre_service");
+  const ministry = s.extras.find((x) => x.kind === "ministry_time");
   const body = (
     <>
       <header className={`${headerTint ?? "bg-background/60"} px-4 py-3`}>
@@ -148,30 +196,23 @@ export function SessionCard({
         )}
       </section>
       )}
-      <section aria-label={people === "crew" ? "Crew" : "Band"} className="p-4">
-        <p className={heading}>{people === "crew" ? "Crew" : "Band"}</p>
-        {/* Two columns (filled top to bottom) once the card is wide enough, so it isn't one long list. */}
-        <dl className="gap-x-6 text-sm @md:columns-2">
-          {bandByPart(s.band).map(([part, members]) => (
-            <div key={part} className="flex break-inside-avoid gap-3 py-0.5">
-              <dt className="w-24 shrink-0 text-xs leading-5 text-muted">{role(part)}</dt>
-              <dd className="min-w-0 flex-1">
-                {members.map((m, i) => (
-                  <span key={m.id}>
-                    {i > 0 && ", "}
-                    <BandName name={m.name} role={m.role} you={m.you} />
-                    {m.also.map((r) => (
-                      <span key={r} className="ml-1 text-xs font-semibold text-accent" title={ROLE_LABEL[r]}>
-                        +{ROLE_SHORT[r] ?? r}
-                      </span>
-                    ))}
-                  </span>
-                ))}
-              </dd>
-            </div>
-          ))}
-        </dl>
-      </section>
+      {pre || ministry ? (
+        // Youth Worship: pre-service, the main service and ministry time, always all three
+        // (whichever of them the viewer is on), a faint line between each.
+        <section aria-label="Band" className="flex flex-col divide-y divide-border/50 p-4 [&>*]:py-3 [&>*:first-child]:pt-0 [&>*:last-child]:pb-0">
+          {pre && <ExtraBlock x={pre} />}
+          <div>
+            <p className={heading}>Main service</p>
+            <BandList band={s.band} />
+          </div>
+          {ministry && <ExtraBlock x={ministry} />}
+        </section>
+      ) : (
+        <section aria-label={people === "crew" ? "Crew" : "Band"} className="p-4">
+          <p className={heading}>{people === "crew" ? "Crew" : "Band"}</p>
+          <BandList band={s.band} />
+        </section>
+      )}
       {extra && <div className="p-4">{extra}</div>}
     </>
   );

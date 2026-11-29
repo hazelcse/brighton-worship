@@ -38,6 +38,8 @@ export type SessionRow = {
   /** "HH:MM:SS"; null = the default for its kind (see defaultStartTime / defaultRehearsalTime). */
   start_time: string | null;
   rehearsal_time: string | null;
+  /** Pre-service and ministry time picks (session-extras.ts SessionExtras); {} when it has none. */
+  extras?: unknown;
 };
 
 /** One team's rosters. */

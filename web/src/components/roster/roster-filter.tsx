@@ -9,6 +9,7 @@ import type { TeamConfig } from "@/lib/team-config";
 import type { AssignmentRow, SessionRow } from "@/lib/roster-data";
 import { RosterTable } from "./roster-results";
 import { SessionDialog } from "./session-planner";
+import { ExtrasEditor } from "./extras-editor";
 
 type Ministry = "em" | "cm";
 type Type = "sunday" | "saturday" | "pnp" | "adhoc";
@@ -410,6 +411,17 @@ export function FilteredRosterTable({
     setSessionId(null);
   };
   const settingsOf = sessionId ? sessions.find((s) => s.id === sessionId) : undefined;
+  // The session whose pre-service and ministry time (Youth Worship) are being changed.
+  const [extrasId, setExtrasId] = useState<string | null>(null);
+  const extrasRef = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    if (extrasId && !extrasRef.current?.open) extrasRef.current?.showModal();
+  }, [extrasId]);
+  const closeExtras = () => {
+    extrasRef.current?.close();
+    setExtrasId(null);
+  };
+  const extrasOf = extrasId ? sessions.find((s) => s.id === extrasId) : undefined;
   // With `thisWeekOf`: sessions in earlier weeks start folded away (the triangle beside the table shows them).
   const [showPast, setShowPast] = useState(false);
   const [picked, setPicked] = useState<string[]>([]);
@@ -479,6 +491,7 @@ export function FilteredRosterTable({
           assignments={assignments.filter((a) => ids.has(a.session_id))}
           onCellClick={edit && !locked ? (sessionId, role) => setCell({ sessionId, role }) : undefined}
           onSessionClick={edit?.quarter && !locked ? setSessionId : undefined}
+          onExtrasClick={edit && !locked ? setExtrasId : undefined}
           edited={edit ? new Set(edit.editedCells) : undefined}
           generated={edit?.generatedKeys?.length ? new Set(edit.generatedKeys) : undefined}
           nameOf={edit ? (id) => edit.people.find((p) => p.id === id)?.name ?? "Someone" : undefined}
@@ -511,6 +524,28 @@ export function FilteredRosterTable({
                 shares={edit.shares}
                 onClose={close}
                 onSaved={onSaved}
+              />
+            )}
+          </div>
+        </dialog>
+      )}
+      {edit && (
+        <dialog
+          ref={extrasRef}
+          onClose={() => setExtrasId(null)}
+          aria-label="Change pre-service and ministry time"
+          className="m-auto w-[calc(100%-2rem)] max-w-lg rounded-2xl bg-surface p-0 text-foreground shadow-2xl"
+        >
+          <div className="max-h-[88vh] overflow-y-auto p-6">
+            {extrasOf && (
+              <ExtrasEditor
+                key={extrasOf.id}
+                rosterId={edit.rosterId}
+                session={extrasOf}
+                sessions={sessions}
+                assignments={assignments}
+                people={edit.people}
+                onClose={closeExtras}
               />
             )}
           </div>

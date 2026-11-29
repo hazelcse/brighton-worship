@@ -440,9 +440,10 @@ Modelled on AWS IAM, per team (code: `web/src/lib/auth.ts`; full detail in [TEAM
   chooses a team's lead and creates observers. It can't be denied anything. From either login
   title it lands on **Brighton Serving**, its own view outside every team, which draws on all of
   them (worship and media): Home, Roster, Absences, Services, Tracking and the inbox cover every
-  team. To work in one team (its members, permissions, rosters) it opens it from Team; the bar then
-  shows "Root · team name", and the name "Brighton Serving" (or "Back to Brighton Serving" in the
-  profile menu) leaves it. A page about one team opened with no team chosen asks which team.
+  team. Root never has to go into a team: session plans open straight from Services and Home, and a
+  page about one thing (a roster, a member, a permission group) works in that thing's own team by
+  itself. Only a page about a whole team with nothing to tell which (e.g. `/team` typed in) asks
+  which team; the Teams page's links say which.
 - **Developer** (`profiles.is_developer`, `npm run create-dev`): on no team, root's powers plus
   **View or act as** (see the Roster section).
 - **Observer** (`profiles.observer_group`, one each for Main and Youth): on no team, read-only

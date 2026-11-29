@@ -3,6 +3,7 @@ import { notFound, redirect } from "next/navigation";
 import { Suspense } from "react";
 import { CalendarLoader } from "@/components/calendar-loader";
 import { requireTeamUser } from "@/lib/auth";
+import { ownerTeams } from "@/lib/teams";
 import { formatRange, makeSentence, quarterOf } from "@/lib/roster";
 import { loadAssignments, loadPeople, loadResult, loadRoster, loadRules } from "@/lib/roster-data";
 import { rosterProblems } from "@/lib/roster-check";
@@ -15,7 +16,7 @@ import { splitsMinistry } from "@/lib/team-config";
 
 /** Read-only view of a roster: every session, and (once generated) who's serving. */
 async function RosterDetail({ params }: { params: Promise<{ id: string }> }) {
-  const user = await requireTeamUser(`/roster/${(await params).id}`, "team");
+  const user = await requireTeamUser(`/roster/${(await params).id}`, "team", async () => ownerTeams.roster((await params).id));
   if (!user.can("roster.view")) notFound();
   const { id } = await params;
   const data = await loadRoster(id, user.team.id);

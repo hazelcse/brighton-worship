@@ -29,6 +29,9 @@ import { cleanComposition, compositionProblem, isDate, validateSession, type Ses
 import { bandRoleCandidates, createServeRequests } from "@/lib/serving";
 import { followCustomSession } from "@/lib/roster-revision";
 import { afterLinkedSessionMoved, renameLinked } from "@/lib/service-links";
+import { refreshExtras } from "@/lib/session-extras-server";
+import { EXTRA_KINDS, EXTRA_PARTS, candidatesFor, readSessionExtras, type ExtraPick, type SessionExtras } from "@/lib/session-extras";
+import { extraSlotsFor } from "@/lib/team-config";
 
 /** `id`: what was made (e.g. a new session), when the caller needs it. */
 export type ActionState = { ok: boolean; message: string | null; id?: string };
@@ -641,6 +644,8 @@ export async function generateRoster(rosterId: string): Promise<ActionState & { 
       { method: "POST" },
       180_000,
     );
+    // Pre-service and ministry time (Youth Worship), picked from each session's band now it has one.
+    await refreshExtras(rosterId, false);
     await audit(user.id, "roster.generate", rosterId, r);
     revalidatePath(`/roster/${rosterId}/plan`);
     return {
@@ -659,6 +664,8 @@ export async function generateRoster(rosterId: string): Promise<ActionState & { 
 /** Re-score a draft after hand edits (worker saves rosters.check). Failures are reported, not thrown. */
 async function recheck(rosterId: string, full = false): Promise<string | null> {
   try {
+    // Pre-service and ministry time picks of anyone no longer in that band are picked again.
+    await refreshExtras(rosterId, true);
     const { workerFetch } = await import("@/lib/worker");
     // full: check even if nobody moved (e.g. only a session's band or who can serve changed).
     await workerFetch(`/rosters/${rosterId}/evaluate${full ? "?full=true" : ""}`, { method: "POST" }, 60_000);
@@ -847,6 +854,7 @@ export async function resetToGenerated(rosterId: string): Promise<ActionState> {
       if (error) throw error;
     }
     await db.from("rosters").update({ check: null }).eq("id", rosterId);
+    await refreshExtras(rosterId, false);
     await audit(user.id, "roster.reset_to_generated", rosterId);
   } catch (e) {
     return fail(e);
@@ -958,4 +966,50 @@ export async function restoreRevisionAssignments(
   } catch (e) {
     return fail(e);
   }
+}
+
+/**
+ * The lead: change who does pre-service or ministry time at a session (Youth Worship). Only people
+ * in that session's band who can take the part (session-extras.ts candidatesFor).
+ */
+export async function setSessionExtras(rosterId: string, sessionId: string, extras: SessionExtras): Promise<ActionState> {
+  try {
+    const user = await getCurrentUser();
+    if (!user?.isLead) return { ok: false, message: "Only the lead can change the roster by hand." };
+    await draftFor(rosterId, user);
+    const db = createAdminClient();
+    const { data: session } = await db.from("roster_sessions").select("id, kind, name").eq("id", sessionId).eq("roster_id", rosterId).maybeSingle();
+    if (!session) return { ok: false, message: "Session not found." };
+    const slots = extraSlotsFor(inTeam(user).team.config, session.kind as string);
+    const { data: band } = await db.from("roster_assignments").select("member_id, role").eq("session_id", sessionId);
+    const skills = await teamProfiles(inTeam(user).team.id, (band ?? []).map((b) => b.member_id as string));
+    const members = (band ?? []).map((b) => ({ member: b.member_id as string, role: b.role as string, skills: skills.get(b.member_id as string)?.instruments ?? [] }));
+    const sent = readSessionExtras(extras);
+    const next: SessionExtras = {};
+    for (const { value: kind, label } of EXTRA_KINDS) {
+      const need = slots[kind];
+      if (!need) continue;
+      const used = new Set<string>();
+      const picks: ExtraPick[] = [];
+      for (const { value: part, label: partLabel } of EXTRA_PARTS) {
+        const sentPart = (sent[kind] ?? []).filter((p) => p.part === part);
+        for (let i = 0; i < (need[part] ?? 0); i++) {
+          const m = sentPart[i]?.member ?? null;
+          if (m && !candidatesFor(part, members).includes(m))
+            return { ok: false, message: `Someone picked for ${label.toLowerCase()} (${partLabel.toLowerCase()}) can't take that part in this band.` };
+          if (m && used.has(m)) return { ok: false, message: `One person can't take two places in ${label.toLowerCase()}.` };
+          if (m) used.add(m);
+          picks.push({ part, member: m });
+        }
+      }
+      next[kind] = picks;
+    }
+    const { error } = await db.from("roster_sessions").update({ extras: next }).eq("id", sessionId);
+    if (error) throw error;
+    after(() => audit(user.id, "roster.edit_extras", rosterId, { sessionId, extras: next }));
+  } catch (e) {
+    return fail(e);
+  }
+  revalidatePath(`/roster/${rosterId}`, "layout");
+  return { ok: true, message: "Saved." };
 }

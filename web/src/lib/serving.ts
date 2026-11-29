@@ -1001,8 +1001,8 @@ const FOR_ADMINS: UpdateKind[] = ["band_role_missing"];
  * session offered in return): not changes to other bands, even ones using their instrument.
  */
 export function loadUpdates(user: { id: string; isLead: boolean; isRoot: boolean; team: { id: string } | null }): Promise<UpdateItem[]> {
-  // No team: root on Brighton Serving, which hears about every team's sessions.
-  return updatesFor(user.id, user.isLead, user.isRoot, user.team?.id ?? null);
+  // Root (always) and anyone outside a team: every team's sessions.
+  return updatesFor(user.id, user.isLead, user.isRoot, user.isRoot ? null : (user.team?.id ?? null));
 }
 
 /** Leads adding or removing people, on every team (root is app-wide): root's alone. */

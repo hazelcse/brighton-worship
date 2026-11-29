@@ -6,16 +6,16 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { ActionForm } from "@/components/action-form";
 import { updateUserAccess } from "../../actions";
 import { byCategory, loadGroups, loadPermissionCatalogue, requireAdminViewer } from "../../data";
-import { membership } from "@/lib/teams";
+import { membership, ownerTeams } from "@/lib/teams";
 import { overseesLeads } from "@/lib/auth";
 
 const input =
   "w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm outline-none focus:border-accent focus:ring-2 focus:ring-accent/20";
 
 async function UserView({ params }: { params: Promise<{ id: string }> }) {
-  const me = await requireAdminViewer();
-  if (!me.can("users.view") && !me.observerManagesPermissions) notFound();
   const { id } = await params;
+  const me = await requireAdminViewer(`/team/permissions/users/${id}`, () => ownerTeams.member(id));
+  if (!me.can("users.view") && !me.observerManagesPermissions) notFound();
   const admin = createAdminClient();
 
   const [{ data: user }, groups, catalogue, { data: memberships }, { data: overrides }, { data: effective }, { data: groupPerms }] =

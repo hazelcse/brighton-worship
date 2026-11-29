@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { CalendarLoader } from "@/components/calendar-loader";
 import { requireTeamUser } from "@/lib/auth";
+import { ownerTeams } from "@/lib/teams";
 import { formatRange, hhmm, quarterOf } from "@/lib/roster";
 import { loadPeople, loadResult, loadRoster, loadRules } from "@/lib/roster-data";
 import { GenerateControls } from "@/components/roster/generate-controls";
@@ -15,7 +16,7 @@ import { linkedTeamsFor } from "@/lib/service-links";
 export const metadata: Metadata = { title: "Plan roster · Brighton Worship" };
 
 async function PlanView({ params }: { params: Promise<{ id: string }> }) {
-  const user = await requireTeamUser(`/roster/${(await params).id}/plan`, "team");
+  const user = await requireTeamUser(`/roster/${(await params).id}/plan`, "team", async () => ownerTeams.roster((await params).id));
   if (!user.can("roster.edit")) notFound();
   const { id } = await params;
   const [data, rules, people] = await Promise.all([loadRoster(id, user.team.id), loadRules(id, user.team.id), loadPeople(user.team)]);

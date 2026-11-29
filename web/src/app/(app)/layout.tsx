@@ -1,5 +1,5 @@
 import { Suspense } from "react";
-import { TEAM_HOME, hasDeveloperAccess, requireUser, usesTeamPages } from "@/lib/auth";
+import { TEAM_HOME, hasDeveloperAccess, requireUser, usesTeamPages, viewingTeam } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { AppNav, AppNavSkeleton } from "@/components/app-nav";
 import { KIND_TITLE, ROOT_TITLE } from "@/lib/teams";
@@ -24,8 +24,8 @@ async function SignedInNav() {
     // An observer is on no roster, so has none.
     user.can("roster.view") && !user.isObserver ? loadUpdates(user) : Promise.resolve(undefined),
     // Brighton Serving (no team) has no plans of its own to be told about.
-    user.team ? loadNewlyPublished(user.id, user.team.id) : Promise.resolve([]),
-    user.team ? loadPublishDue(user.id, user.team.id) : Promise.resolve([]),
+    viewingTeam(user) ? loadNewlyPublished(user.id, viewingTeam(user)!.id) : Promise.resolve([]),
+    viewingTeam(user) ? loadPublishDue(user.id, viewingTeam(user)!.id) : Promise.resolve([]),
     // The teams they're on, for the profile menu (root, observers and developers aren't on any).
     user.isRoot || user.isObserver || user.isDeveloper || user.viewingAsPerson
       ? Promise.resolve([] as { slug: string; name: string; kind: string }[])
@@ -69,8 +69,9 @@ async function SignedInNav() {
               : undefined,
           memberOf,
           currentTeam: user.team?.slug,
-          // Root or an observer in a team they opened: which one (the bar leads back to Brighton Serving).
-          openTeam: user.team && (user.isRoot || (user.observerGroup && !user.isDeveloper)) ? user.team.name : undefined,
+          // An observer in a team it opened: which one (the bar leads back to Brighton Serving). Root is
+          // never "in" a team: it sees and does everything from Brighton Serving.
+          openTeam: user.team && !user.isRoot && user.observerGroup && !user.isDeveloper ? user.team.name : undefined,
           badges: {
             ...(songUpdates ? { "/songs": songUpdates } : {}),
             ...(sessionBadge ? { "/sessions": sessionBadge } : {}),

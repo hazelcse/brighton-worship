@@ -18,7 +18,7 @@ async function Tracking() {
   const [records, pending, bank] = await Promise.all([
     user.isRoot || !user.team ? loadAllServices() : loadRecords(user.team.id),
     // Brighton Serving: every worship team's (the Pending page then asks which team).
-    user.team ? countPending(user.team.id) : countPendingAll(),
+    user.team && !user.isRoot ? countPending(user.team.id) : countPendingAll(),
     loadSongBank(),
   ]);
 

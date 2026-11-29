@@ -159,3 +159,25 @@ export async function sessionInstruments(sessionId: string, userId: string): Pro
   const teamId = (data?.rosters as unknown as { team_id: string } | null)?.team_id;
   return teamId ? ((await teamProfile(teamId, userId))?.instruments ?? []) : [];
 }
+
+/** Which teams a thing belongs to, for root's pages (requireTeamUser's `ownedBy`). */
+export const ownerTeams = {
+  roster: async (rosterId: string) => {
+    if (!/^[0-9a-f-]{36}$/i.test(rosterId)) return [];
+    const { data } = await createAdminClient().from("rosters").select("team_id").eq("id", rosterId).maybeSingle();
+    return data ? [data.team_id as string] : [];
+  },
+  /** A member: every team they're on, in the Teams page's order. */
+  member: async (userId: string) => {
+    if (!/^[0-9a-f-]{36}$/i.test(userId)) return [];
+    const { data } = await createAdminClient().from("team_members").select("team_id, teams!inner(position)").eq("user_id", userId);
+    return ((data ?? []) as unknown as { team_id: string; teams: { position: number } }[])
+      .sort((a, b) => a.teams.position - b.teams.position)
+      .map((r) => r.team_id);
+  },
+  group: async (groupId: string) => {
+    if (!/^[0-9a-f-]{36}$/i.test(groupId)) return [];
+    const { data } = await createAdminClient().from("groups").select("team_id").eq("id", groupId).maybeSingle();
+    return data?.team_id ? [data.team_id as string] : [];
+  },
+};

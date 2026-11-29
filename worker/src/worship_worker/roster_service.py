@@ -12,7 +12,7 @@ from datetime import UTC, date, datetime, timedelta
 
 from supabase import Client
 
-from .roster_engine import RULE_UNIT, Person, Rule, Session, check_assignments, solve
+from .roster_engine import OTHER_ROLES, RULE_UNIT, Person, Rule, Session, check_assignments, solve
 
 SCORE_WARN_POINTS = 1.0  # warn when hand edits cost this much (1 point = one miss of a weight-1 soft rule)
 PART_WARN_PCT = 10  # ... or one part of it (fairness, spacing, EM/CM split)
@@ -81,7 +81,8 @@ def _lookback_weeks(rules: list[Rule]) -> int:
 
 def _served_before(db: Client, team_id: str, starts_on: str, weeks: int) -> dict[str, list[str]]:
     """Member id -> the dates they served on this team's previous published roster in the `weeks`
-    weeks before starts_on (whole weeks from Monday). Break and spacing rules count them."""
+    weeks before starts_on (whole weeks from Monday). Break and spacing rules count them; adult
+    mentor doesn't count (roster_engine.OTHER_ROLES)."""
     q_start = date.fromisoformat(starts_on)
     since = (q_start - timedelta(days=q_start.weekday()) - timedelta(weeks=weeks)).isoformat()
     prev = (db.table("rosters").select("id").eq("team_id", team_id).eq("status", "published")
@@ -96,7 +97,8 @@ def _served_before(db: Client, team_id: str, starts_on: str, weeks: int) -> dict
     out: dict[str, set[str]] = {}
     ids = list(date_of)
     for i in range(0, len(ids), 200):
-        for a in db.table("roster_assignments").select("member_id, session_id").in_("session_id", ids[i:i + 200]).execute().data:
+        for a in (db.table("roster_assignments").select("member_id, session_id").in_("session_id", ids[i:i + 200])
+                  .not_.in_("role", OTHER_ROLES).execute().data):
             out.setdefault(a["member_id"], set()).add(date_of[a["session_id"]])
     return {k: sorted(v) for k, v in out.items()}
 

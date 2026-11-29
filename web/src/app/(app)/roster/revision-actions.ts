@@ -6,6 +6,7 @@ import { after } from "next/server";
 import { getCurrentUser } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { applyRevision, createRevision, revisionOf } from "@/lib/roster-revision";
+import { refreshExtras } from "@/lib/session-extras-server";
 
 export type RevisionState = { ok: boolean; message: string | null };
 
@@ -54,6 +55,8 @@ export async function republishRoster(revisionId: string): Promise<RevisionState
     const db = createAdminClient();
     const r = await applyRevision(revisionId, user.id, db);
     publishedId = r.publishedId;
+    // Pre-service and ministry time: anyone the republished line-up took off a band hands theirs on.
+    await refreshExtras(publishedId, true, db);
     await audit(user.id, "roster.republish", publishedId, { revisionId, ...r.summary });
     // Re-score the published roster so its listed problems match the changes. It takes a while,
     // so it runs after the response; the roster page refreshes itself.

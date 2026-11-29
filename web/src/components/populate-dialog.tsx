@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { importMembersJson, importSessionsFile, populatePastSessions, populateRandomAbsences, populateTeams } from "@/app/actions/dev";
+import { importAbsencesJson, importMembersJson, importSessionsFile, populatePastSessions, populateRandomAbsences, populateTeams } from "@/app/actions/dev";
 
 /** Absences can also go to everyone on every team. */
 const EVERY_TEAM = "";
@@ -73,6 +73,7 @@ export function PopulateDialog({ open, onClose }: { open: boolean; onClose: () =
   const router = useRouter();
   const [what, setWhat] = useState<What>("members");
   const [sessionSource, setSessionSource] = useState<"random" | "csv">("random");
+  const [absenceSource, setAbsenceSource] = useState<"random" | "json">("random");
   const [quarter, setQuarter] = useState(() => thisQuarter().quarter);
   const [year, setYear] = useState(() => thisQuarter().year);
   const [file, setFile] = useState<File | null>(null);
@@ -85,7 +86,7 @@ export function PopulateDialog({ open, onClose }: { open: boolean; onClose: () =
   const baseYear = thisQuarter().year;
   // Past sessions: three years back through this one. Absences: last year through three ahead.
   const years = what === "sessions" ? Array.from({ length: 4 }, (_, i) => baseYear - 3 + i) : Array.from({ length: 5 }, (_, i) => baseYear - 1 + i);
-  const needsFile = what === "members" || (what === "sessions" && sessionSource === "csv");
+  const needsFile = what === "members" || (what === "sessions" && sessionSource === "csv") || (what === "absences" && absenceSource === "json");
 
   useEffect(() => {
     if (!open) return;
@@ -123,10 +124,11 @@ export function PopulateDialog({ open, onClose }: { open: boolean; onClose: () =
       let r: { ok: boolean; message: string | null };
       if (needsFile) {
         if (!file) {
-          setMessage({ ok: false, text: what === "members" ? "Choose a JSON file." : "Choose an Excel or CSV file." });
+          setMessage({ ok: false, text: what === "sessions" ? "Choose an Excel or CSV file." : "Choose a JSON file." });
           return;
         }
         if (what === "members") r = await importMembersJson(await file.text(), target);
+        else if (what === "absences") r = await importAbsencesJson(await file.text(), target ?? EVERY_TEAM);
         else {
           const form = new FormData();
           form.set("file", file);
@@ -256,13 +258,47 @@ export function PopulateDialog({ open, onClose }: { open: boolean; onClose: () =
 
         {what === "absences" && (
           <>
-            <p className="text-sm text-muted">Gives every active member of the team above (or of every team) 1–5 absences in the quarter: single days and leave of 4–14 days.</p>
-            <QuarterYear quarter={quarter} year={shownYear} years={years} onQuarter={setQuarter} onYear={setYear} />
+            <div className="flex gap-4 text-sm">
+              {(
+                [
+                  ["random", "Generate random"],
+                  ["json", "Import JSON"],
+                ] as const
+              ).map(([v, label]) => (
+                <label key={v} className="flex cursor-pointer items-center gap-2">
+                  <input
+                    type="radio"
+                    name="absence-source"
+                    checked={absenceSource === v}
+                    onChange={() => {
+                      setAbsenceSource(v);
+                      reset();
+                    }}
+                    className="h-4 w-4 accent-[var(--color-accent)]"
+                  />
+                  {label}
+                </label>
+              ))}
+            </div>
+            {absenceSource === "random" ? (
+              <>
+                <p className="text-sm text-muted">Gives every active member of the team above (or of every team) 1–5 absences in the quarter: single days and leave of 4–14 days.</p>
+                <QuarterYear quarter={quarter} year={shownYear} years={years} onQuarter={setQuarter} onYear={setYear} />
+              </>
+            ) : (
+              <>
+                <p className="text-sm text-muted">
+                  Adds the absences in a JSON file: entries with name, start_date and end_date (dd/mm/yyyy) and reason. No end date means one day; no reason means &ldquo;Absence&rdquo;. Names are
+                  matched to members of the team above (or anyone, for every team). Unknown names, bad dates and absences already saved are skipped.
+                </p>
+                <input ref={fileRef} type="file" accept=".json,application/json" onChange={(e) => setFile(e.target.files?.[0] ?? null)} className={fileInput} />
+              </>
+            )}
           </>
         )}
 
         {message && (
-          <p role="alert" className={`text-sm ${message.ok ? "text-emerald-700" : "text-danger"}`}>
+          <p role="alert" className={`text-sm whitespace-pre-line ${message.ok ? "text-emerald-700" : "text-danger"}`}>
             {message.text}
           </p>
         )}

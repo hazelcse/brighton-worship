@@ -250,6 +250,139 @@ export async function populateRandomAbsences(
   }
 }
 
+/** A dd/mm/yyyy date (d/m also fine) as YYYY-MM-DD, or null if it isn't one or doesn't exist. */
+function readDmy(text: string): string | null {
+  const m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(text.trim());
+  if (!m) return null;
+  const [d, mo, y] = [Number(m[1]), Number(m[2]), Number(m[3])];
+  const date = new Date(Date.UTC(y, mo - 1, d));
+  if (date.getUTCFullYear() !== y || date.getUTCMonth() !== mo - 1 || date.getUTCDate() !== d) return null;
+  return ymd(date);
+}
+
+/** A name for matching: trimmed, inner spaces collapsed, any case. */
+const nameKey = (name: string) => name.trim().replace(/\s+/g, " ").toLowerCase();
+
+/**
+ * Developers only: add absences from a JSON file, a list or an object of entries like
+ *   { "name": "Full Name", "start_date": "dd/mm/yyyy", "end_date": "dd/mm/yyyy", "reason": "…" }
+ * No end date: one day. No reason: "Absence". Each name is matched to one person's account by full
+ * name (any case and spacing); absences belong to the person, so they show on every team they're
+ * on. With a team picked, only its members are matched. Names that match nobody (or, in old data,
+ * more than one person), bad dates and absences that are already saved are skipped and reported.
+ */
+export async function importAbsencesJson(
+  json: string,
+  /** Only this team's members; "" or undefined: anyone on any team. */
+  teamSlug?: string,
+): Promise<{ ok: boolean; message: string | null; created?: number }> {
+  const user = await getSessionUser();
+  if (!user?.isDeveloper) return { ok: false, message: "Only developers can import absences." };
+  const team = teamSlug ? await teamBySlug(teamSlug) : null;
+  if (teamSlug && !team) return { ok: false, message: "That team doesn't exist." };
+  const actorId = user.viewingAsPerson?.realId ?? user.id;
+  let entries: [string, unknown][];
+  try {
+    const parsed = JSON.parse(json) as unknown;
+    entries = Array.isArray(parsed) ? parsed.map((e, i) => [String(i), e]) : parsed && typeof parsed === "object" ? Object.entries(parsed) : [];
+  } catch {
+    return { ok: false, message: "That file isn't valid JSON." };
+  }
+  if (!entries.length) return { ok: false, message: "There are no absences in that file." };
+
+  const db = createAdminClient();
+  try {
+    // Team members only: never root, developers or observers (they're on no team).
+    let peopleQuery = db.from("profiles").select("id, full_name").eq("is_developer", false).eq("is_root", false).is("observer_group", null);
+    if (team) peopleQuery = peopleQuery.in("id", (await teamMemberIds(team.id)).concat("00000000-0000-0000-0000-000000000000"));
+    const { data: people, error: pErr } = await peopleQuery;
+    if (pErr) throw pErr;
+    const idsByName = new Map<string, string[]>();
+    for (const p of people ?? []) {
+      const key = nameKey((p.full_name as string) ?? "");
+      if (key) idsByName.set(key, [...(idsByName.get(key) ?? []), p.id as string]);
+    }
+
+    const problems: string[] = [];
+    const rows: { member_id: string; starts_on: string; ends_on: string; reason: string }[] = [];
+    for (const [key, e] of entries) {
+      const entry = e && typeof e === "object" ? (e as Record<string, unknown>) : null;
+      const name = String(entry?.name ?? "").trim().replace(/\s+/g, " ");
+      const label = `Entry ${key}${name ? ` (${name})` : ""}`;
+      if (!entry || !name) {
+        problems.push(`${label}: needs a name.`);
+        continue;
+      }
+      const ids = idsByName.get(nameKey(name)) ?? [];
+      if (ids.length !== 1) {
+        problems.push(ids.length ? `${label}: ${ids.length} people have that name.` : `${label}: nobody ${team ? `on ${team.name} ` : ""}has that name.`);
+        continue;
+      }
+      const startText = String(entry.start_date ?? "").trim();
+      const endText = String(entry.end_date ?? "").trim();
+      const startsOn = readDmy(startText);
+      const endsOn = endText ? readDmy(endText) : startsOn;
+      if (!startsOn) {
+        problems.push(`${label}: start date ${startText ? `"${startText}" isn't a real dd/mm/yyyy date` : "is missing"}.`);
+        continue;
+      }
+      if (!endsOn) {
+        problems.push(`${label}: end date "${endText}" isn't a real dd/mm/yyyy date.`);
+        continue;
+      }
+      if (endsOn < startsOn) {
+        problems.push(`${label}: ends (${endText}) before it starts (${startText}).`);
+        continue;
+      }
+      const reason = String(entry.reason ?? "").trim().replace(/\s+/g, " ") || "Absence";
+      if (reason.length > 80) {
+        problems.push(`${label}: the reason is longer than 80 characters.`);
+        continue;
+      }
+      rows.push({ member_id: ids[0]!, starts_on: startsOn, ends_on: endsOn, reason });
+    }
+
+    // The same person and dates as one already saved (or earlier in the file): skipped.
+    let already = 0;
+    const fresh: typeof rows = [];
+    if (rows.length) {
+      const memberIds = [...new Set(rows.map((r) => r.member_id))];
+      const { data: existing, error: eErr } = await db.from("absences").select("member_id, starts_on, ends_on").in("member_id", memberIds);
+      if (eErr) throw eErr;
+      const taken = new Set((existing ?? []).map((a) => `${a.member_id}|${a.starts_on}|${a.ends_on}`));
+      for (const r of rows) {
+        const k = `${r.member_id}|${r.starts_on}|${r.ends_on}`;
+        if (taken.has(k)) already++;
+        else {
+          taken.add(k);
+          fresh.push(r);
+        }
+      }
+    }
+    for (let i = 0; i < fresh.length; i += 500) {
+      const { error } = await db.from("absences").insert(fresh.slice(i, i + 500));
+      if (error) throw error;
+    }
+    if (fresh.length) {
+      await db.from("audit_log").insert({
+        actor_id: actorId,
+        action: "developer.import_absences",
+        target: actorId,
+        details: { team: team?.slug ?? "all", created: fresh.length, already, problems: problems.length },
+      });
+      revalidatePath("/roster", "layout");
+    }
+    const notes = [already && `${plural(already, "absence")} already saved`, ...problems].filter(Boolean);
+    return {
+      ok: Boolean(fresh.length) || !problems.length,
+      message: `Added ${plural(fresh.length, "absence")}.${notes.length ? `\nSkipped:\n${notes.map((n) => `• ${n}`).join("\n")}` : ""}`,
+      created: fresh.length,
+    };
+  } catch (e) {
+    return { ok: false, message: e instanceof Error ? `Couldn't import: ${e.message}` : "Couldn't import." };
+  }
+}
+
 const AD_HOC_EVENTS = [
   "Combined Service",
   "Good Friday Service",

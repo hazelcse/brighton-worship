@@ -11,6 +11,7 @@ import { sheetKeysFor } from "@/lib/session-songsheets";
 import { loadTeams, type Team } from "@/lib/teams";
 import { titlePinyin } from "@/lib/songs";
 import { TEAM_GROUPS, type TeamGroup } from "@/lib/team-config";
+import { extraSections, type ExtraSection } from "@/lib/session-extras";
 
 /**
  * Session building. A session plan belongs to one service on one date (worship_sessions) and is
@@ -244,11 +245,14 @@ export type Access = {
 
 /** What this person may do with a session plan. */
 export async function sessionAccess(
-  user: Pick<CurrentUser, "id" | "isLead" | "isDeveloper" | "viewAs" | "can" | "team">,
+  user: Pick<CurrentUser, "id" | "isLead" | "isDeveloper" | "viewAs" | "can" | "team"> & { isRoot?: boolean },
   plan: { roster_session_id: string | null; status: string },
 ): Promise<Access> {
-  // Brighton Serving (root, outside every team): it may look at any plan; editing is done in its team.
-  if (!user.team) return { canEdit: false, canView: user.isLead };
+  // Root sees every team's plans, whichever team (if any) it last opened. Like a lead, it looks
+  // but doesn't edit: that's the session's worship leaders.
+  if (user.isRoot) return { canEdit: false, canView: true };
+  // An observer outside a team: no plan opens until it's in the plan's team.
+  if (!user.team) return { canEdit: false, canView: false };
   if (!plan.roster_session_id) return { canEdit: buildsAnySession(user), canView: user.isLead };
   // Another team's session: not even its lead can open it from this team.
   if (!(await sessionInTeam(plan.roster_session_id, user.team.id))) return { canEdit: false, canView: false };
@@ -547,6 +551,8 @@ export type SessionDetail = {
   crew: boolean;
   /** In role order (WL, vocalists, then the instruments; a crew: the media team's roles). */
   band: BandMember[];
+  /** Youth Worship's pre-service and ministry time, from the band (session-extras.ts); empty for other sessions. */
+  extras: ExtraSection<BandMember>[];
   /** The worship leaders' plan, once published; null until then. A crew's: the crewed service's, songs only. */
   plan: {
     id: string;
@@ -640,7 +646,7 @@ async function crewedServicePlan(
 /** Build one session's details for this viewer (no access check: callers do that). */
 async function sessionDetail(db: Db, userId: string, sessionId: string): Promise<SessionDetail | null> {
   const [{ data: row }, { data: band }, { data: serve }, { data: plan }] = await Promise.all([
-    db.from("roster_sessions").select("id, date, name, kind, rehearsal_date, start_time, rehearsal_time, link_id").eq("id", sessionId).maybeSingle(),
+    db.from("roster_sessions").select("id, date, name, kind, rehearsal_date, start_time, rehearsal_time, link_id, extras").eq("id", sessionId).maybeSingle(),
     db.from("roster_assignments").select("member_id, role, also_roles").eq("session_id", sessionId),
     db.from("serve_requests").select("status").eq("session_id", sessionId).eq("member_id", userId).maybeSingle(),
     db
@@ -678,6 +684,15 @@ async function sessionDetail(db: Db, userId: string, sessionId: string): Promise
   const order = new Map((media ? media.config.roles : Object.keys(ROLE_LABEL)).map((r, i) => [r, i]));
   const serveStatus = (serve?.status as SessionDetail["serveStatus"]) ?? null;
   const me = (band ?? []).find((b) => b.member_id === userId);
+  const members = (band ?? [])
+    .map((b) => ({
+      id: b.member_id as string,
+      name: people.get(b.member_id) ?? "Someone",
+      role: b.role as string,
+      also: (b.also_roles as string[] | null) ?? [],
+      you: b.member_id === userId,
+    }))
+    .sort((a, b) => (order.get(a.role) ?? 99) - (order.get(b.role) ?? 99) || a.name.localeCompare(b.name));
 
   return {
     rosterSessionId: row.id,
@@ -691,15 +706,8 @@ async function sessionDetail(db: Db, userId: string, sessionId: string): Promise
     also: (me?.also_roles as string[] | null) ?? [],
     serveStatus,
     crew: Boolean(media),
-    band: (band ?? [])
-      .map((b) => ({
-        id: b.member_id as string,
-        name: people.get(b.member_id) ?? "Someone",
-        role: b.role as string,
-        also: (b.also_roles as string[] | null) ?? [],
-        you: b.member_id === userId,
-      }))
-      .sort((a, b) => (order.get(a.role) ?? 99) - (order.get(b.role) ?? 99) || a.name.localeCompare(b.name)),
+    band: members,
+    extras: extraSections(row.extras, members),
     plan: media
       ? await crewedServicePlan(db, userId, media.group, { date: row.date, kind: row.kind ?? "custom", name: row.name, linkId: (row.link_id as string | null) ?? null })
       : plan
@@ -765,6 +773,8 @@ export type MyService = {
   name: string;
   /** In role order (WL, vocalists, then the instruments). */
   band: BandMember[];
+  /** Youth Worship's pre-service and ministry time, from the band (session-extras.ts); empty for other sessions. */
+  extras: ExtraSection<BandMember>[];
   /** The published plan's id (opens the session); null while it isn't published. */
   planId: string | null;
 };
@@ -782,10 +792,12 @@ export async function loadMyServices(userId: string, teamId: string): Promise<My
   ]);
   const ids = [...new Set((mine ?? []).map((m) => m.session_id as string))].filter((id) => sessions.has(id) && confirmed.has(id));
   if (!ids.length) return [];
-  const [{ data: band }, { data: plans }] = await Promise.all([
+  const [{ data: band }, { data: plans }, { data: extraRows }] = await Promise.all([
     db.from("roster_assignments").select("session_id, member_id, role, also_roles").in("session_id", ids),
     db.from("worship_sessions").select("id, roster_session_id").in("roster_session_id", ids).eq("status", "published"),
+    db.from("roster_sessions").select("id, extras").in("id", ids),
   ]);
+  const extrasOf = new Map((extraRows ?? []).map((r) => [r.id as string, r.extras as unknown]));
   const [people, team] = await Promise.all([
     names(db, [...new Set((band ?? []).map((b) => b.member_id as string))]),
     loadTeams().then((ts) => ts.find((t) => t.id === teamId)),
@@ -797,6 +809,16 @@ export async function loadMyServices(userId: string, teamId: string): Promise<My
   return ids
     .map((id) => {
       const s = sessions.get(id)!;
+      const members = (band ?? [])
+        .filter((b) => b.session_id === id)
+        .map((b) => ({
+          id: b.member_id as string,
+          name: people.get(b.member_id) ?? "Someone",
+          role: b.role as string,
+          also: (b.also_roles as string[] | null) ?? [],
+          you: b.member_id === userId,
+        }))
+        .sort((a, b) => (order.get(a.role) ?? 99) - (order.get(b.role) ?? 99) || a.name.localeCompare(b.name));
       return {
         crew,
         rosterSessionId: id,
@@ -804,16 +826,8 @@ export async function loadMyServices(userId: string, teamId: string): Promise<My
         name: s.name,
         // A crew doesn't open the worship team's plans.
         planId: crew ? null : (planFor.get(id) ?? null),
-        band: (band ?? [])
-          .filter((b) => b.session_id === id)
-          .map((b) => ({
-            id: b.member_id as string,
-            name: people.get(b.member_id) ?? "Someone",
-            role: b.role as string,
-            also: (b.also_roles as string[] | null) ?? [],
-            you: b.member_id === userId,
-          }))
-          .sort((a, b) => (order.get(a.role) ?? 99) - (order.get(b.role) ?? 99) || a.name.localeCompare(b.name)),
+        band: members,
+        extras: crew ? [] : extraSections(extrasOf.get(id), members),
       };
     })
     .sort((a, b) => a.date.localeCompare(b.date) || a.name.localeCompare(b.name));

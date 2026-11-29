@@ -30,7 +30,9 @@ type Parts = { crew: boolean; list: readonly { value: string; label: string }[] 
 const BAND_PARTS: Parts = { crew: false, list: ROLES };
 const PartsContext = createContext<Parts>(BAND_PARTS);
 function partsFor(config: TeamConfig | undefined): Parts {
-  if (!config || rolesNoun(config) === "Instruments") return BAND_PARTS;
+  // A worship team's band: only the parts it has (adult mentor is Youth Worship's).
+  if (!config) return BAND_PARTS;
+  if (rolesNoun(config) === "Instruments") return { crew: false, list: ROLES.filter((r) => (config.roles as string[]).includes(r.value)) };
   return { crew: true, list: config.roles.map((r) => ({ value: r, label: CATALOGUE_LABEL[r] ?? r })) };
 }
 

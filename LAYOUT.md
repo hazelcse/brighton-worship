@@ -30,6 +30,7 @@ Widths are in CSS pixels at normal (100%) browser zoom. "From 640px up" means wi
 | Roster landing page | Fills the screen height minus **136px**; **16px** between sections | `min-h-[calc(100dvh-8.5rem)] gap-4` | `web/src/app/(app)/roster/page.tsx` |
 | Roster landing: quarter cards row | From 640px up: max **768px** when next quarter's card shows, otherwise max **576px** | `sm:max-w-3xl` / `sm:max-w-xl` | `web/src/app/(app)/roster/page.tsx` |
 | Roster landing: this quarter's card | Max **576px** wide from 640px up; **16px** side / **12px** top-bottom padding | `sm:max-w-xl px-4 py-3` | `web/src/app/(app)/roster/page.tsx` |
+| Roster landing: Requests / Actionables box | At least **288px** tall, so tall service cards make the page scroll instead of squashing it (added 30 Nov 2026) | `min-h-72` | `web/src/app/(app)/roster/page.tsx` |
 | Roster landing: next quarter's card | **224px** wide from 640px up | `sm:w-56` | `web/src/app/(app)/roster/page.tsx` |
 | Song bank toolbar | **Always one row from 768px up**: search, Filters, Missing, Drive sync, Updates, + (search on its own row on phones) | `flex flex-wrap items-center gap-2 md:flex-nowrap` | `web/src/components/songs/song-gallery.tsx` |
 | Song bank search | Fills the space left on the row, never under **160px** from 768px; on phones shares the first row with the Filters button | `relative min-w-0 flex-1 md:min-w-40` | `web/src/components/songs/song-gallery.tsx` |

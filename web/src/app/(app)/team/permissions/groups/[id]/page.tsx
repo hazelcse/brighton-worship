@@ -6,14 +6,14 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { ActionForm } from "@/components/action-form";
 import { updateGroup } from "../../actions";
 import { byCategory, loadPermissionCatalogue, requireAdminViewer } from "../../data";
-import { teamLeadId, teamMemberIds } from "@/lib/teams";
+import { ownerTeams, teamLeadId, teamMemberIds } from "@/lib/teams";
 
 const input =
   "w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm outline-none focus:border-accent focus:ring-2 focus:ring-accent/20";
 
 async function GroupView({ params }: { params: Promise<{ id: string }> }) {
-  const viewer = await requireAdminViewer(); // the lead only
   const { id } = await params;
+  const viewer = await requireAdminViewer(`/team/permissions/groups/${id}`, () => ownerTeams.group(id)); // the lead only
   const db = createAdminClient();
   const [memberIds, leadId] = await Promise.all([teamMemberIds(viewer.team.id), teamLeadId(viewer.team.id)]);
 

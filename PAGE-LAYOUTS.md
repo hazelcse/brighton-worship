@@ -83,7 +83,7 @@ Sizes: Tailwind units are 4px (`p-4` = 16px). `max-w-md` 448px, `xl` 576, `2xl` 
   dropdown (tick boxes under Ministry and Service, at least one on in each; plain border, never
   orange) at the left of the filter row; the roster editor has it in its header instead. The filter
   row stays on one line on phones (8px gaps), and the "N sessions" count is left out when it doesn't fit. After a cell edit the count reads "N sessions · checking…"
-  while the roster is re-checked in the background; if that fails, one red line of text sits between the filter row and the table. Scrolls sideways (one column per role); below 640px the Date column stays frozen at the
+  while the roster is re-checked in the background; if that fails, one red line of text sits between the filter row and the table. Scrolls sideways (one column per role; Youth Worship adds Mentor after Drums, then **Pre-service** and **Ministry time** columns, set off by a line on their left, each name followed by its part in small muted text, e.g. "V", "AG"; the lead clicks them on the roster editor to change who); below 640px the Date column stays frozen at the
   left (opaque, thin line on its right) while the rest scrolls under it.
 
 ## Pages
@@ -123,7 +123,10 @@ title `font-display text-3xl`, form, "Log out" link.
 **`/home`**: narrow column **672px** (`mx-auto max-w-2xl space-y-5`). Title "Hi (name),". Then
 the dark countdown card (`rounded-xl bg-ink p-6`), then broadcasts and notices together
 (`space-y-3`: broadcast cards, then the accent-tinted notices list), then the next session's card
-(songs, then band in two columns once the card is wide enough). With no upcoming session: the
+(songs, then band in two columns once the card is wide enough; a Youth Worship session with
+pre-service and ministry time splits the band block into three headed parts, **Pre-service**,
+**Main service** and **Ministry time**, always all three, each place as "Vocals" / "Acoustic
+Guitar" / "Keys" with the name, or a muted "Nobody", a faint line between each part). With no upcoming session: the
 dashed "not on any upcoming sessions" box, then broadcasts and notices.
 - **Root** (on no team) gets the **wide** page (`<WidePage />`, max (window + 992px) ÷ 2) and no
   countdown: title, broadcasts and notices, then two columns from 1024px (48px apart, top-aligned):
@@ -164,13 +167,18 @@ and a tap opens the one showing. Below,
 **Your Services** and the **Requests** panel (root: **Actionables**) share the rest of the
 height equally (`flex-[1_1_0px]` each, so content doesn't skew the split; space is left blank when
 there are few services; with none, an animated wind-and-leaf picture, `wind-leaf.tsx`, sits
-centred in it over "No confirmed services coming up."). Your Services has no box or border: an `text-lg font-semibold` h2
+centred in it over "No confirmed services coming up."). Requests is at least **288px** tall
+(`min-h-72`): when the service cards are taller than their share (Youth Worship's, with pre-service
+and ministry time), the page grows past the window and scrolls, on phones and desktop alike. Your Services has no box or border: an `text-lg font-semibold` h2
 over **one sideways-scrolling row** of gallery-style cards (`drag-scroll.tsx`), as wide as the
 gallery grid's columns (4 per row from 1280px, 3 from 1024px, 2 from 420px, 75% on small phones so
 the next card peeks in). The row snaps to cards; touch and trackpads scroll natively, and a mouse
 can press-and-drag it (with a short glide, stopping at either end, never looping); fades show on
 whichever side has more. Cards: their confirmed upcoming services on any published roster, with
-the date, service name and the band (role short name + name; never songs). A card links to the
+the date, service name and the band (role short name + name; never songs). Youth Worship's
+cards show three small uppercase headed parts, **Pre-service**, **Main service** and **Ministry
+time** (V / AG / Keys + name), always all three, whichever the viewer is on, a faint line
+(`divide-border/50`) between each. A card links to the
 session once its plan is published, otherwise it isn't clickable. Requests is a bordered box with
 a scrolling list; each request has its buttons (✓ / ✗, Can't / Take over) on the right, unless
 any one request's text and buttons can't share a line, then every request puts its buttons on a
@@ -600,13 +608,13 @@ Root is on no team and sees the worship app frame with the bar's name "Brighton 
 Songs link, and **Team** as a plain link (no dropdown) to the Teams overview (`/teams`).
 Brighton Serving is outside every team: at login root is in no team, and Home, Schedule → Roster
 (root's per-team overview, below), Absences, Services and Tracking cover every team, worship and
-media. Pages about one team (`/team`, `/team/permissions`, a roster's own pages, Tracking's
-Pending) show the team root opened ("Work in (team)" or any link on a team's page). Opened with
-no team, they go to **`/teams/pick`** first: "Which team?" and a grid of team cards (1 → 2 per
-row: name, group · kind), each opening that team at the page asked for. While in a team the bar's
-Root pill reads "Root · (team name)", the name "Brighton Serving" leads back out (`/serving`), and
-the profile menu has "In (team) · Back to Brighton Serving". In that team root can do
-everything its lead can. Root's `/team` has a "(team name) · Other teams" line above the toolbar;
+media. Root never goes into a team: its bar always reads "Brighton Serving" with a plain "Root"
+pill, and session plans open straight from its service cards. Pages about one thing (a roster's
+own pages, `/team/[id]`, a permission group or person) switch to that thing's team by themselves.
+Pages about a whole team (`/team`, `/team/permissions`, Tracking's Pending) use the team the link
+named (Teams page, "Work in (team)"); opened with none, they go to **`/teams/pick`** first:
+"Which team?" and a grid of team cards (1 → 2 per row: name, group · kind), each opening that team
+at the page asked for. There root can do everything its lead can. Root's `/team` has a "(team name) · Other teams" line above the toolbar;
 `/team/[id]` starts its label with the team name, and `/team/permissions` shows it under the title.
 
 **`/teams`** (root; developers via "Manage teams" in the profile menu): 992px column. Title

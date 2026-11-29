@@ -72,7 +72,9 @@ export const metadata: Metadata = { title: "Roster · Brighton Worship" };
 
 function Panel({ title, id, children }: { title: string; id?: string; children: React.ReactNode }) {
   return (
-    <section id={id} aria-label={title} className="flex min-h-0 flex-[1_1_0px] scroll-mt-4 flex-col overflow-hidden rounded-xl border border-border bg-surface">
+    // At least 288px: when Your Services' cards are tall (Youth Worship's pre-service and ministry
+    // time), the page grows past the window and scrolls rather than squashing this box.
+    <section id={id} aria-label={title} className="flex min-h-72 flex-[1_1_0px] scroll-mt-4 flex-col overflow-hidden rounded-xl border border-border bg-surface">
       <div className="border-b border-border px-4 py-3">
         <h2 className="text-lg font-semibold">{title}</h2>
       </div>

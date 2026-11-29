@@ -17,6 +17,9 @@ export const ROLES = [
   { value: "acoustic guitar", label: "Acoustic Guitar", short: "AG" },
   { value: "bass", label: "Bass", short: "Bass" },
   { value: "drums", label: "Drums", short: "Drums" },
+  // Youth Worship: an adult serving with the youth that day. Not a musician: someone on as adult
+  // mentor plays and sings nothing else at that session (one part per person per session).
+  { value: "adult mentor", label: "Adult Mentor", short: "Mentor" },
   // Band leader and talkback are one job, done by the same person (stored as "band leader").
   { value: "band leader", label: "Band Leader / Talkback", short: "BL/TB" },
 ] as const;
@@ -47,6 +50,7 @@ export const ROLE_GROUP: Record<string, string> = {
   "acoustic guitar": "Acoustic Guitarists",
   bass: "Bassists",
   drums: "Drummers",
+  "adult mentor": "Adult Mentors",
   "band leader": "Band Leaders / Talkback",
 };
 

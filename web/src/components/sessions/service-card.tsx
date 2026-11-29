@@ -71,8 +71,8 @@ export const SERVICE_BAR: Record<string, string> = {
 
 /**
  * A service as root sees it: its session (plan and band) and, for services that have one (EM Sunday,
- * EM PnP, YF Saturday), its media crew at the bottom. Opening it switches root to the worship team
- * first (root works in one team at a time), then opens the plan.
+ * EM PnP, YF Saturday), its media crew at the bottom. Opening it opens the plan straight away: root
+ * sees every team's plans without going into a team.
  */
 export function ServiceCard({
   service,
@@ -119,7 +119,7 @@ export function ServiceCard({
     <SessionCard
       s={service.session}
       headerTint={SERVICE_TINT[service.session.kind]}
-      href={plan ? `/teams/${service.teamSlug}/open?next=/sessions/${plan.id}` : undefined}
+      href={plan ? `/sessions/${plan.id}` : undefined}
       extra={service.crew ? <Crew crew={service.crew} /> : undefined}
     />
   );

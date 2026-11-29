@@ -3,6 +3,7 @@ import { notFound, redirect } from "next/navigation";
 import { Suspense } from "react";
 import { CalendarLoader } from "@/components/calendar-loader";
 import { requireTeamUser } from "@/lib/auth";
+import { ownerTeams } from "@/lib/teams";
 import { addDays, formatRange, makeSentence, quarterOf, usesMinistry } from "@/lib/roster";
 import { loadAbsences, loadAssignments, loadPeople, loadResult, loadRoster, loadRules } from "@/lib/roster-data";
 import { describeCheck, problemCells, rosterProblems } from "@/lib/roster-check";
@@ -25,7 +26,7 @@ function quarterTitle(startsOn: string): string {
 
 /** The roster the optimiser just produced: table in the main area, weights and rule outcomes at the side. */
 async function GeneratedView({ params }: { params: Promise<{ id: string }> }) {
-  const user = await requireTeamUser(`/roster/${(await params).id}/generated`, "team");
+  const user = await requireTeamUser(`/roster/${(await params).id}/generated`, "team", async () => ownerTeams.roster((await params).id));
   if (!user.can("roster.edit")) notFound();
   const { id } = await params;
   const [data, rules, people] = await Promise.all([loadRoster(id, user.team.id), loadRules(id, user.team.id), loadPeople(user.team)]);

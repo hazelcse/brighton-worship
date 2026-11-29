@@ -4,7 +4,7 @@
  * and the band, or for a media team the crew. Root and observers get their own overviews (worship only).
  */
 import Link from "next/link";
-import { requireUser } from "@/lib/auth";
+import { requireUser, viewingTeam } from "@/lib/auth";
 import { daysBetween, formatDate, formatTime, todayYmd } from "@/lib/roster";
 import { countdown, rehearsalTime } from "@/lib/reminder";
 import { loadNewlyPublishedForCrew } from "@/lib/projection";
@@ -110,13 +110,14 @@ export async function HomeView({ kind = "worship" }: { kind?: "worship" | "media
   const user = await requireUser(kind);
   const media = kind === "media";
   if (user.observerGroup && !media) return <ObserverHome userId={user.id} name={(user.fullName || "").trim()} group={user.observerGroup} />;
+  const team = viewingTeam(user);
   const [next, fresh, due, broadcasts, updates, bandSeenAt, overview, projection] = await Promise.all([
     // Brighton Serving (root, outside every team) has no sessions of its own: its overview below covers every team.
     // A media team's next session: their crew, and the songs once the worship team publishes them.
-    user.team ? loadNextSession(user.id, user.team.id) : Promise.resolve(null),
+    team ? loadNextSession(user.id, team.id) : Promise.resolve(null),
     // Plans are the worship team's: a media team has none of its own to be told about or publish.
-    user.team && !media ? loadNewlyPublished(user.id, user.team.id) : Promise.resolve([]),
-    user.team && !media ? loadPublishDue(user.id, user.team.id) : Promise.resolve([]),
+    team && !media ? loadNewlyPublished(user.id, team.id) : Promise.resolve([]),
+    team && !media ? loadPublishDue(user.id, team.id) : Promise.resolve([]),
     loadMyBroadcasts(user),
     loadUpdates(user), // the nav's inbox loads these too: fetched once
     homeBandSeenAt(user.id),

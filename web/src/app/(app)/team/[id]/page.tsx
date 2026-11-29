@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { TeamLoader } from "@/components/team-loader";
 import { requireTeamUser } from "@/lib/auth";
+import { ownerTeams } from "@/lib/teams";
 import { GENDER_LABEL, INSTRUMENT_LABEL, SERVES_LABEL, isPlaceholderEmail, loadMember, ministryLabel } from "@/lib/team";
 import { updateMember } from "../actions";
 import { MemberForm } from "@/components/team/member-form";
@@ -14,7 +15,7 @@ import { PersonalRule } from "@/components/team/personal-rule";
 
 async function MemberView({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const user = await requireTeamUser(`/team/${id}`, "team");
+  const user = await requireTeamUser(`/team/${id}`, "team", () => ownerTeams.member(id));
   if (!user.can("team.view")) notFound();
   const loaded = await loadMember(id, user.team.id, { includeDevelopers: user.isRoot, observerOf: user.team.group }); // developer and observer accounts: root only
   if (!loaded) notFound();

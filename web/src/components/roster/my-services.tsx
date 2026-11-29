@@ -3,14 +3,64 @@ import { ROLE_LABEL, ROLE_SHORT, formatDate } from "@/lib/roster";
 import type { MyService } from "@/lib/sessions";
 import { BandName } from "@/components/sessions/band-name";
 import { ROLE_LABEL as CATALOGUE_LABEL } from "@/lib/team-config";
+import { EXTRA_SEAT_LABEL, EXTRA_SEAT_SHORT } from "@/lib/session-extras";
 import { DragScroll } from "./drag-scroll";
 import { WindLeaf } from "./wind-leaf";
 
 const CARD = "flex flex-col gap-3 rounded-xl border border-border bg-surface p-4";
 
-/** One service: date, name, and the band, or a media team's crew (no songs, even once the plan is published). */
+const SECTION = "mb-1 text-[11px] font-medium uppercase tracking-wider text-muted";
+/** Pre-service, main service and ministry time, a faint line between each. */
+const PARTS = "flex flex-col divide-y divide-border/50 [&>*]:py-2.5 [&>*:first-child]:pt-0 [&>*:last-child]:pb-0";
+
+/** Pre-service or ministry time: who's on each place (V, AG, Keys), from that day's band. */
+function ExtraRows({ x }: { x: MyService["extras"][number] }) {
+  return (
+    <div>
+      <p className={SECTION}>{x.label}</p>
+      <ul className="space-y-0.5 text-sm">
+        {x.seats.map((seat, i) => (
+          <li key={i} className="flex items-baseline gap-2">
+            <span className="w-12 shrink-0 text-xs text-muted" title={EXTRA_SEAT_LABEL[seat.part]}>
+              {EXTRA_SEAT_SHORT[seat.part]}
+            </span>
+            <span className="min-w-0 flex-1 truncate">
+              {seat.member ? <BandName name={seat.member.name} role={seat.member.role} you={seat.member.you} /> : <span className="text-muted">Nobody</span>}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+/**
+ * One service: date, name, and the band, or a media team's crew (no songs, even once the plan is
+ * published). Youth Worship's has three sections: pre-service, the main service and ministry time.
+ */
 function ServiceBody({ s }: { s: MyService }) {
   if (s.crew) return <CrewBody s={s} />;
+  const pre = s.extras.find((x) => x.kind === "pre_service");
+  const ministry = s.extras.find((x) => x.kind === "ministry_time");
+  const band = (
+    <ul className="space-y-0.5 text-sm">
+      {s.band.map((m) => (
+        <li key={`${m.id}-${m.role}`} className="flex items-baseline gap-2">
+          <span className="w-12 shrink-0 text-xs text-muted" title={ROLE_LABEL[m.role] ?? m.role}>
+            {ROLE_SHORT[m.role] ?? m.role}
+          </span>
+          <span className="min-w-0 flex-1 truncate">
+            <BandName name={m.name} role={m.role} you={m.you} />
+            {m.also.map((r) => (
+              <span key={r} className="ml-1 text-xs font-semibold text-accent" title={ROLE_LABEL[r]}>
+                +{ROLE_SHORT[r] ?? r}
+              </span>
+            ))}
+          </span>
+        </li>
+      ))}
+    </ul>
+  );
   return (
     <>
       <div>
@@ -19,23 +69,19 @@ function ServiceBody({ s }: { s: MyService }) {
         </p>
         <p className="font-semibold leading-snug">{s.name}</p>
       </div>
-      <ul className="space-y-0.5 text-sm">
-        {s.band.map((m) => (
-          <li key={`${m.id}-${m.role}`} className="flex items-baseline gap-2">
-            <span className="w-12 shrink-0 text-xs text-muted" title={ROLE_LABEL[m.role] ?? m.role}>
-              {ROLE_SHORT[m.role] ?? m.role}
-            </span>
-            <span className="min-w-0 flex-1 truncate">
-              <BandName name={m.name} role={m.role} you={m.you} />
-              {m.also.map((r) => (
-                <span key={r} className="ml-1 text-xs font-semibold text-accent" title={ROLE_LABEL[r]}>
-                  +{ROLE_SHORT[r] ?? r}
-                </span>
-              ))}
-            </span>
-          </li>
-        ))}
-      </ul>
+      {pre || ministry ? (
+        // Youth Worship: always all three, whichever of them the viewer is on, with a faint line between.
+        <div className={PARTS}>
+          {pre && <ExtraRows x={pre} />}
+          <div>
+            <p className={SECTION}>Main service</p>
+            {band}
+          </div>
+          {ministry && <ExtraRows x={ministry} />}
+        </div>
+      ) : (
+        band
+      )}
     </>
   );
 }

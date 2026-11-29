@@ -15,7 +15,7 @@ type Db = ReturnType<typeof createAdminClient>;
 type Assignment = { session_id: string; member_id: string; role: string; also_roles: string[] };
 
 /** The session fields root can change in a revision. */
-const FIELDS = ["date", "name", "ministry", "weight", "composition", "cancelled", "cancel_reason", "note", "rehearsal_date", "start_time", "rehearsal_time"] as const;
+const FIELDS = ["date", "name", "ministry", "weight", "composition", "cancelled", "cancel_reason", "note", "rehearsal_date", "start_time", "rehearsal_time", "extras"] as const;
 type Field = (typeof FIELDS)[number];
 type SessionFields = Record<Field, unknown>;
 type SessionRow = SessionFields & { id: string; kind: string; source_session_id?: string | null };

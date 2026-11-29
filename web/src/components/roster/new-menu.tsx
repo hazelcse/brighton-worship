@@ -15,7 +15,12 @@ const MAIN_ROLES = ROLES.filter((r) => !ATTACHED_ROLES.includes(r.value));
 
 /** The parts people are picked for: the band's (worship teams) or the team's crew roles (media). */
 function partsOf(config: TeamConfig | undefined): { crew: boolean; list: { value: string; label: string }[] } {
-  if (!config || rolesNoun(config) === "Instruments") return { crew: false, list: MAIN_ROLES.map((r) => ({ value: r.value, label: r.label })) };
+  if (!config || rolesNoun(config) === "Instruments")
+    return {
+      crew: false,
+      // Only the parts this team has (adult mentor is Youth Worship's).
+      list: MAIN_ROLES.filter((r) => !config || (config.roles as string[]).includes(r.value)).map((r) => ({ value: r.value, label: r.label })),
+    };
   return { crew: true, list: config.roles.filter((r) => !ATTACHED_ROLES.includes(r)).map((r) => ({ value: r, label: CATALOGUE_LABEL[r] ?? r })) };
 }
 const partLabel = (role: string) => (ROLE_LABEL[role] ?? CATALOGUE_LABEL[role] ?? role).toLowerCase();

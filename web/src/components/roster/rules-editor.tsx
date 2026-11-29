@@ -146,7 +146,8 @@ function SubjectPicker({ value, onChange, people }: { value: Subject; onChange: 
       </select>
       {value.kind === "role" && (
         <select aria-label="Role" className={input} value={value.value} onChange={(e) => onChange({ kind: "role", value: e.target.value as Role })}>
-          {ROLES.map((r) => (
+          {/* Adult mentor only where someone is one (Youth Worship). */}
+          {ROLES.filter((r) => r.value !== "adult mentor" || people.some((p) => p.instruments.includes(r.value))).map((r) => (
             <option key={r.value} value={r.value}>
               {ROLE_GROUP[r.value]}
             </option>

@@ -55,10 +55,17 @@ MEDIA_ROLES = ["media ic", "director", "video mixer", "close up cam", "wide angl
                "projectionist", "lights", "soundboard"]
 
 
+# Youth Worship's adult mentor: a part of its own, but not a musician. Like every main part, one
+# per person per session, so whoever is on as adult mentor isn't also singing or playing there (and,
+# not playing an instrument, can't be BL/TB). Pre-service and ministry time aren't parts here at
+# all: the app picks them from the band after generating (web/src/lib/session-extras.ts).
+OTHER_ROLES = ["adult mentor"]
+
+
 def is_main(role: str) -> bool:
-    """A part someone fills on its own: the band's main roles, or a media team's role (e.g.
-    "wide angle cam"). Band leader / talkback is attached to another part instead."""
-    return role in MAIN_ROLES or role in MEDIA_ROLES
+    """A part someone fills on its own: the band's main roles, a media team's role (e.g.
+    "wide angle cam") or adult mentor. Band leader / talkback is attached to another part instead."""
+    return role in MAIN_ROLES or role in MEDIA_ROLES or role in OTHER_ROLES
 
 # Objective scaling (everything must be an integer)
 HARD_PENALTY = 10_000_000  # per unit of a hard violation (unfilled slot, broken hard rule)
@@ -321,6 +328,33 @@ def solve(sessions: list[Session], people: list[Person], rules: list[Rule], quar
     def on_date(pid: str, dt: str):
         return z.get((pid, dt), 0)
 
+    # yc / zc: the same, counting only the parts that make up someone's load, i.e. not adult mentor.
+    # Mentoring still takes up their day (one part per session, pairs, dates, absences use y / z),
+    # but it doesn't count toward their load, fairness, spacing or the frequency / break rules, so
+    # a mentor who also leads worship isn't given fewer WL turns for mentoring. Mentor turns are
+    # balanced among the mentors on their own (below).
+    yc: dict[tuple[str, str], cp_model.LinearExpr] = {}
+    for (pid, sid), lst in by_ps.items():
+        counted = [v for r, v in lst if r not in OTHER_ROLES]
+        if counted:
+            yc[pid, sid] = sum(counted)
+
+    def counted(pid: str, sid: str):
+        return yc.get((pid, sid), 0)
+
+    zc: dict[tuple[str, str], cp_model.LinearExpr] = {}
+    for p in people:
+        for dt in dates:
+            terms = [yc[p.id, s.id] for s in sessions_on[dt] if (p.id, s.id) in yc]
+            if not terms:
+                continue
+            if len(terms) == 1 or all(s.day_slot == sessions_on[dt][0].day_slot for s in sessions_on[dt]):
+                zc[p.id, dt] = sum(terms)
+            else:
+                both = m.NewBoolVar(f"zc_{p.id[:6]}_{dt}")
+                m.AddMaxEquality(both, terms)
+                zc[p.id, dt] = both
+
     # band leader / talkback only for someone playing an instrument at that session
     if fixed is None:  # (hand edits are checked by check_assignments instead)
         for (pid, sid, t), v in a.items():
@@ -434,7 +468,7 @@ def solve(sessions: list[Session], people: list[Person], rules: list[Rule], quar
     if spacing_rule and spacing_rule.weight > 0 and not hard_only:
         unit = max(1, round(spacing_rule.weight * RULE_UNIT / 3))
         for person in people:
-            my_dates = [dt for dt in dates if (person.id, dt) in z]
+            my_dates = [dt for dt in dates if (person.id, dt) in zc]
             past = sorted(dt for dt in person.served_before if d(dt) < q_start)
             for weeks in (1, 2, 3):
                 span = 7 * weeks  # dates less than or equal to span days apart share a window
@@ -443,7 +477,7 @@ def solve(sessions: list[Session], people: list[Person], rules: list[Rule], quar
                     if len(inside) < 2:
                         continue
                     ex = m.NewIntVar(0, len(inside) - 1, f"sp{weeks}_{person.id[:6]}_{d1}")
-                    at_least(ex, sum(z[person.id, dt] for dt in inside) - 1)
+                    at_least(ex, sum(zc[person.id, dt] for dt in inside) - 1)
                     penalties.append((unit, ex, "spacing", person.id))
                 # The window starting at their latest service last quarter already holds one, so
                 # each of this quarter's services inside it costs.
@@ -452,7 +486,7 @@ def solve(sessions: list[Session], people: list[Person], rules: list[Rule], quar
                     if not inside:
                         continue
                     ex = m.NewIntVar(0, len(inside), f"sp{weeks}_{person.id[:6]}_prev{d1}")
-                    at_least(ex, sum(z[person.id, dt] for dt in inside))
+                    at_least(ex, sum(zc[person.id, dt] for dt in inside))
                     penalties.append((unit, ex, "spacing", person.id))
 
     genders = {p.id: p.gender for p in people}
@@ -469,12 +503,16 @@ def solve(sessions: list[Session], people: list[Person], rules: list[Rule], quar
                     continue
                 for (b0, b1) in blocks:
                     sids = [s.id for s in sessions if b0 <= d(s.date) <= b1]
-                    expr = sum(served(person.id, sid) for sid in sids)
+                    expr = sum(counted(person.id, sid) for sid in sids)
                     v = violation(expr, op, int(p["count"]), len(sids), f"{tag}_{person.id[:6]}_{b0}")
                     note(rule.id, v, [person.id], sorted({s.date for s in sessions if b0 <= d(s.date) <= b1}))
         elif rule.template == "pair":
             for dt in dates:
                 za, zb = on_date(p["a"], dt), on_date(p["b"], dt)
+                if p["polarity"] == "should_not":
+                    # Mentoring doesn't count: two people kept apart may still be there the same
+                    # day if one of them is only the adult mentor (e.g. one leads, one mentors).
+                    za, zb = zc.get((p["a"], dt), 0), zc.get((p["b"], dt), 0)
                 v = m.NewIntVar(0, 1, f"{tag}_{dt}")
                 if p["polarity"] == "should_not":
                     at_least(v, za + zb - 1)
@@ -488,7 +526,7 @@ def solve(sessions: list[Session], people: list[Person], rules: list[Rule], quar
             for person in subject_members(p["subject"], people):
                 if person.id in except_:
                     continue
-                my_dates = [dt for dt in dates if (person.id, dt) in z]
+                my_dates = [dt for dt in dates if (person.id, dt) in zc]
                 # "N weeks between services" = N clear weeks (Monday to Sunday) between the weeks
                 # of two services, whatever days they fall on. So 1 week rules out back-to-back
                 # weeks, and Sun 4 Jan then Thu 22 Jan has 2 (the weeks of 5 and 12 Jan are free).
@@ -510,7 +548,7 @@ def solve(sessions: list[Session], people: list[Person], rules: list[Rule], quar
                         if not inside:
                             continue
                         v = m.NewIntVar(0, len(inside), f"{tag}_{person.id[:6]}_p{-w0}")
-                        at_least(v, sum(z[person.id, dt] for dt in inside))
+                        at_least(v, sum(zc[person.id, dt] for dt in inside))
                         note(rule.id, v, [person.id], inside)
                         rule_where[rule.id][-1]["served_by"] = person.id  # narrowed to the dates they serve below
                     # Each run of `span` weeks starting at one of their weeks may hold one service;
@@ -521,7 +559,7 @@ def solve(sessions: list[Session], people: list[Person], rules: list[Rule], quar
                         if len(inside) < 2:
                             continue
                         v = m.NewIntVar(0, len(inside) - 1, f"{tag}_{person.id[:6]}_w{w0}")
-                        at_least(v, sum(z[person.id, dt] for dt in inside) - 1)
+                        at_least(v, sum(zc[person.id, dt] for dt in inside) - 1)
                         note(rule.id, v, [person.id], inside)
                 if op in ("<=", "<", "="):  # maximum gap: every run of that many weeks has a service
                     # at most N clear weeks: every N + 1 weeks in a row hold one of their services
@@ -536,7 +574,7 @@ def solve(sessions: list[Session], people: list[Person], rules: list[Rule], quar
                             continue  # already holds one of their services from last quarter
                         inside = [dt for dt in my_dates if w0 <= wk(dt) < w0 + length]
                         v = m.NewIntVar(0, 1, f"{tag}_{person.id[:6]}_m{w0}")
-                        at_least(v, 1 - sum(z[person.id, dt] for dt in inside))
+                        at_least(v, 1 - sum(zc[person.id, dt] for dt in inside))
                         note(rule.id, v, [person.id], [dt for dt in dates if w0 <= wk(dt) < w0 + length])
         elif rule.template == "date":
             if p.get("sessionKind"):
@@ -644,7 +682,7 @@ def solve(sessions: list[Session], people: list[Person], rules: list[Rule], quar
             penalties.append((coef, v, "hard_rule" if rule.hard else "soft_rule", rule.id))
 
     # ---- built-in soft objectives --------------------------------------------------
-    total_weighted = sum(round(s.weight * LOAD_SCALE) * sum(n for r, n in s.composition.items() if is_main(r)) for s in sessions)
+    total_weighted = sum(round(s.weight * LOAD_SCALE) * sum(n for r, n in s.composition.items() if is_main(r) and r not in OTHER_ROLES) for s in sessions)
     loads: dict[str, cp_model.IntVar] = {}
     cat_top: dict[str, float] = {}
     for s in sessions:
@@ -652,7 +690,7 @@ def solve(sessions: list[Session], people: list[Person], rules: list[Rule], quar
             cat_top[s.category] = max(cat_top.get(s.category, 0), s.weight)
     em_loads, cm_loads = {}, {}
     for person in people:
-        terms = [(round(s.weight * LOAD_SCALE), served(person.id, s.id)) for s in sessions if (person.id, s.id) in y]
+        terms = [(round(s.weight * LOAD_SCALE), counted(person.id, s.id)) for s in sessions if (person.id, s.id) in yc]
         if not terms:
             continue
         load = m.NewIntVar(0, total_weighted, f"load_{person.id[:6]}")
@@ -664,8 +702,8 @@ def solve(sessions: list[Session], people: list[Person], rules: list[Rule], quar
             # Balanced per category (services vs P&P), so P&Ps can't make up for missing Sundays.
             # Within a category the heaviest session counts 10, so both categories pull equally hard.
             for cat, top in cat_top.items():
-                cat_terms = [(round(s.weight / top * LOAD_SCALE), served(person.id, s.id))
-                             for s in sessions if s.category == cat and (person.id, s.id) in y]
+                cat_terms = [(round(s.weight / top * LOAD_SCALE), counted(person.id, s.id))
+                             for s in sessions if s.category == cat and (person.id, s.id) in yc]
                 if not cat_terms:
                     continue
                 bound = sum(w for w, _ in cat_terms)
@@ -675,8 +713,8 @@ def solve(sessions: list[Session], people: list[Person], rules: list[Rule], quar
                 m.AddMultiplicationEquality(sq, [cl, cl])
                 penalties.append((fair_coef, sq, "fairness", person.id))
 
-        em_terms = [(round(s.weight * LOAD_SCALE), served(person.id, s.id)) for s in sessions if s.ministry == "em" and (person.id, s.id) in y]
-        cm_terms = [(round(s.weight * LOAD_SCALE), served(person.id, s.id)) for s in sessions if s.ministry == "cm" and (person.id, s.id) in y]
+        em_terms = [(round(s.weight * LOAD_SCALE), counted(person.id, s.id)) for s in sessions if s.ministry == "em" and (person.id, s.id) in yc]
+        cm_terms = [(round(s.weight * LOAD_SCALE), counted(person.id, s.id)) for s in sessions if s.ministry == "cm" and (person.id, s.id) in yc]
         em_l = sum(w * e for w, e in em_terms) if em_terms else 0
         cm_l = sum(w * e for w, e in cm_terms) if cm_terms else 0
         em_loads[person.id], cm_loads[person.id] = em_l, cm_l
@@ -688,6 +726,20 @@ def solve(sessions: list[Session], people: list[Person], rules: list[Rule], quar
             at_least(dev, target * (em_l + cm_l) - 100 * em_l)
             # a whole session (10 units) on the wrong side costs about SPLIT_WEIGHT x a weight-1 rule miss
             penalties.append((max(1, round(SPLIT_WEIGHT * RULE_UNIT / (100 * LOAD_SCALE))), dev, "split", person.id))
+
+    # Adult mentor turns, balanced among the mentors on their own (they're not in anyone's load):
+    # the sum of squared mentor counts, as strongly as the load is balanced (a session there
+    # counts LOAD_SCALE, squared).
+    if not hard_only and fairness_weight > 0:
+        for person in people:
+            mentoring = [v for (pid, sid, r), v in x.items() if pid == person.id and r in OTHER_ROLES]
+            if not mentoring:
+                continue
+            n = m.NewIntVar(0, len(mentoring), f"mentor_{person.id[:6]}")
+            m.Add(n == sum(mentoring))
+            sq = m.NewIntVar(0, len(mentoring) ** 2, f"mentor_sq_{person.id[:6]}")
+            m.AddMultiplicationEquality(sq, [n, n])
+            penalties.append((max(1, round(fairness_weight * 10 * LOAD_SCALE * LOAD_SCALE)), sq, "fairness", person.id))
 
     use_variety = bool(variety_rule and variety_rule.weight > 0) and not hard_only
     if fixed is not None and use_variety:
@@ -796,7 +848,7 @@ def solve(sessions: list[Session], people: list[Person], rules: list[Rule], quar
         load = solver.Value(loads[person.id]) / LOAD_SCALE
         em_l = solver.Value(em_loads[person.id]) / LOAD_SCALE if not isinstance(em_loads[person.id], int) else 0
         cm_l = solver.Value(cm_loads[person.id]) / LOAD_SCALE if not isinstance(cm_loads[person.id], int) else 0
-        mine = [s for s in sessions if (person.id, s.id) in y and solver.Value(y[person.id, s.id])]
+        mine = [s for s in sessions if (person.id, s.id) in yc and solver.Value(yc[person.id, s.id])]
         count = len(mine)
         res.loads.append({
             "member": person.id,
@@ -816,7 +868,7 @@ def solve(sessions: list[Session], people: list[Person], rules: list[Rule], quar
     # How spread out people are: pairs of one person's consecutive services within 1 / 2 / 3 weeks.
     gaps = []
     for person in people:
-        mine = sorted({sv.date for sv in sessions if (person.id, sv.id) in y and solver.Value(y[person.id, sv.id])})
+        mine = sorted({sv.date for sv in sessions if (person.id, sv.id) in yc and solver.Value(yc[person.id, sv.id])})
         gaps += [(d(b2) - d(a2)).days for a2, b2 in zip(mine, mine[1:])]
     # How mixed the teams are: distinct pairs who served together, and the most times one pair did.
     pair_counts: dict[tuple[str, str], int] = defaultdict(int)

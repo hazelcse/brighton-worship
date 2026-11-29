@@ -7,8 +7,8 @@ export type PermissionRow = { key: string; category: string; description: string
 export type GroupRow = { id: string; name: string; description: string };
 
 /** Gate for the permissions area: the team's lead (or root, a developer, or the group's observer if it manages permissions) only. */
-export async function requireAdminViewer(next = "/team/permissions"): Promise<TeamUser> {
-  const user = await requireTeamUser(next, "team");
+export async function requireAdminViewer(next = "/team/permissions", ownedBy?: () => Promise<string[]>): Promise<TeamUser> {
+  const user = await requireTeamUser(next, "team", ownedBy);
   if (!user.isLead && !user.observerManagesPermissions) notFound();
   return user;
 }

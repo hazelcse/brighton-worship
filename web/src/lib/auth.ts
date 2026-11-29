@@ -102,6 +102,13 @@ export type TeamUser = CurrentUser & { team: Team };
 /** Root or an observer on Brighton Serving: outside every team. */
 export const onServing = (user: Pick<CurrentUser, "team">): boolean => !user.team;
 
+/**
+ * The team someone's own views (home, notices, inbox, Tracking) are about. Root's: none, ever. It
+ * sees every team from Brighton Serving; a team it last managed (its `team`) only matters on the
+ * pages that manage that team (members, permissions, a roster).
+ */
+export const viewingTeam = (user: Pick<CurrentUser, "team" | "isRoot">): Team | null => (user.isRoot ? null : user.team);
+
 const OPEN_A_TEAM = "Open a team first (from Team), then try again.";
 
 /** For actions that change one team's things: throws on Brighton Serving, where there's no team. */
@@ -324,8 +331,23 @@ export async function requireUser(kind: PageKind = "worship"): Promise<CurrentUs
  * For pages about one team (its members, permissions, a roster, ...). On Brighton Serving, where
  * root and observers aren't in a team, it sends them to pick one, then back to `next` in it.
  */
-export async function requireTeamUser(next: string, kind: PageKind = "worship"): Promise<TeamUser> {
+export async function requireTeamUser(
+  next: string,
+  kind: PageKind = "worship",
+  /**
+   * The teams the thing on this page belongs to (a roster's team, the teams a member is on). Root
+   * never has to go into a team: its page works in the thing's own team, switched to without asking.
+   */
+  ownedBy?: () => Promise<string[]>,
+): Promise<TeamUser> {
   const user = await requireUser(kind);
+  if (user.isRoot && ownedBy) {
+    const teamIds = await ownedBy();
+    if (teamIds.length && !(user.team && teamIds.includes(user.team.id))) {
+      const { data } = await createAdminClient().from("teams").select("slug").eq("id", teamIds[0]).maybeSingle();
+      if (data) redirect(`/teams/${data.slug}/open?next=${encodeURIComponent(next)}`);
+    }
+  }
   if (!user.team) redirect(`/teams/pick?next=${encodeURIComponent(next)}`);
   return user as TeamUser;
 }

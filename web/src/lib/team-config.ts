@@ -13,6 +13,7 @@
  * config through the helpers below; nothing checks a team's slug.
  */
 import { CREW_ROLES, SESSION_TYPES, scheduleText, type Composition, type RegularKind, type SessionType } from "@/lib/roster";
+import { readExtraSlots, type ExtraSlots } from "@/lib/session-extras";
 
 export type TeamGroup = "main" | "youth";
 export type TeamKind = "worship" | "media";
@@ -37,6 +38,8 @@ export const ROLE_CATALOGUE = [
   { value: "vocalist", label: "Vocalist" },
   // Band leader and talkback are one job, done by the same person.
   { value: "band leader", label: "BL/TB" },
+  // Youth Worship: an adult on the roster with the youth (not a musician; see roster.ts ROLES).
+  { value: "adult mentor", label: "Adult Mentor" },
   // The media teams' roles (labels and order from roster.ts, where the roster editor reads them).
   ...CREW_ROLES.map(({ value, label }) => ({ value, label })),
 ] as const;
@@ -46,6 +49,8 @@ export const ROLE_LABEL = Object.fromEntries(ROLE_CATALOGUE.map((r) => [r.value,
 export const isRole = (v: string): v is RoleValue => ROLE_CATALOGUE.some((r) => r.value === v);
 
 const WORSHIP_ROLES: RoleValue[] = ["keys", "synth/pads", "electric guitar", "acoustic guitar", "bass", "drums", "worship leader", "vocalist", "band leader"];
+/** A worship team's parts: the band's, plus adult mentor (Youth Worship). Anything else is a media crew's. */
+const BAND_ROLES: RoleValue[] = [...WORSHIP_ROLES, "adult mentor"];
 
 export type TeamConfig = {
   /**
@@ -74,6 +79,12 @@ export type TeamConfig = {
    * SESSION_TYPES), e.g. Main Media's crew for EM Sunday. Kinds left out use the catalogue's.
    */
   compositions?: Partial<Record<RegularKind, Composition>>;
+  /**
+   * Extra slots a regular session has besides its band, filled after the roster is generated from
+   * the musicians already on that session (session-extras.ts), e.g. Youth Worship's pre-service and
+   * ministry time. They're not extra services: the generator never sees them.
+   */
+  extras?: Partial<Record<RegularKind, ExtraSlots>>;
 };
 
 /** What a team of each group and kind starts with. The four existing teams were set up from these. */
@@ -105,7 +116,21 @@ export const PRESETS: Record<TeamGroup, Record<TeamKind, TeamConfig>> = {
     },
   },
   youth: {
-    worship: { sessionKinds: ["saturday"], roles: WORSHIP_ROLES, memberFields: { ministry: false, serves: false, rules: true } },
+    worship: {
+      sessionKinds: ["saturday"],
+      roles: [...WORSHIP_ROLES, "adult mentor"],
+      memberFields: { ministry: false, serves: false, rules: true },
+      // The Saturday band plus one adult mentor.
+      compositions: { saturday: { ...SESSION_TYPES.saturday.composition, "adult mentor": 1 } },
+      // Picked from that Saturday's band after generating: 1 singer (WL or vocalist) and 1 AG for
+      // pre-service; 1 singer, 1 AG and 1 keys for ministry time.
+      extras: {
+        saturday: {
+          pre_service: { vocals: 1, "acoustic guitar": 1 },
+          ministry_time: { vocals: 1, "acoustic guitar": 1, keys: 1 },
+        },
+      },
+    },
     media: {
       sessionKinds: [],
       roles: ["projectionist", "soundboard"],
@@ -138,6 +163,15 @@ export function readTeamConfig(raw: unknown, group: TeamGroup, kind: TeamKind): 
     ...(() => {
       const compositions = readCompositions(c.compositions ?? preset.compositions);
       return Object.keys(compositions).length ? { compositions } : {};
+    })(),
+    ...(() => {
+      const raw = (c.extras ?? preset.extras) as Record<string, unknown> | undefined;
+      const extras: Partial<Record<RegularKind, ExtraSlots>> = {};
+      for (const [kind, slots] of Object.entries(raw && typeof raw === "object" ? raw : {})) {
+        const x = kind in SESSION_TYPES ? readExtraSlots(slots) : {};
+        if (Object.keys(x).length) extras[kind as RegularKind] = x;
+      }
+      return Object.keys(extras).length ? { extras } : {};
     })(),
   };
 }
@@ -187,7 +221,10 @@ export const teamRoles = (config: TeamConfig | undefined) =>
 
 /** What the team calls them: "Instruments" for a band, "Roles" for anything else (media). */
 export const rolesNoun = (config: TeamConfig | undefined) =>
-  (config?.roles ?? WORSHIP_ROLES).every((r) => WORSHIP_ROLES.includes(r)) ? "Instruments" : "Roles";
+  (config?.roles ?? WORSHIP_ROLES).every((r) => BAND_ROLES.includes(r)) ? "Instruments" : "Roles";
+
+/** The extra slots (pre-service, ministry time…) this team's sessions of a kind have, if any. */
+export const extraSlotsFor = (config: TeamConfig | undefined, kind: string): ExtraSlots => config?.extras?.[kind as RegularKind] ?? {};
 
 /** A person as a team sees them: settings the team doesn't use read as "anyone" / "both". */
 export function teamPerson<T extends { emPercent: number | null; serves?: "both" | "sunday" | "pnp" }>(p: T, config: TeamConfig | undefined): T {

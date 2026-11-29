@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { getCurrentUser } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { sessionInstruments } from "@/lib/teams";
+import { handOverExtras } from "@/lib/session-extras-server";
 import { CREW_ROLES } from "@/lib/roster";
 import { cleanAbsence, declineAbsence, type AbsenceInput } from "@/lib/absence";
 import { deleteAbsence } from "@/app/(app)/roster/absences/actions";
@@ -193,6 +194,8 @@ async function replace(db: Db, sessionId: string, fromId: string, toId: string, 
   // same moment only one can move them: the other ends up here.
   if (!moved?.length) throw new PlaceTaken();
   await settleBandRoles(db, sessionId, moved[0]!.id as string, ((moved[0]!.also_roles as string[] | null) ?? []), fromId, toId);
+  // Their pre-service and ministry time slots (Youth Worship) go with the place.
+  await handOverExtras(db, sessionId, fromId, toId);
   const { data: session } = await db.from("roster_sessions").select("roster_id").eq("id", sessionId).single();
   await db.from("serve_requests").delete().eq("session_id", sessionId).eq("member_id", fromId);
   await db.from("serve_requests").upsert(
