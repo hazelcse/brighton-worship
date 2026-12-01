@@ -22,7 +22,7 @@ from pathlib import Path
 from supabase import Client, create_client
 
 from .preview import render_preview
-from .scanner import ScanResult, scan_docx
+from .scanner import KEY_IN_TITLE_RE, ScanResult, scan_docx
 
 BUCKET = "songsheets"
 DOCX_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
@@ -36,8 +36,13 @@ def client() -> Client:
 
 
 def title_key(title: str) -> str:
-    """Normalised title used to spot a song that's already in the library."""
-    base = re.sub(r"\(.*?\)", "", title)
+    """Normalised title used to spot a song that's already in the library.
+
+    A key in brackets is ignored; any other brackets tell songs apart: "Forever" and
+    "Forever (Sing Praise)", "I Believe (Phil Wickham)" and "I Believe (Charity Gayle)".
+    web/src/app/(app)/songs/actions.ts does the same when a title is edited: keep them in step.
+    """
+    base = KEY_IN_TITLE_RE.sub("", title)
     base = re.sub(r"[^\w\s]", "", base.lower())
     return re.sub(r"\s+", " ", base).strip()
 

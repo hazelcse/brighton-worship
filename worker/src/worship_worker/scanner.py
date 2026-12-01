@@ -5,6 +5,7 @@ Reads the document's content only; the file name is never used.
 
 from __future__ import annotations
 
+import os
 import re
 from dataclasses import asdict, dataclass, field
 
@@ -729,4 +730,18 @@ def _estimate_group(with_chords: list[_ChartSection], add) -> None:
 
 
 def scan_docx(docx_bytes: bytes) -> ScanResult:
-    return scan_text(extract(docx_bytes))
+    """Scan with the reader SHEET_READER picks: "old" (the default) is this file; "new" is the
+    house-format reader, which leaves any other layout to this file and flags it."""
+    if os.environ.get("SHEET_READER", "old").strip().lower() != "new":
+        return scan_text(extract(docx_bytes))
+    from . import house_sheet
+
+    try:
+        result = house_sheet.read(docx_bytes)
+    except Exception:  # noqa: BLE001 - a damaged or unusual file: let the general scanner try
+        result = None
+    if result is None:
+        result = scan_text(extract(docx_bytes))
+        result.issues.append(Issue("not_house_format", "warning",
+                                   "This sheet isn't in the house format, so its details were guessed. Rebuild it before using it."))
+    return result
