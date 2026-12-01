@@ -116,7 +116,8 @@ export async function updateSongDetails(songId: string, _prev: SaveState, formDa
       .from("songs")
       .update({
         title,
-        title_key: title.toLowerCase().replace(/\(.*?\)/g, "").replace(/[^\p{L}\p{N}\s]/gu, "").replace(/\s+/g, " ").trim(),
+        // Only a key in brackets is ignored, like the worker's ingest.title_key: keep them in step.
+        title_key: title.toLowerCase().replace(/\s*\(\s*(?:key\s*(?:of)?\s*:?\s*)?(?:[a-g][#b]?m?(?:\s*[-–—,/→>]+\s*[a-g][#b]?m?)*|nns)\s*\)/g, "").replace(/[^\p{L}\p{N}\s]/gu, "").replace(/\s+/g, " ").trim(),
         artist: String(formData.get("artist") ?? "").trim() || null,
         type: ["praise", "worship", "praise_worship"].includes(type) ? type : null,
         type_is_estimate: false,

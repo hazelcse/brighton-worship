@@ -20,6 +20,7 @@ Layout:
 from __future__ import annotations
 
 import io
+import os
 import re
 import zipfile
 from dataclasses import dataclass, field
@@ -606,6 +607,98 @@ def shrink_to_fit(p: etree._Element, pieces: list[Piece], styles: "Styles", defa
 
 def transpose_docx(data: bytes, target_key: str | None = None, semitones: int | None = None,
                    from_key: str | None = None) -> tuple[bytes, TransposeReport]:
+    """Transpose to target_key or by a number of semitones, with the engine TRANSPOSER_ENGINE picks.
+
+    "old" (the default) is this file's own engine; "new" is song-transposer's (see
+    song_transposer/SOURCE.md). Both take the same arguments and return the same report, so
+    nothing that calls this needs to know which one ran.
+    """
+    engine = os.environ.get("TRANSPOSER_ENGINE", "old").strip().lower()
+    if engine == "new":
+        return _transpose_docx_new(data, target_key, semitones, from_key)
+    return _transpose_docx_old(data, target_key, semitones, from_key)
+
+
+def _start_and_target(data: bytes, target_key: str | None, semitones: int | None,
+                      from_key: str | None) -> tuple[str | None, str | None, int]:
+    """(from_key, to_key, semitones) worked out the same way for both engines.
+
+    A confirmed from_key always beats the scanner's key.
+    """
+    if from_key:
+        parsed = parse_key_name(from_key)
+        if not parsed:
+            raise ValueError(f"'{from_key}' isn't a key.")
+        from_key = parsed
+    else:
+        scan = scan_docx(data)
+        from_key = scan.key_regions[0].key if scan.key_regions else None
+    if target_key:
+        if not from_key:
+            raise ValueError("The key of this songsheet couldn't be worked out, so choose a number of semitones instead.")
+        target = parse_key_name(target_key)
+        if not target:
+            raise ValueError(f"'{target_key}' isn't a key.")
+        return from_key, target_key, semitones_between(from_key, target)
+    if semitones is not None:
+        n = ((semitones + 6) % 12) - 6 if abs(semitones) > 11 else semitones
+        return from_key, (transpose_key(from_key, n) if from_key else None), n
+    raise ValueError("Choose a key or a number of semitones.")
+
+
+def _major_for_spelling(key: str) -> str:
+    """song-transposer spells chords from a major key: a minor key uses its relative major's (Em -> G)."""
+    if key.endswith("m"):
+        return KEY_NAMES[(NOTE_TO_PC[key[:-1]] + 3) % 12]
+    return key
+
+
+def _transpose_docx_new(data: bytes, target_key: str | None, semitones: int | None,
+                        from_key: str | None) -> tuple[bytes, TransposeReport]:
+    """song-transposer's engine behind this file's interface."""
+    from docx import Document
+
+    from .song_transposer import docx_file as st
+    from .song_transposer.grid import chord_lines_in, chord_tokens
+
+    try:
+        doc = Document(io.BytesIO(data))
+    except Exception as e:  # noqa: BLE001 - python-docx raises many kinds for a damaged file
+        raise ValueError("This songsheet couldn't be opened as a Word document. Try saving it again in Word.") from e
+
+    # A confirmed key wins, then the key written on the sheet, then the scanner's guess.
+    stated = st.detect_key(doc) if st.key_is_stated(doc) else None
+    from_key, to_key, n = _start_and_target(data, target_key, semitones, from_key or stated)
+    report = TransposeReport(from_key, to_key, n)
+    if n % 12 == 0:
+        return data, report
+    if not from_key or not to_key:
+        raise ValueError("The key of this songsheet couldn't be worked out. Confirm its key on the song page first.")
+
+    chords = sum(len(chord_tokens(line)) for p in st.iter_paragraphs(doc) for line in chord_lines_in(st.paragraph_text(p)))
+    if chords == 0:
+        # Refuse rather than hand back a file that looks transposed but isn't.
+        raise ValueError("No chords were found in this songsheet, so it can't be transposed.")
+
+    notices = st.analyse(doc)
+    unresolved: dict[str, tuple[str, str]] = {}
+    st.transpose_document(doc, n % 12, _major_for_spelling(to_key), unresolved)
+
+    warnings = [x["message"] for x in notices if x.get("severity") in ("warning", "error") and x.get("message")]
+    for token, (_, line) in sorted(unresolved.items()):
+        warnings.append(f"“{token}” in “{line.strip()[:80]}” was left as written. Check whether it should move to the new key.")
+    if stated and NOTE_TO_PC[stated.rstrip("m")] != NOTE_TO_PC[from_key.rstrip("m")]:
+        warnings.append(f"This sheet was treated as being in {from_key} (its confirmed key), but the sheet itself says {stated}.")
+
+    out = io.BytesIO()
+    doc.save(out)
+    report.chords_changed = chords
+    report.warnings = warnings
+    return out.getvalue(), report
+
+
+def _transpose_docx_old(data: bytes, target_key: str | None = None, semitones: int | None = None,
+                        from_key: str | None = None) -> tuple[bytes, TransposeReport]:
     """Transpose to target_key or by a number of semitones.
 
     from_key: the key the sheet is really in, when an editor has confirmed it. Otherwise the
