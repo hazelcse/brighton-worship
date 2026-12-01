@@ -1,6 +1,8 @@
 import io
 import zipfile
 
+import pytest
+
 from worship_worker.scanner import scan_docx
 from worship_worker.docx_text import extract
 from worship_worker.transpose import (
@@ -14,6 +16,28 @@ from worship_worker.transpose import (
 
 W = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"'
 
+# The two small files every real .docx has: what kind of file each part is, and which part is the
+# document. Hazel's engine reads document.xml directly; song-transposer's (python-docx) needs these.
+CONTENT_TYPES = (
+    '<?xml version="1.0"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
+    '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
+    '<Default Extension="xml" ContentType="application/xml"/>'
+    '<Override PartName="/word/document.xml" '
+    'ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>'
+)
+PACKAGE_RELS = (
+    '<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+    '<Relationship Id="rId1" Target="word/document.xml" '
+    'Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument"/></Relationships>'
+)
+
+
+@pytest.fixture(params=["old", "new"])
+def engine(request, monkeypatch):
+    """Run a test once with each transposer engine (TRANSPOSER_ENGINE)."""
+    monkeypatch.setenv("TRANSPOSER_ENGINE", request.param)
+    return request.param
+
 
 def make_docx(paragraphs: list[list[str]]) -> bytes:
     """A minimal .docx; each paragraph is a list of runs ('\t' = tab)."""
@@ -25,7 +49,8 @@ def make_docx(paragraphs: list[list[str]]) -> bytes:
     doc = f'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document {W}><w:body>{body}<w:sectPr><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:left="1440" w:right="1440" w:top="1440" w:bottom="1440"/></w:sectPr></w:body></w:document>'
     out = io.BytesIO()
     with zipfile.ZipFile(out, "w") as z:
-        z.writestr("[Content_Types].xml", '<?xml version="1.0"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"/>')
+        z.writestr("[Content_Types].xml", CONTENT_TYPES)
+        z.writestr("_rels/.rels", PACKAGE_RELS)
         z.writestr("word/document.xml", doc)
     return out.getvalue()
 
@@ -47,7 +72,7 @@ def test_key_names():
     assert transposed_file_name("New Wine (Bb) 70.docx", "E", 3, "G") == "New Wine 70 (G).docx"
 
 
-def test_transpose_document_keeps_lines_and_runs():
+def test_transpose_document_keeps_lines_and_runs(engine):
     data = make_docx([
         ["ABIDE (E)"],
         ["Tempo: 74 bpm"],
@@ -63,24 +88,40 @@ def test_transpose_document_keeps_lines_and_runs():
     assert lines[2] == "G Major"
     assert lines[4].split() == ["||:", "G", "|", "D", "|", "Em", "|", "C", ":||"]
     assert lines[5] == "Original Key: B (Male)"  # the recording's key is left alone
-    assert lines[6].endswith("G G D D")
     assert rep.semitones == 3 and rep.from_key == "E"
     assert scan_docx(out).key_display == "G"
+    assert lines[6].endswith("G G D D")
 
 
-def test_semitones_option():
+def test_semitones_option(engine):
     data = make_docx([["SONG"], ["|| C  | F  | G  | C ||"]])
     out, rep = transpose_docx(data, semitones=-2)
     assert rep.to_key == "Bb"
     assert "Bb" in extract(out).all_lines()[1] and "Eb" in extract(out).all_lines()[1]
 
 
-def test_confirmed_key_overrides_the_scanner():
+def test_confirmed_key_overrides_the_scanner(engine):
     # Ambiguous progression (could be read as C or G); the editor says it's in G.
     data = make_docx([["SONG"], ["|| C  | G  | C  | G ||"]])
     out, rep = transpose_docx(data, target_key="A", from_key="G")
     assert rep.from_key == "G" and rep.semitones == 2
     assert extract(out).all_lines()[1].split() == ["||", "D", "|", "A", "|", "D", "|", "A", "||"]
+
+
+def test_minor_key_sheet(engine):
+    # Em -> Cm: spelled with flats (Cm's relative major is Eb), never as A#/D#.
+    data = make_docx([["SONG"], ["|| Em  | C  | G  | B7 ||"]])
+    out, rep = transpose_docx(data, target_key="Cm", from_key="Em")
+    assert rep.to_key == "Cm" and rep.semitones == -4
+    assert extract(out).all_lines()[1].split() == ["||", "Cm", "|", "Ab", "|", "Eb", "|", "G7", "||"]
+
+
+def test_new_engine_refuses_a_file_it_cannot_open(monkeypatch):
+    monkeypatch.setenv("TRANSPOSER_ENGINE", "new")
+    data = make_docx([["SONG"], ["|| C  | F  | G  | C ||"]])
+    broken = data.replace(b"_rels/.rels", b"_rels/.xxxx")  # the "which part is the document" file is lost
+    with pytest.raises(ValueError, match="couldn't be opened"):
+        transpose_docx(broken, target_key="D", from_key="C")
 
 
 def _flat_line_docx(segments: int, pad: int = 0) -> bytes:
