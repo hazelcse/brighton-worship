@@ -112,6 +112,35 @@ def test_key_line_artist_and_album():
     assert r.chart_sequence == ["Intro", "Music", "Verse 1", "Verse 2"]
 
 
+def test_key_line_with_a_key_change():
+    r = scan_text(doc(
+        ["主祢永远与我同在", "Key: G → A | 73 BPM | 4/4 | 约书亚乐团, Word of Life Worship | https://youtu.be/z11OfOcMfbg", "Verse", "主祢永远"],
+        ["Verse", "| G | D | Em | C |", "Chorus", "| G | D | Em | C | Am | D | G | G |",
+         "Chorus/Outro (in A)", "| A | E | F#m | D | Bm | E | A | A |"],
+    ))
+    assert r.key_display.startswith("G") and [k.key for k in r.key_regions] == ["G", "A"]
+    assert all(k.source == "explicit" for k in r.key_regions)
+    assert r.artist == "约书亚乐团, Word of Life Worship"
+    assert r.bpm == 73 and r.time_signature == "4/4"
+    assert r.chart_sequence == ["Verse", "Chorus", "Outro"]
+
+
+def test_key_line_listing_keys_without_marking_the_change():
+    r = scan_text(doc(
+        ["SONG", "Key: F - G | 70 BPM | City Harvest Church", "Verse 1:", "words"],
+        ["Verse", "| F | C | Dm | Bb |", "Chorus", "| Bb | C | F | F |"],
+    ))
+    assert r.key_display == "F→G" and r.artist == "City Harvest Church"
+
+
+def test_key_in_a_label_is_for_that_section_only():
+    r = scan_text(doc(
+        ["敬拜你", "Key: G | 73 BPM"],
+        ["Chorus", "| G | D | Em | C |", "Chorus (in A)", "| A | E | F#m | D |", "Outro", "| G | D | C | G |"],
+    ))
+    assert [k.key for k in r.key_regions] == ["G", "A", "G"] and not r.alternate_keys
+
+
 def test_scripture_is_not_the_artist():
     r = scan_text(doc(["圣所", "Key: A | ♩ = 75  | 4/4 | 1 John 4:19; Matt 26:28｜City Harvest Church", "Verse", "当天地一片黑暗"]))
     assert r.bpm == 75 and r.artist == "City Harvest Church"

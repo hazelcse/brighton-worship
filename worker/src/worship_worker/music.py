@@ -113,6 +113,15 @@ _BAR_OF_RE = re.compile(
     r"\b(?i:bars?|beats?|measures?)\s+of\s+"
     r"(?P<chords>[A-G][^\s,;)]*(?:\s*(?:,|-|–|and|&|then|to)\s*[A-G][^\s,;)]*)*)"
 )
+# "replace “A” with “F#m”"
+_QUOTED_RE = re.compile(r"[“”\"„]([^“”\"„]+)[“”\"]|[‘']([^‘’']+)[’']")
+# "play this A if…", "hold D4", "skip C/G & C", "end with C chord", "use Bb C", "transpose to D"
+_CUE_RE = re.compile(
+    r"\b(?i:replace|play(?:s|ing)?|hold|skip|us(?:e|es|ing)|(?:end|hangs?|builds?)\s+(?:on|at|with)|instead\s+of|with|then\s+go\s+to"
+    r"|transpose\s+to|repeat|extra|additional)\s+"
+    r"(?i:(?:the|this|last|first|one|1|just|only|extra|additional|in|it|with|an?(?=\s+(?:extra|additional|last))|bars?\s+of)\s+)*"
+    r"(?P<chords>[A-G][^\s,;)]*(?:(?:\s*(?:,|-|–|&|and|then)\s*|\s+)[A-G][^\s,;)]*)*)"
+)
 _BAR_GROUP_RE = re.compile(r"\|([^|]+)(?=\|)")
 
 
@@ -120,21 +129,34 @@ def inline_chord_spans(line: str) -> list[tuple[int, int]]:
     """Chords written inside a prose line, as (start, end) spans of the line.
 
     Catches notes like "(Repeat one bar of A to go to Verse)" and
-    "can also play | Em7/C#  F#7 |", where the line as a whole isn't a chord line.
+    "can also play | Em7/C#  F#7 |", "replace “A” with “F#m”" and "play A if repeating",
+    where the line as a whole isn't a chord line.
     """
     spans: list[tuple[int, int]] = []
-    for m in _BAR_OF_RE.finditer(line):
-        base = m.start("chords")
-        for t in re.finditer(r"[^\s,;)]+", m["chords"]):
-            if parse_chord(t.group(0)):
-                spans.append((base + t.start(), base + t.end()))
+    for cue in (_BAR_OF_RE, _CUE_RE):
+        for m in cue.finditer(line):
+            base = m.start("chords")
+            for t in re.finditer(r"[^\s,;)]+", m["chords"]):
+                token = t.group(0).rstrip("*.:")  # "play this A* if going to Chorus"
+                if parse_chord(token):
+                    spans.append((base + t.start(), base + t.start() + len(token)))
+    for m in _QUOTED_RE.finditer(line):
+        g = 1 if m[1] is not None else 2
+        tokens = re.findall(r"[^\s,|]+", m[g])
+        if any(parse_chord(t) for t in tokens) and all(parse_chord(t) or NON_CHORD_TOKENS.match(t) for t in tokens):
+            spans.append((m.start(g), m.end(g)))
     for m in _BAR_GROUP_RE.finditer(line):
         tokens = m[1].split()
         if tokens and all(parse_chord(t) or NON_CHORD_TOKENS.match(t) for t in tokens) and any(
             parse_chord(t) for t in tokens
         ):
             spans.append((m.start(1), m.end(1)))
-    return sorted(set(spans))
+    # Never report the same chord twice: it would be transposed twice.
+    out: list[tuple[int, int]] = []
+    for a, b in sorted(set(spans), key=lambda x: (x[0], -x[1])):
+        if not out or a >= out[-1][1]:
+            out.append((a, b))
+    return out
 
 
 # ---------------------------------------------------------------------------

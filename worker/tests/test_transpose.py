@@ -117,3 +117,26 @@ def test_superscript_flats_are_measured_small():
     out, rep = transpose_docx(data, target_key="Db")  # flats come back full size: the line grows
     assert not rep.warnings
     assert _chord_line_width(out) <= 468
+
+
+def test_key_line_and_label_keys():
+    data = make_docx([
+        ["主祢永远与我同在"], ["Key: G → A | 73 BPM | 4/4 | Band A | https://youtu.be/kdLgQHYC_nk"],
+        ["Verse"], ["| G | D | Em | C |"],
+        ["Chorus (in A)"], ["| A | E/G# | F#m | D |"],
+        ["Outro"], ["| G | C | G | G |"],
+        ["Chorus (in A): | A | E |"],
+    ])
+    out, report = transpose_docx(data, target_key="A")
+    lines = extract(out).all_lines()
+    assert lines[1] == "Key: A → B | 73 BPM | 4/4 | Band A | https://youtu.be/kdLgQHYC_nk"
+    assert "Chorus (in B)" in lines and "| B | F#/A# | G#m | E |" in lines
+    assert "| A | D | A | A |" in lines
+    assert "Chorus (in B): | B | F# |" in lines
+    assert report.keys_changed == 4
+
+
+def test_flat_key_line_and_file_name():
+    out, _ = transpose_docx(make_docx([["SONG"], ["Key: Bb - C | 70 BPM"], ["Verse"], ["| Bb | F | Gm | Eb |"]]), semitones=2)
+    assert "Key: C - D | 70 BPM" in extract(out).all_lines()
+    assert transposed_file_name("歌 (G → A).docx", "G", 2, "A") == "歌 (A → B).docx"

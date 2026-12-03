@@ -1,4 +1,4 @@
-import { useEffect, useState, type RefObject } from "react";
+import { useLayoutEffect, useState, type RefObject } from "react";
 
 const MAX_ZOOM = 4;
 const TAP_ZOOM = 2;
@@ -6,18 +6,18 @@ const TAP_MS = 300;
 const TAP_SLOP = 24; // px between two taps that still make a double tap
 
 /**
- * Phones (under 640px): pinching or double-tapping `content` zooms it inside `scroller`, and nothing
+ * While `on` (the phone style): pinching or double-tapping `content` zooms it inside `scroller`, and nothing
  * else on the page. It's a transform, so nothing in it is laid out again; the scroller pans it.
  * `content` has to be at the scroller's top left corner, with `touch-action: pan-x pan-y` (or the
  * browser zooms the page). Returns the zoom as of the last let go, to redraw sharply for.
  */
-export function usePinchZoom(scroller: RefObject<HTMLElement | null>, content: RefObject<HTMLElement | null>) {
+export function usePinchZoom(scroller: RefObject<HTMLElement | null>, content: RefObject<HTMLElement | null>, on: boolean) {
   const [settled, setSettled] = useState(1);
-  useEffect(() => {
+  // Layout effect: turned off, the zoom is gone before anything measures the page.
+  useLayoutEffect(() => {
     const box = scroller.current;
     const el = content.current;
-    if (!box || !el) return;
-    const wide = window.matchMedia("(min-width: 640px)");
+    if (!on || !box || !el) return;
     let zoom = 1;
     let pinch: { spread: number; zoom: number; x: number; y: number } | null = null;
     let tap: { x: number; y: number; at: number; moved: boolean } | null = null;
@@ -57,7 +57,6 @@ export function usePinchZoom(scroller: RefObject<HTMLElement | null>, content: R
     };
 
     const onStart = (e: TouchEvent) => {
-      if (wide.matches) return;
       const t = e.touches;
       if (t.length === 1) {
         tap = { x: t[0]!.clientX, y: t[0]!.clientY, at: e.timeStamp, moved: false };
@@ -121,7 +120,9 @@ export function usePinchZoom(scroller: RefObject<HTMLElement | null>, content: R
       el.removeEventListener("touchmove", onMove);
       el.removeEventListener("touchend", onEnd);
       el.removeEventListener("touchcancel", onCancel);
+      el.style.transform = el.style.marginBottom = "";
+      setSettled(1);
     };
-  }, [scroller, content]);
+  }, [scroller, content, on]);
   return settled;
 }

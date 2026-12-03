@@ -6,14 +6,15 @@ Reads the document's content only; the file name is never used.
 from __future__ import annotations
 
 import re
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, replace
 
 from .docx_text import DocText, extract
 from collections import Counter
 
 from .music import NOTE_TO_PC, Chord, chords_in_line, estimate_key, key_scores, parse_key_name, spell_key
 
-SCANNER_VERSION = 3  # 2: Chinese sheets (Key: lines, full-width punctuation, Sequence boxes, bilingual titles); 3: themes
+SCANNER_VERSION = 4  # 2: Chinese sheets (Key: lines, full-width punctuation, Sequence boxes, bilingual titles); 3: themes;
+# 4: "Key: G → A" lines, "Chorus (in A)" labels
 
 # ---------------------------------------------------------------------------
 # Line patterns
@@ -25,14 +26,17 @@ SECTION_WORDS = (
     r"last\s+line|to\s+\w+|link|riff|notes|melody|lead\s+line|chords"
 )
 SECTION_RE = re.compile(rf"^\s*(?P<name>(?:{SECTION_WORDS})\b[^:]{{0,50}}?)\s*:\s*(?P<rest>.*)$", re.IGNORECASE)
-# One or more labels on a line of their own: "Verse 2", "Intro / Music", "Verse 1, 2", "[Verse 1]".
+# One or more labels on a line of their own: "Verse 2", "Intro / Music", "Verse 1, 2", "[Verse 1]", "Chorus (in A)".
 _LABEL = rf"(?:{SECTION_WORDS})(?:\s*\d+)?"
 SECTION_BARE_RE = re.compile(
-    rf"^\s*\[?\s*(?P<name>{_LABEL}(?:\s*[/,&+]\s*(?:{_LABEL}|\d+))*)\s*\]?\s*$", re.IGNORECASE
+    rf"^\s*\[?\s*(?P<name>{_LABEL}(?:\s*[/,&+]\s*(?:{_LABEL}|\d+))*(?:\s*\(\s*in\s+[A-G][#b♯♭]?\s*\))?)\s*\]?\s*$",
+    re.IGNORECASE,
 )
 # "Key: G | ♩ = 73 | 4/4 | Artist | https://…": a key with the song's other details after it.
+# A song that changes key lists them all: "Key: G → A | …".
 KEY_LINE_RE = re.compile(
-    r"^\s*key\s*(?:of)?\s*[:=]\s*([A-G][#b♯♭]?)\s*(major|minor|maj|min)?\b\.?\s*(?:\([^)]*\))?\s*(?:\|(?P<rest>.*))?$",
+    r"^\s*key\s*(?:of)?\s*[:=]\s*([A-G][#b♯♭]?)\s*(major|minor|maj|min)?(?![a-z])\.?"
+    r"(?P<more>(?:\s*(?:→|->|[-–—>,/])\s*[A-G][#b♯♭]?(?![a-z])(?:\s*(?:major|minor|maj|min)\b)?)*)\s*(?:\([^)]*\))?\s*(?:\|(?P<rest>.*))?$",
     re.IGNORECASE,
 )
 # "Sequence:" heads the song's order (Intro, Verse x2, Chorus (half time), ...).
@@ -57,7 +61,8 @@ KEY_IN_TITLE_RE = re.compile(
     re.IGNORECASE,
 )
 YOUTUBE_VIDEO_RE = re.compile(r"(?:[?&]v=|youtu\.be/|/shorts/|/live/|/embed/|[?&]list=)[\w-]{6,}", re.IGNORECASE)
-LABEL_KEY_RE = re.compile(r"\(\s*([A-G][#b♯♭]?)\s*(?:major|maj)?\s*\)", re.IGNORECASE)
+LABEL_KEY_IN_RE = re.compile(r"\(\s*in\s", re.IGNORECASE)
+LABEL_KEY_RE = re.compile(r"\(\s*(?:in\s+)?([A-G][#b♯♭]?)\s*(?:major|maj)?\s*\)", re.IGNORECASE)
 MELODY_LABEL_RE = re.compile(r"riff|notes|melody|lead", re.IGNORECASE)
 # Full-width punctuation from Chinese input methods, as the ASCII the patterns expect.
 _FULLWIDTH = str.maketrans({"｜": "|", "／": "/", "（": "(", "）": ")", "：": ":", "［": "[", "］": "]", "＃": "#"})
@@ -316,6 +321,7 @@ def scan_text(doc: DocText) -> ScanResult:
     current_key: str | None = None
     any_explicit_key = False
 
+    restore_key: tuple[str | None] | None = None  # the key to go back to after "Chorus (in A)"
     group = 0
     group_first: str | None = None  # first section label of the current chart group
 
@@ -335,6 +341,7 @@ def scan_text(doc: DocText) -> ScanResult:
     sequence: list[str] = []
     body_lines: list[str] = []  # every body line after the title, for a medley's or bilingual sheet's other title
     body_key_seen = False
+    listed_keys: list[str] = []  # "Key: G → A"
 
     for block in doc.blocks:
         current_chart: _ChartSection | None = None
@@ -369,7 +376,10 @@ def scan_text(doc: DocText) -> ScanResult:
                 if body_key_seen:
                     continue
                 body_key_seen = True
+                if km["more"]:
+                    listed_keys = [k for k in map(parse_key_name, re.findall(r"[A-G][#b♯♭]?(?![a-z])", km[1] + km["more"])) if k]
             if km:
+                restore_key = None
                 quality = km[2] if km.re is not KEY_CHANGE_RE else "major"
                 current_key = parse_key_name(km[1] + " " + (quality or "major"))
                 any_explicit_key = True
@@ -386,12 +396,18 @@ def scan_text(doc: DocText) -> ScanResult:
                 label = sm["name"].strip()
                 names = expand_section_label(label)
                 # A key written in the label, e.g. "Chorus (F# Major):"
+                if restore_key:
+                    current_key = restore_key[0]
+                    restore_key = None
                 lk = LABEL_KEY_RE.search(label)
                 if lk:
+                    if LABEL_KEY_IN_RE.search(label):
+                        restore_key = (current_key,)  # "Chorus (in A)": that section only
+                    else:
+                        group += 1
+                        group_first = None
                     current_key = parse_key_name(lk[1])
                     any_explicit_key = True
-                    group += 1
-                    group_first = None
                 rest = (sm.groupdict().get("rest") or "").strip()
                 if re.fullmatch(r"\(.*\)", rest):
                     rest = ""  # "Intro: (EG)": a note on who plays it
@@ -465,6 +481,20 @@ def scan_text(doc: DocText) -> ScanResult:
 
     # --- keys -----------------------------------------------------------------
     regions, alternate_keys = _key_regions(chart, any_explicit_key, flag)
+    if len(listed_keys) > 1 and regions:
+        # The sheet lists its keys in order: trust that over guessing where the chords move, but take
+        # where each one starts from the chart (its labels, or the chords when nothing is marked).
+        by_chords = _key_regions([replace(c, explicit_key=None) for c in chart], False, lambda *_: None)[0]
+        found = regions if len({rg.key for rg in regions}) > 1 else by_chords
+        starts: dict[int, str | None] = {}
+        for rg in found[1:]:
+            starts.setdefault(NOTE_TO_PC[rg.key.rstrip("m")], rg.first_section)
+        regions = [
+            KeyRegion(k, "explicit", 1.0, regions[0].first_section if i == 0 else starts.get(NOTE_TO_PC[k.rstrip("m")]))
+            for i, k in enumerate(listed_keys)
+        ]
+        alternate_keys = [k for k in alternate_keys if k not in listed_keys]
+        issues[:] = [i for i in issues if i.code != "written_key_mismatch"]
     title_keys = [k for k in (parse_key_name(p.strip()) for p in re.split(r"[-–—,/→>]+", title_key_text or "")) if k]
     if not regions and title_keys:
         # A lyric sheet with no chords: the key in the heading, e.g. "LIVING HOPE (G)", is all there is.

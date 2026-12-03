@@ -389,12 +389,14 @@ then the songs, then a strip of its own along the bottom (line above, `bg-backgr
 (`session-card-menu.tsx`; not on "To confirm" cards): **Presentation mode** (greyed out on a blank
 draft) and **Delete session** (red; asks first; greyed out except on personal sessions). On phones
 the ⋮ is at the card's top right (badges to its left) and its menu opens down. Presentation mode
-(`presentation.tsx`) is full screen: a 48px bar with the service name and ✕, then every song's songsheet PDF (the
+(`presentation.tsx`) is full screen: a 48px bar with the service name, a 36px phone / desktop switch (from 640px only) and ✕, then every song's songsheet PDF (the
 published plan's; a song that changes key has both) as one long scroll. On phones, the song bank's draggable sheet
 (`bottom-sheet.tsx`, starting 220px tall; it stays at any height, closing only when dragged below the sequence's
 first line) at the very bottom shows the sequence of the song on screen and changes as you scroll; pinching
 the songsheets (1–4×) or double-tapping them (2× and back) zooms only them, with the bar and sheet staying put
-(`use-pinch-zoom.ts`; not from 640px). From 640px the
+(`use-pinch-zoom.ts`). From 640px the switch chooses this phone style (full width, at any window size) or the desktop style;
+its icon is the style it switches to, desktop is the default, the browser remembers the choice, and switching keeps your
+place. Phones always get the phone style. Desktop style: the
 songsheets fill the left half and every song's sequence is in the middle of the right half (no panel), at 35%
 opacity except the song on screen, which is 15% bigger (a scale) and scrolled to by itself. Their text
 grows with the window (1.7% of its width or 3% of its height, 15–28px; about 24px at 1440px).

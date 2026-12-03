@@ -304,6 +304,8 @@ def drive_status() -> dict:
 def _drive_error(e: Exception) -> HTTPException:
     if isinstance(e, LookupError):
         return HTTPException(status_code=404, detail=str(e))
+    if drive_sync.is_gone(e):  # e.g. deleted between listing it and reading it
+        return HTTPException(status_code=404, detail=drive_sync.GONE)
     return HTTPException(status_code=502, detail=f"Google Drive couldn't be reached: {str(e)[:200]}")
 
 

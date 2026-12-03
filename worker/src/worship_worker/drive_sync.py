@@ -17,7 +17,8 @@ What a sync does, for every .docx and Google Doc in the folder (and its subfolde
                                              then it's linked as a duplicate, see below)
   * changed                               -> replaces the sheet of the song it became before
   * gone from the folder                  -> marked "removed" (the song is kept); a song with no
-                                             file left in the folder is flagged "missing from Drive"
+                                             file left in the folder is flagged "missing from Drive";
+                                             its record is dropped after 30 days
 
 A song with two or more files in the folder is flagged "duplicate songsheets" (once, with a song
 library update); someone then compares them and keeps one (keep_file), and the others go to the
@@ -44,6 +45,11 @@ DOCX_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingml.docu
 GDOC_MIME = "application/vnd.google-apps.document"
 FOLDER_MIME = "application/vnd.google-apps.folder"
 REUPLOAD_DAYS = 7  # a file deleted in Drive and added back within this many days counts as re-uploaded
+
+FORGET_DAYS = 30  # a removed file's record is kept this long (more than REUPLOAD_DAYS; Drive's bin also keeps 30 days)
+PAGE = 1000  # rows asked for at a time (see _all_rows)
+BATCH = 100  # ids per request (see _clear_flag)
+GONE = "That songsheet isn't in Google Drive any more. Close this and sync from Drive."
 
 _lock = threading.Lock()  # one sync at a time (manual and scheduled)
 
@@ -81,6 +87,40 @@ def _key_json() -> dict | None:
         print("GOOGLE_SERVICE_ACCOUNT_JSON isn't valid JSON; paste the whole key file's contents.", flush=True)
         return None
     return info if isinstance(info, dict) else None
+
+
+def _all_rows(query) -> list[dict]:
+    """Every row of a query. The database's API answers with at most 1,000 at a time, silently
+    dropping the rest, and drive_files (which keeps removed files) outgrows that. `query` makes a
+    fresh query each time, ordered by something unique."""
+    out: list[dict] = []
+    while rows := query().range(len(out), len(out) + PAGE - 1).execute().data:
+        out += rows
+    return out
+
+
+def _clear_flag(db: Client, column: str, song_ids: list[str]) -> None:
+    """Unset a songs flag, a batch at a time (too many ids at once make the request's URL too long)."""
+    for i in range(0, len(song_ids), BATCH):
+        db.table("songs").update({column: None}).in_("id", song_ids[i:i + BATCH]).execute()
+
+
+def is_gone(e: Exception) -> bool:
+    """Did Drive say the file doesn't exist (deleted for good, or no longer shared with the app)?"""
+    from googleapiclient.errors import HttpError
+
+    return isinstance(e, HttpError) and int(e.resp.status) == 404
+
+
+def _file_meta(drive, file_id: str, fields: str) -> dict | None:
+    """A Drive file's details; None when it was deleted or is in the bin."""
+    try:
+        meta = drive.files().get(fileId=file_id, supportsAllDrives=True, fields=f"{fields}, trashed").execute()
+    except Exception as e:
+        if is_gone(e):
+            return None
+        raise
+    return None if meta.get("trashed") else meta
 
 
 def _drive():
@@ -253,18 +293,16 @@ def _update_missing_flags(db: Client, lost_songs: set[str]) -> None:
 
     The app keeps its own copy of every songsheet, so a flagged song still works.
     """
-    active = {r["song_id"] for r in db.table("drive_files").select("song_id").neq("status", "removed").execute().data
-              if r["song_id"]}
+    linked = _all_rows(lambda: db.table("drive_files").select("song_id").neq("status", "removed").order("drive_file_id"))
+    active = {r["song_id"] for r in linked if r["song_id"]}
     for song_id in lost_songs - active:
         rows = db.table("songs").select("title, missing_from_drive_at").eq("id", song_id).limit(1).execute().data
         if not rows or rows[0]["missing_from_drive_at"]:
             continue
         db.table("songs").update({"missing_from_drive_at": _now()}).eq("id", song_id).execute()
         ingest.log_event(db, "songsheet_missing", song_id, rows[0]["title"], "drive")
-    flagged = db.table("songs").select("id").not_.is_("missing_from_drive_at", "null").execute().data
-    back = [r["id"] for r in flagged if r["id"] in active]
-    if back:
-        db.table("songs").update({"missing_from_drive_at": None}).in_("id", back).execute()
+    flagged = _all_rows(lambda: db.table("songs").select("id").not_.is_("missing_from_drive_at", "null").order("id"))
+    _clear_flag(db, "missing_from_drive_at", [r["id"] for r in flagged if r["id"] in active])
 
 
 def _linked_files(db: Client, song_id: str) -> list[dict]:
@@ -277,7 +315,7 @@ def update_duplicate_flags(db: Client) -> None:
     """Flag songs with two or more files in the Drive folder (telling the library's admins once);
     unflag ones that are down to one."""
     count: dict[str, list[str]] = {}
-    for r in db.table("drive_files").select("song_id, name").neq("status", "removed").execute().data:
+    for r in _all_rows(lambda: db.table("drive_files").select("song_id, name").neq("status", "removed").order("drive_file_id")):
         if r["song_id"]:
             count.setdefault(r["song_id"], []).append(r["name"])
     dupes = {s: names for s, names in count.items() if len(names) > 1}
@@ -288,15 +326,23 @@ def update_duplicate_flags(db: Client) -> None:
         db.table("songs").update({"duplicate_drive_at": _now()}).eq("id", song_id).execute()
         ingest.log_event(db, "songsheet_duplicate", song_id, rows[0]["title"], "drive", None,
                          {"files": sorted(names), "how": f"{len(names)} songsheets in Google Drive for this song"})
-    flagged = db.table("songs").select("id").not_.is_("duplicate_drive_at", "null").execute().data
-    done = [r["id"] for r in flagged if r["id"] not in dupes]
-    if done:
-        db.table("songs").update({"duplicate_drive_at": None}).in_("id", done).execute()
+    flagged = _all_rows(lambda: db.table("songs").select("id").not_.is_("duplicate_drive_at", "null").order("id"))
+    _clear_flag(db, "duplicate_drive_at", [r["id"] for r in flagged if r["id"] not in dupes])
+
+
+def _forget_removed(db: Client) -> None:
+    """Drop the records of files that were removed from Drive a while ago (songs and sheets aren't touched).
+
+    By updated_at, the time it was marked removed: keep_file leaves missing_since empty.
+    """
+    cutoff = (datetime.now(UTC) - timedelta(days=FORGET_DAYS)).isoformat()
+    db.table("drive_files").delete().eq("status", "removed").lt("updated_at", cutoff).execute()
 
 
 def duplicate_files(db: Client, song_id: str) -> list[dict]:
     """The song's files in the Drive folder, to compare: name, last change, link, and whether it's
-    the copy the app uses now (or the same file as another one)."""
+    the copy the app uses now (or the same file as another one). Files deleted or binned since the
+    last sync are left out (the next sync marks them removed, and clears the flag)."""
     rows = _linked_files(db, song_id)
     if not rows:
         return []
@@ -305,8 +351,10 @@ def duplicate_files(db: Client, song_id: str) -> list[dict]:
     drive = _drive()
     out, shas = [], {}
     for r in rows:
-        meta = drive.files().get(fileId=r["drive_file_id"], supportsAllDrives=True,
-                                 fields="id, name, mimeType, modifiedTime, webViewLink, lastModifyingUser(displayName)").execute()
+        meta = _file_meta(drive, r["drive_file_id"],
+                          "id, name, mimeType, modifiedTime, webViewLink, lastModifyingUser(displayName)")
+        if meta is None:
+            continue
         _, data = _download(drive, meta)
         sha = ingest.sha256(data)
         out.append({
@@ -326,7 +374,9 @@ def file_pdf(db: Client, song_id: str, file_id: str) -> tuple[bytes, str]:
     if not any(r["drive_file_id"] == file_id for r in _linked_files(db, song_id)):
         raise LookupError("That file isn't one of this song's songsheets in Google Drive.")
     drive = _drive()
-    meta = drive.files().get(fileId=file_id, supportsAllDrives=True, fields="id, name, mimeType").execute()
+    meta = _file_meta(drive, file_id, "id, name, mimeType")
+    if meta is None:
+        raise LookupError(GONE)
     name, data = _download(drive, meta)
     return docx_to_pdf(data), name.rsplit(".", 1)[0] + ".pdf"
 
@@ -338,12 +388,14 @@ def keep_file(db: Client, song_id: str, file_id: str, actor_id: str | None = Non
     rows = _linked_files(db, song_id)
     keep = next((r for r in rows if r["drive_file_id"] == file_id), None)
     if not keep:
-        return {"status": "failed", "message": "That songsheet isn't in Google Drive any more. Close this and sync from Drive."}
+        return {"status": "failed", "message": GONE}
     if not _lock.acquire(timeout=120):
         return {"status": "failed", "message": "A Drive sync is taking a long time. Try again in a few minutes."}
     try:
         drive = _drive()
-        meta = drive.files().get(fileId=file_id, supportsAllDrives=True, fields="id, name, mimeType").execute()
+        meta = _file_meta(drive, file_id, "id, name, mimeType")
+        if meta is None:
+            return {"status": "failed", "message": GONE}
         name, data = _download(drive, meta)
         version_id, existed = ingest.create_version(db, name, data, actor_id)
         if not existed:
@@ -351,15 +403,21 @@ def keep_file(db: Client, song_id: str, file_id: str, actor_id: str | None = Non
                                             how="kept from duplicate songsheets in Drive")
             if result["status"] != "done":
                 return {"status": "failed", "message": result.get("error") or "The scanner couldn't read that songsheet, so nothing was changed."}
-        binned, stuck = [], []
+        binned, gone, stuck = [], [], []
         for r in rows:
             if r["drive_file_id"] == file_id:
                 continue
             try:
-                drive.files().update(fileId=r["drive_file_id"], body={"trashed": True}, supportsAllDrives=True).execute()
+                try:
+                    drive.files().update(fileId=r["drive_file_id"], body={"trashed": True}, supportsAllDrives=True).execute()
+                    into = binned
+                except Exception as e:
+                    if not is_gone(e):
+                        raise
+                    into = gone  # already deleted in Drive: just catch up
                 db.table("drive_files").update({"status": "removed", "missing_since": None, "updated_at": _now()}).eq(
                     "drive_file_id", r["drive_file_id"]).execute()
-                binned.append(r["name"])
+                into.append(r["name"])
             except Exception:  # noqa: BLE001 - e.g. the service account may not bin someone else's file
                 stuck.append(r["name"])
         update_duplicate_flags(db)
@@ -367,7 +425,12 @@ def keep_file(db: Client, song_id: str, file_id: str, actor_id: str | None = Non
             return {"status": "partial", "message": (
                 f"Kept {meta['name']}. Google Drive wouldn't let the app move {', '.join(stuck)} to the bin: "
                 "delete it in Drive yourself, and the warning clears at the next sync.")}
-        return {"status": "done", "message": f"Kept {meta['name']}. {', '.join(binned)} moved to the Google Drive bin."}
+        message = f"Kept {meta['name']}."
+        if binned:
+            message += f" {', '.join(binned)} moved to the Google Drive bin."
+        if gone:
+            message += f" {', '.join(gone)} had already been deleted from Google Drive."
+        return {"status": "done", "message": message}
     finally:
         _lock.release()
 
@@ -385,7 +448,8 @@ def sync(db: Client, trigger: str = "manual", started_by: str | None = None) -> 
         drive = _drive()
         files = _list_folder(drive, os.environ["DRIVE_FOLDER_ID"])
         summary["files"] = len(files)
-        known = {r["drive_file_id"]: r for r in db.table("drive_files").select("*").execute().data}
+        known = {r["drive_file_id"]: r
+                 for r in _all_rows(lambda: db.table("drive_files").select("*").order("drive_file_id"))}
         # A file deleted and added back in Drive comes back with a new id. Spot it by name: a known
         # file of that name that disappeared in this sync, or went missing in the last few days.
         seen_ids = {f["id"] for f in files}
@@ -452,6 +516,7 @@ def sync(db: Client, trigger: str = "manual", started_by: str | None = None) -> 
                     lost_songs.add(rec["song_id"])
         _update_missing_flags(db, lost_songs)
         update_duplicate_flags(db)
+        _forget_removed(db)
 
         db.table("drive_sync_runs").update({"finished_at": _now(), "summary": summary}).eq("id", run["id"]).execute()
         return summary

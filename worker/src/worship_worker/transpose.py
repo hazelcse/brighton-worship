@@ -28,7 +28,10 @@ from lxml import etree
 
 from .fonts import text_width_pt
 from .music import NOTE_TO_PC, chords_in_line, inline_chord_spans, parse_chord, parse_key_name, semitones_between
-from .scanner import KEY_CHANGE_RE, KEY_HEADER_RE, KEY_IN_TITLE_RE, LABEL_KEY_RE, ORIGINAL_KEY_RE, scan_docx
+from .scanner import (
+    KEY_CHANGE_RE, KEY_HEADER_RE, KEY_IN_TITLE_RE, KEY_LINE_RE, LABEL_KEY_IN_RE, LABEL_KEY_RE, ORIGINAL_KEY_RE,
+    SECTION_BARE_RE, SECTION_RE, _normalise, scan_docx,
+)
 
 W = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
 MC = "http://schemas.openxmlformats.org/markup-compatibility/2006"
@@ -719,8 +722,38 @@ def transpose_docx(data: bytes, target_key: str | None = None, semitones: int | 
                 # If the scanner found this written key was out of date, fix it while we're here.
                 new = transpose_key(corrections.get(written, written), n)
                 edits.append((off + km.start(1), off + km.end(1), new))
-                ctx[0] = new
+                ctx[:] = [new]
                 report.keys_changed += 1
+                continue
+            kl = KEY_LINE_RE.match(_normalise(line_s))  # (same length, so the positions hold)
+            if kl:
+                # "Key: G → A | 73 BPM | …": every key listed, and nothing after them.
+                first = None
+                for m in re.finditer(r"[A-G][#b♯♭]?(?![a-z])", line_s[kl.start(1):kl.end("more")]):
+                    written = parse_key_name(m.group(0)) or m.group(0)
+                    new = transpose_key(corrections.get(written, written), n)
+                    first = first or new
+                    edits.append((off + kl.start(1) + m.start(), off + kl.start(1) + m.end(), new))
+                    report.keys_changed += 1
+                if first:
+                    ctx[:] = [first]
+                continue
+            norm = _normalise(line_s)
+            section = SECTION_RE.match(norm) or SECTION_BARE_RE.match(norm)
+            if section and len(ctx) > 1:
+                ctx[:] = [ctx[1]]  # "Chorus (in A)" was for that section only
+            # "Chorus (in A)", with or without a colon.
+            lk = LABEL_KEY_RE.search(norm) if section and LABEL_KEY_IN_RE.search(section["name"]) else None
+            if lk and lk[1][0].isupper():
+                new = transpose_key(parse_key_name(lk[1]) or lk[1], n)
+                edits.append((off + lk.start(1), off + lk.end(1), new))
+                ctx[:] = [new, ctx[0]]
+                report.keys_changed += 1
+                rest = (section.groupdict().get("rest") or "").strip()
+                if rest and chords_in_line(rest):  # "Chorus (in A): | A | D |"
+                    line_edits = _chord_edits(text, off + section.start("rest"), hi, pieces, n, new)
+                    report.chords_changed += len(line_edits)
+                    edits.extend(line_edits)
                 continue
             if not in_box and not title_done:
                 title_done = True  # the song heading is the first line of the page body
@@ -747,16 +780,17 @@ def transpose_docx(data: bytes, target_key: str | None = None, semitones: int | 
                 report.chords_changed += len(line_edits)
                 edits.extend(line_edits)
                 continue
-            # Chords inside a note: "(Repeat one bar of A to go to Verse)", "can also play | Em7 F#7 |".
-            spans = inline_chord_spans(line)
+            # Chords inside a note: "(Repeat one bar of A to go to Verse)", "can also play | Em7 F#7 |",
+            # "If repeating last line, replace “A” with “F#m”".
+            lk = LABEL_KEY_RE.search(line_s) if line_s.endswith(":") else None
+            spans = [] if lk else inline_chord_spans(line)
             if spans:
                 for a, b in spans:
                     line_edits = _chord_edits(text, lo + a, lo + b, pieces, n, ctx[0])
                     report.chords_changed += len(line_edits)
                     edits.extend(line_edits)
                 continue
-            lk = LABEL_KEY_RE.search(line_s)
-            if lk and line_s.endswith(":"):
+            if lk:
                 new = transpose_key(parse_key_name(lk[1]) or lk[1], n)
                 edits.append((off + lk.start(1), off + lk.end(1), new))
                 ctx[0] = new
@@ -889,10 +923,10 @@ def transposed_file_name(name: str, from_key: str | None, n: int, to_key: str | 
     are sometimes out of date); otherwise it's dropped and the new key is added at the end.
     """
     stem = name.rsplit(".", 1)[0] if "." in name else name
-    matches = list(re.finditer(r"\s*\((\s*[A-Ga-g][#b]?m?(?:\s*[-,]\s*[A-Ga-g][#b]?m?)*\s*)\)", stem))
+    matches = list(re.finditer(r"\s*\((\s*[A-Ga-g][#b]?m?(?:\s*(?:[-–—,>→]|->)\s*[A-Ga-g][#b]?m?)*\s*)\)", stem))
     if matches:
         m = matches[-1]
-        first = parse_key_name(re.split(r"[-,]", m.group(1))[0].strip())
+        first = parse_key_name(re.split(r"[-–—,>→]", m.group(1))[0].strip())
         if first and from_key and NOTE_TO_PC[first.rstrip("m")] == NOTE_TO_PC[from_key.rstrip("m")]:
             return f"{stem[: m.start()]} ({transpose_keys_in(m.group(1).strip(), n)}){stem[m.end():]}.docx"
         stem = (stem[: m.start()] + stem[m.end():]).strip()

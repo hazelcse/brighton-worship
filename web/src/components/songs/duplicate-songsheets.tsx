@@ -91,8 +91,14 @@ export function DuplicateSongsheetsButton({ songId, title, openNow = false }: { 
                 Compare songsheets
               </h2>
               <p className="text-sm text-muted">
-                {title} has {files ? `${files.length} songsheets` : "more than one songsheet"} in the Google Drive folder. Keep one: it becomes the
-                app&apos;s songsheet, and the others go to the Drive bin (Drive keeps them there for 30 days).
+                {files && files.length < 2 ? (
+                  title
+                ) : (
+                  <>
+                    {title} has {files ? `${files.length} songsheets` : "more than one songsheet"} in the Google Drive folder. Keep one: it becomes
+                    the app&apos;s songsheet, and the others go to the Drive bin (Drive keeps them there for 30 days).
+                  </>
+                )}
               </p>
             </div>
             <button type="button" aria-label="Close" onClick={() => ref.current?.close()} className="-mr-2 shrink-0 rounded-full p-2 text-muted hover:bg-background">
@@ -140,7 +146,9 @@ export function DuplicateSongsheetsButton({ songId, title, openNow = false }: { 
               </div>
             ) : files.length < 2 ? (
               <p className="rounded-lg bg-background p-4 text-sm text-muted">
-                This song has only one songsheet in Google Drive now. The warning clears at the next sync.
+                {files.length === 1
+                  ? `This song has only one songsheet in Google Drive now (${files[0].name}); the rest were deleted. Nothing to choose: the warning clears at the next Drive sync.`
+                  : "None of this song's songsheets are in Google Drive any more. The warning clears at the next Drive sync."}
               </p>
             ) : (
               <ul className={`grid gap-5 md:grid-cols-2 ${cols >= 3 ? "lg:grid-cols-3" : ""}`}>
