@@ -77,7 +77,8 @@ function blockClass(state: State) {
 }
 
 /** Comments: Gmail's grey, as in the simplified view. */
-const NOTE = "text-[#666666]";
+// Dark mode colours match the simplified view (simple-plan.tsx).
+const NOTE = "text-[#666666] dark:text-[#a39d94]";
 
 /**
  * A song's notes: a bold "Notes:", then each line as in the simplified view ("• " lines as dot
@@ -93,7 +94,7 @@ function Notes({ a, b, plain = false, className = "" }: { a: string; b: string; 
     ...rows(a).filter((t) => !now.has(words(t))).map((t) => ({ t, state: "removed" })),
   ];
   return (
-    <div className={`pl-6 ${className}`}>
+    <div className={`pl-3 ${className}`}>
       <p className="font-bold">Notes:</p>
       {shown.map((r, i) => {
         const w = words(r.t);
@@ -202,7 +203,7 @@ function Sequence({ a, b, className = "" }: { a: SeqStep[]; b: SeqStep[]; classN
   const byId = new Map(rows.map((r) => [(r.b ?? r.a)!.id, r]));
   const ls = lines(rows.map((r) => (r.b ?? r.a)!));
   return (
-    <div className={`pl-6 ${className}`}>
+    <div className={`pl-3 ${className}`}>
       {ls.map((l, li) => (
         <p key={l[0].id} className="break-words">
           {li === 0 ? "|| " : "| "}
@@ -228,10 +229,10 @@ function Links({ a, b }: { a: PlanLink[]; b: PlanLink[] }) {
   ];
   if (!rows.length) return null;
   return (
-    <ul className="pl-6">
+    <ul className="pl-3">
       {rows.map((r) => {
         const link = (
-          <a href={r.url} target="_blank" rel="noopener noreferrer" className="break-all text-[#1155cc] underline">
+          <a href={r.url} target="_blank" rel="noopener noreferrer" className="break-all text-[#1155cc] underline dark:text-[#8ab4f8]">
             {r.url}
           </a>
         );
@@ -360,8 +361,7 @@ export function PlanDiff({
     <>
     <article
       aria-label="Changes"
-      className={`space-y-[1.15em] rounded-xl border border-border bg-surface px-5 py-4 text-[13px] leading-[1.4] text-[#222222] [overflow-wrap:anywhere] sm:p-5 sm:text-[14px] ${copier.className}`}
-      style={{ fontFamily: "Arial, Helvetica, sans-serif" }}
+      className={`space-y-[1.15em] py-1 text-[13px] leading-[1.4] text-[#222222] dark:text-[#c9c4bc] [overflow-wrap:anywhere] sm:text-[14px] ${copier.className}`}
       {...copier.props}
     >
       {copier.badge}

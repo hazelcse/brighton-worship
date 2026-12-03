@@ -5,7 +5,7 @@ import { formatTime } from "@/lib/roster";
 import { morningServiceTonight } from "@/lib/night-owl";
 import { TEAM_HOME, getSessionUser } from "@/lib/auth";
 import { LoginButton } from "@/components/login-dialog";
-import { TeamLogin } from "@/components/team-login";
+import { TeamLanding } from "@/components/team-login";
 import { KIND_TITLE, loadTeams, type TeamKind } from "@/lib/teams";
 
 /** Sends already-signed-in users straight to the app. Streams in after the static shell. */
@@ -24,62 +24,49 @@ async function GoToSleep() {
   const service = await morningServiceTonight();
   if (!service) return null;
   return (
-    <p role="status" className="relative mt-8 max-w-md text-center text-base text-ink-foreground/85">
-      <span className="block font-display text-2xl font-semibold text-ink-foreground">What are you doing awake at this hour?</span>
+    <p role="status" className="mt-8 max-w-md text-sm text-muted">
+      <span className="mb-1 block text-lg font-semibold text-foreground">What are you doing awake at this hour?</span>
       {service.name} is at {formatTime(service.time)}. Go to sleep!
     </p>
   );
 }
 
+/**
+ * The whole screen, white and minimal. Left: "Brighton" over the cycling team word (italic),
+ * large and left-aligned, with the Log in pill under it. Right: a mic (Worship) or camera (Media)
+ * that follows the word. On phones the picture moves above the title.
+ */
 export default function LandingPage() {
+  const login = (
+    <div className="mt-10">
+      <LoginButton />
+    </div>
+  );
+  const below = (
+    <>
+      {login}
+      <Suspense fallback={null}>
+        <GoToSleep />
+      </Suspense>
+    </>
+  );
   return (
-    <main className="relative flex flex-1 flex-col items-center justify-center overflow-hidden bg-ink px-4 text-ink-foreground">
+    <main className="grid min-h-dvh flex-1 grid-cols-1 content-center items-center gap-12 bg-surface px-6 py-12 text-foreground sm:px-12 lg:grid-cols-[auto_auto] lg:justify-center lg:gap-x-24 lg:px-20 xl:gap-x-32 xl:px-28">
       <Suspense fallback={null}>
         <RedirectIfSignedIn />
       </Suspense>
-      <div
-        aria-hidden
-        className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_center,rgba(180,83,9,0.22),transparent_65%)]"
-      />
-      <Suspense fallback={<TitleFallback />}>
-        <TeamTitleAndLogin>
-          <Suspense fallback={null}>
-            <GoToSleep />
-          </Suspense>
-        </TeamTitleAndLogin>
+      <Suspense fallback={<TeamLanding words={["Worship"]}>{login}</TeamLanding>}>
+        <TeamTitle>{below}</TeamTitle>
       </Suspense>
     </main>
   );
 }
 
-/**
- * "Brighton" over a word that cycles through the kinds of team that exist ("Worship", "Media").
- * Which word is showing doesn't matter for logging in.
- */
-async function TeamTitleAndLogin({ children }: { children: React.ReactNode }) {
+/** Cycles through the kinds of team that exist ("Worship", "Media"). */
+async function TeamTitle({ children }: { children: React.ReactNode }) {
   const teams = await loadTeams();
   const kinds = (Object.keys(KIND_TITLE) as TeamKind[]).filter((k) => teams.some((t) => t.kind === k));
   // "Brighton Worship" → "Worship"
   const words = kinds.map((k) => KIND_TITLE[k].replace(/^Brighton\s+/, ""));
-  return (
-    <TeamLogin words={words.length ? words : ["Worship"]}>
-      {children}
-    </TeamLogin>
-  );
-}
-
-/** Shown for the moment before the team list arrives. */
-function TitleFallback() {
-  return (
-    <>
-      <h1 className="relative text-center font-display text-6xl font-semibold leading-none tracking-tight sm:text-8xl lg:text-9xl">
-        Brighton
-        <br />
-        <span className="italic">Worship</span>
-      </h1>
-      <div className="relative mt-12">
-        <LoginButton />
-      </div>
-    </>
-  );
+  return <TeamLanding words={words.length ? words : ["Worship"]}>{children}</TeamLanding>;
 }

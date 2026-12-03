@@ -91,8 +91,13 @@ export function DriveSyncButton({ lastSyncedAt, everyMinutes, running = false }:
           <path d="M21 3v5h-5M3 21v-5h5" />
         </svg>
       </button>
-      <span className="hidden whitespace-nowrap text-xs text-muted lg:inline" aria-live="polite">
-        {spinning ? "Syncing from Drive…" : error ? <span className="text-danger">{error}</span> : lastSyncedAt ? `Synced ${ago(lastSyncedAt)}` : "Not synced yet"}
+      {/* Just the time ("4 min ago", no "Synced"); hovering it says what it is. */}
+      <span
+        className="hidden whitespace-nowrap text-xs text-muted lg:inline"
+        aria-live="polite"
+        title={lastSyncedAt ? "Last synced from Google Drive" : undefined}
+      >
+        {spinning ? "Syncing from Drive…" : error ? <span className="text-danger">{error}</span> : lastSyncedAt ? ago(lastSyncedAt) : "Not synced yet"}
       </span>
 
       <dialog

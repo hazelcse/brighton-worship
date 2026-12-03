@@ -40,9 +40,9 @@ async function SongView({ params, searchParams }: Params) {
         {editing ? "← Back to song" : "← Songs"}
       </Link>
 
-      <header className="space-y-3">
+      <header className="space-y-1">
         <div className="flex items-start justify-between gap-3">
-          <h1 className="font-display text-4xl font-semibold leading-tight sm:text-5xl">
+          <h1 className="font-display text-xl font-semibold leading-tight sm:text-2xl">
             {song.title}
             {(canEdit || canEditLinks) && !editing && (
               <Link
@@ -50,15 +50,18 @@ async function SongView({ params, searchParams }: Params) {
                 scroll={false}
                 aria-label="Edit song details"
                 title="Edit song details"
-                className="ml-2 inline-flex translate-y-[-0.1em] items-center border-b-2 border-transparent pb-0.5 align-middle text-muted opacity-70 transition hover:border-current hover:opacity-100"
+                className="ml-3 inline-flex translate-y-[-0.1em] items-center border-b-2 border-transparent pb-0.5 align-middle text-muted opacity-70 transition hover:border-current hover:opacity-100"
               >
                 <PencilIcon />
               </Link>
             )}
           </h1>
-          <RaiseIssueButton songId={song.id} title={song.title} />
+          {/* One title line tall (20px / 24px at leading-tight), so the flag sits on the title's first line. */}
+          <div className="-mr-1.5 flex h-[25px] shrink-0 items-center sm:h-[30px]">
+            <RaiseIssueButton songId={song.id} title={song.title} />
+          </div>
         </div>
-        {song.artist && <p className="text-muted">{song.artist}</p>}
+        {song.artist && <p className="text-sm text-muted">{song.artist}</p>}
       </header>
 
       {song.missing_from_drive_at && (
@@ -114,11 +117,12 @@ async function SongView({ params, searchParams }: Params) {
         </section>
       )}
 
-      {/* Phones: preview, Details, then the songsheet card and delete. From 1024px: Details on the left
-          (both rows), preview above the rest on the right. */}
+      {/* Phones: the sheet, Details, then the Songsheet card and delete. From 1024px (since 2 Dec 2026):
+          the sheet on the left (3 parts, both rows), Details above the rest on the right (2 parts).
+          With no sheet: Details on the left (both rows), the rest on the right. */}
       <div className="grid gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] lg:grid-rows-[auto_1fr]">
         {hasPreview && (
-          <div className="lg:col-start-2 lg:row-start-1">
+          <div className="lg:col-start-1 lg:row-span-2 lg:row-start-1">
             <SongsheetPreview
               versionId={versions[0].id}
               previewPages={versions[0].preview_pages ?? null}
@@ -130,9 +134,10 @@ async function SongView({ params, searchParams }: Params) {
 
         <section
           aria-labelledby="details-title"
-          className="space-y-4 rounded-xl border border-border bg-surface p-4 sm:p-5 lg:col-start-1 lg:row-span-2 lg:row-start-1"
+          // 16px heading, a little closer to the top edge; the details 12px (2 Dec 2026, at the owner's request).
+          className={`space-y-4 rounded-xl border border-border bg-surface p-4 pt-3 sm:p-5 sm:pt-4 lg:row-start-1 ${hasPreview ? "lg:col-start-2" : "lg:col-start-1 lg:row-span-2"}`}
         >
-          <h2 id="details-title" className="text-lg font-semibold">
+          <h2 id="details-title" className="text-base font-semibold">
             Details
           </h2>
           {editing ? (
@@ -143,7 +148,8 @@ async function SongView({ params, searchParams }: Params) {
               canEditLinks={canEditLinks}
             />
           ) : (
-            <dl className="grid grid-cols-2 gap-4 text-sm">
+            // One line each ("Type  Worship"); sequence, themes, links and notes keep their label above.
+            <dl className="space-y-2 text-xs">
               <ReadOnly
                 label="Type"
                 value={song.type ? SONG_TYPE_LABEL[song.type] + (song.type_is_estimate ? " (estimated)" : "") : null}
@@ -153,15 +159,15 @@ async function SongView({ params, searchParams }: Params) {
               <ReadOnly label="Original key" value={song.original_key} />
               <ReadOnly label="Suggested key" value={song.suggested_key} />
               {song.time_signature && <ReadOnly label="Time signature" value={song.time_signature} />}
-              <div className="col-span-2">
+              <div className="pt-2">
                 <dt className="text-muted">Standard sequence</dt>
                 <dd className="mt-1">
-                  <SequenceView steps={songSteps(song.standard_steps, song.standard_sequence)} />
+                  <SequenceView steps={songSteps(song.standard_steps, song.standard_sequence)} compact />
                 </dd>
               </div>
-              <ReadOnly label="Themes" value={song.themes.join(", ")} className="col-span-2" />
+              <ReadOnly label="Themes" value={song.themes.join(", ").toLowerCase()} stacked />
               <SongLinks links={links} />
-              <div className="col-span-2">
+              <div className="pt-2">
                 <dt className="text-muted">Additional notes</dt>
                 <dd className="mt-0.5 whitespace-pre-line font-medium">{song.notes || "—"}</dd>
               </div>
@@ -207,18 +213,27 @@ async function SongView({ params, searchParams }: Params) {
 
 function PencilIcon() {
   return (
-    <svg viewBox="0 0 24 24" className="size-6" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+    <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
       <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" />
       <path d="m14.5 5.5 3 3" />
     </svg>
   );
 }
 
-function ReadOnly({ label, value, className }: { label: string; value: string | null | undefined; className?: string }) {
+/** A detail on one line: the label in a fixed-width muted column, the value beside it. stacked: label above. */
+function ReadOnly({ label, value, stacked = false }: { label: string; value: string | null | undefined; stacked?: boolean }) {
+  if (stacked) {
+    return (
+      <div className="pt-2">
+        <dt className="text-muted">{label}</dt>
+        <dd className="mt-0.5 font-medium">{value || "—"}</dd>
+      </div>
+    );
+  }
   return (
-    <div className={className}>
-      <dt className="text-muted">{label}</dt>
-      <dd className="mt-0.5 font-medium">{value || "—"}</dd>
+    <div className="flex gap-3">
+      <dt className="w-28 shrink-0 text-muted">{label}</dt>
+      <dd className="min-w-0 font-medium">{value || "—"}</dd>
     </div>
   );
 }

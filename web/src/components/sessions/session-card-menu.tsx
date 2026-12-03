@@ -1,0 +1,104 @@
+"use client";
+
+import { useEffect, useRef, useState, useTransition } from "react";
+import { deletePersonalSession, leavePersonalSession } from "@/app/(app)/sessions/personal-actions";
+import { Presentation } from "@/components/sessions/presentation";
+
+/**
+ * The ⋮ at a Sessions card's bottom right (phones: top right, its menu opening down). It sits over the card (which is one big link),
+ * not in it. Presentation mode; and Delete session, which is only for personal sessions: these are all on a
+ * roster, so it's greyed out.
+ */
+export function SessionCardMenu({
+  planId,
+  name,
+  personal,
+}: {
+  /** null: nothing planned yet. */
+  planId: string | null;
+  name: string;
+  /** A personal session: the viewer's own (Delete deletes it), or shared with them (Delete takes it out of their view). */
+  personal?: "mine" | "shared";
+}) {
+  const [open, setOpen] = useState(false);
+  const [presenting, setPresenting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [deleting, startDelete] = useTransition();
+  const remove = () => {
+    setOpen(false);
+    const mine = personal === "mine";
+    const ask = mine
+      ? `Delete "${name}"? This can't be undone, and anyone it's shared with loses it too.`
+      : `Remove "${name}" from your sessions? It isn't deleted: whoever made it and others it's shared with keep it.`;
+    if (!planId || !confirm(ask)) return;
+    startDelete(async () => {
+      const res = await (mine ? deletePersonalSession : leavePersonalSession)(planId).catch(() => ({ ok: false as const, message: "Couldn't delete it. Try again." }));
+      setError(res.ok ? null : res.message);
+    });
+  };
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const away = (e: PointerEvent) => !ref.current?.contains(e.target as Node) && setOpen(false);
+    const esc = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
+    document.addEventListener("pointerdown", away);
+    document.addEventListener("keydown", esc);
+    return () => {
+      document.removeEventListener("pointerdown", away);
+      document.removeEventListener("keydown", esc);
+    };
+  }, [open]);
+  const item = "flex w-full items-center gap-3 px-4 py-2.5 text-left text-sm enabled:hover:bg-background disabled:cursor-not-allowed disabled:opacity-40";
+  return (
+    <div ref={ref} className="absolute right-1.5 top-2.5 sm:bottom-3 sm:right-2 sm:top-auto">
+      <button
+        type="button"
+        aria-label={`${name}: more options`}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        onClick={() => setOpen((o) => !o)}
+        className="flex size-9 items-center justify-center rounded-full text-muted hover:bg-foreground/5 hover:text-foreground aria-expanded:bg-foreground/5"
+      >
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden>
+          <circle cx="12" cy="5" r="1.8" />
+          <circle cx="12" cy="12" r="1.8" />
+          <circle cx="12" cy="19" r="1.8" />
+        </svg>
+      </button>
+      {open && (
+        <div role="menu" className="absolute right-0 w-56 max-sm:top-full max-sm:mt-1 sm:bottom-full sm:mb-1 overflow-hidden rounded-xl border border-border bg-surface py-1 shadow-lg">
+          <button
+            type="button"
+            role="menuitem"
+            disabled={!planId}
+            title={planId ? undefined : "Nothing planned yet"}
+            onClick={() => {
+              setOpen(false);
+              setPresenting(true);
+            }}
+            className={item}
+          >
+            {/* An eye */}
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden className="shrink-0">
+              <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z" />
+              <circle cx="12" cy="12" r="3" />
+            </svg>
+            Presentation mode
+          </button>
+          <button type="button" role="menuitem" disabled={!personal || deleting} onClick={remove} title={personal ? undefined : "Rostered sessions can't be deleted"} className={`${item} text-danger`}>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden className="shrink-0">
+              <path d="M3 6h18M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6M10 11v6M14 11v6" />
+            </svg>
+            Delete session
+          </button>
+        </div>
+      )}
+      {error && (
+        <p role="alert" className="absolute right-0 top-full z-10 w-56 rounded-lg border border-border bg-surface p-2 text-xs text-danger shadow-lg">
+          {error}
+        </p>
+      )}
+      {presenting && planId && <Presentation planId={planId} name={name} onClose={() => setPresenting(false)} />}
+    </div>
+  );
+}

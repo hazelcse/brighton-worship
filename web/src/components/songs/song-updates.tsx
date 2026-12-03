@@ -102,20 +102,15 @@ export function SongUpdatesButton({ updates, kinds }: { updates: SongUpdate[]; k
         onClick={open}
         aria-label={unseen > 0 ? `Updates, ${unseen} new` : "Updates"}
         title="Updates"
-        className="relative inline-flex h-10 w-10 items-center justify-center gap-2 rounded-lg border border-border bg-surface text-sm font-medium hover:border-accent/50 md:w-auto md:px-4"
+        // A borderless 40px bell on every screen size (was an "Updates" button from 768px), with an
+        // orange dot at the bell's top-right when there are new updates.
+        className="relative inline-flex h-10 w-10 items-center justify-center rounded-lg transition hover:bg-black/5"
       >
-        {/* Phones: a bell, with an orange dot in the corner when there are new updates. */}
-        <svg className="md:hidden" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
           <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9" />
           <path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" />
         </svg>
-        {unseen > 0 && <span className="absolute -right-1 -top-1 h-2.5 w-2.5 rounded-full bg-accent ring-2 ring-surface md:hidden" aria-hidden />}
-        <span className="hidden md:inline">Updates</span>
-        {unseen > 0 && (
-          <span className="hidden rounded-full bg-accent px-1.5 text-xs font-semibold leading-5 text-white md:inline" aria-hidden>
-            {unseen}
-          </span>
-        )}
+        {unseen > 0 && <span className="absolute right-2 top-2 h-2.5 w-2.5 rounded-full bg-accent ring-2 ring-background" aria-hidden />}
       </button>
       <dialog
         ref={ref}

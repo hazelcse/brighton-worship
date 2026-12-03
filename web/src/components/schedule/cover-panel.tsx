@@ -3,12 +3,14 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
-import { ROLE_LABEL, formatDate } from "@/lib/roster";
+import { ROLE_LABEL, ROLE_SHORT, formatDate } from "@/lib/roster";
 import type { CoverDetail, SwapOption } from "@/lib/serving";
 import { acceptSwap, declineSwap, proposeSwap, refuseCover, takeOver, type ServeResult } from "@/app/(app)/roster/serving-actions";
 
 const when = (date: string) => formatDate(date, { weekday: "short", day: "numeric", month: "short" });
 const part = (role: string) => ROLE_LABEL[role] ?? role;
+/** Short name (EG, Vox…) for the swap sentence, matching the Requests board. */
+const shortPart = (role: string) => (role === "vocalist" ? "Vox" : (ROLE_SHORT[role] ?? role));
 const btn = "inline-flex h-9 items-center justify-center rounded-lg px-3 text-sm font-medium disabled:opacity-50";
 
 /**
@@ -71,8 +73,8 @@ export function CoverPanel({ cover, onFocus }: { cover: CoverDetail; onFocus: (o
             {incoming.map((p) => (
               <div key={p.id} className="space-y-2 rounded-lg border border-border bg-surface p-3 text-sm">
                 <p>
-                  <span className="font-medium">{cover.from.name}</span> proposes a swap: you take their {part(cover.role)} on{" "}
-                  <span className="font-medium">{when(cover.session.date)}</span>, they take your {part(p.offer.role)} on{" "}
+                  <span className="font-medium">{cover.from.name}</span> proposes a swap: you take their {shortPart(cover.role)} on{" "}
+                  <span className="font-medium">{when(cover.session.date)}</span>, they take your {shortPart(p.offer.role)} on{" "}
                   <span className="font-medium">{when(p.offer.date)}</span> ({p.offer.name}).
                 </p>
                 <div className="flex gap-2">
@@ -108,12 +110,11 @@ export function CoverPanel({ cover, onFocus }: { cover: CoverDetail; onFocus: (o
                 >
                   {waiting || incoming.length ? "Propose a date" : "Swap"}
                 </button>
-                <p className="col-span-2 text-xs text-muted">
-                  <span className="font-medium text-foreground">Take over:</span> you replace {cover.from.name} on {when(cover.session.date)}.{" "}
-                  <span className="font-medium text-foreground">Swap:</span> {cover.from.name} takes one of your sessions in return, once you both agree
-                  the date.
-                  {!cover.swapOptions.length && ` None of your sessions can be swapped with ${cover.from.name}.`}
-                </p>
+                {/* No "Take over: … Swap: …" explanation (removed 2 Dec 2026, at the owner's request);
+                    only why Swap is greyed out, when it is. */}
+                {!cover.swapOptions.length && (
+                  <p className="col-span-2 text-xs text-muted">None of your sessions can be swapped with {cover.from.name}.</p>
+                )}
               </div>
             ) : (
               <div className="space-y-2">

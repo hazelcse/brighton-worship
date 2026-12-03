@@ -26,10 +26,11 @@ export function SessionLinks({
   return (
     <>
       {links.length > 0 && (
-        // Opens and closes like Band. Starts closed to read, open to edit (so a link just added shows).
-        <details key={editing ? "editing" : "viewing"} open={editing} className="rounded-xl border border-border bg-surface px-4 py-2.5 text-sm">
-          <summary className="cursor-pointer font-medium">Session links ({links.length})</summary>
-          <div className="mt-2 space-y-1.5">
+        // Opens and closes like Band, and looks like it: no border or side padding, on phones the toggle
+        // 13px like the setlist and the links 12px. Starts closed to read, open to edit (so a link just added shows).
+        <details key={editing ? "editing" : "viewing"} open={editing} className="py-2.5 text-sm max-sm:text-xs">
+          <summary className="cursor-pointer font-medium max-sm:text-[13px]">Session links ({links.length})</summary>
+          <div className="mt-2 space-y-1.5 max-sm:[&_li]:text-xs">
             <LinkList
               links={links}
               onEdit={editing ? (i) => onDialog(i) : undefined}

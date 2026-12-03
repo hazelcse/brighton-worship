@@ -72,7 +72,7 @@ function lineHtml(l: Line): string {
   let body = bodyHtml(l);
   if (l.style === "section") body = `<b><u>${body}</u></b>`;
   else if (l.style === "bold") body = `<b>${body}</b>`;
-  return `<p style="${FONT};margin:0${l.indent ? ";margin-left:24px" : ""}">${body}</p>`;
+  return `<p style="${FONT};margin:0${l.indent ? ";margin-left:12px" : ""}">${body}</p>`;
 }
 
 /** A block's lines as HTML, bullet points in runs as one <ul>. */
@@ -87,14 +87,14 @@ function blockHtml(ls: Line[]): string {
     let items = "";
     for (; i < ls.length && ls[i].bullet; i++) items += `<li style="${FONT}">${bodyHtml(ls[i])}</li>`;
     i--;
-    out += `<ul style="${FONT};margin:0;padding-left:${l.indent ? 48 : 24}px">${items}</ul>`;
+    out += `<ul style="${FONT};margin:0;padding-left:${l.indent ? 36 : 24}px">${items}</ul>`;
   }
   return out;
 }
 
 /** Blocks with a blank line between them; a block's lines one under another. */
 function render(blocks: Line[][]): PlanCopy {
-  const text = blocks.map((b) => b.map((l) => `${l.indent ? "    " : ""}${l.bullet ? "• " : ""}${textOf(l)}`).join("\n")).join("\n\n");
+  const text = blocks.map((b) => b.map((l) => `${l.indent ? "  " : ""}${l.bullet ? "• " : ""}${textOf(l)}`).join("\n")).join("\n\n");
   // Gmail's own "Normal" text, so a paste into an email matches what's typed around it. Each line
   // and list item carries it too, as some editors drop the wrapper's.
   const html = `<div style="${FONT}">${blocks.map(blockHtml).join(`<p style="${FONT};margin:0"><br></p>`)}</div>`;
@@ -102,7 +102,8 @@ function render(blocks: Line[][]): PlanCopy {
 }
 
 /** "EM Sunday Service, Sun, 30 Nov 2026". */
-function heading(service: string, date: string): string {
+function heading(service: string, date: string | null): string {
+  if (!date) return service;
   const d = new Date(`${date}T12:00:00`);
   const day = Number.isNaN(d.getTime()) ? date : d.toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", year: "numeric" });
   return `${service}, ${day}`;
@@ -218,7 +219,7 @@ function runSheet(title: string, plan: PlanSection[], links: PlanLink[], names: 
 }
 
 /** The whole published plan, as the simplified view shows it. */
-export function simplePlanText({ service, date, plan, links, names }: { service: string; date: string; plan: PlanSection[]; links: PlanLink[]; names: Names }): PlanCopy {
+export function simplePlanText({ service, date, plan, links, names }: { service: string; date: string | null; plan: PlanSection[]; links: PlanLink[]; names: Names }): PlanCopy {
   return runSheet(heading(service, date), plan, links, names, null);
 }
 
@@ -238,7 +239,7 @@ export function newEditsText({
   names,
 }: {
   service: string;
-  date: string;
+  date: string | null;
   before: PlanSection[];
   after: PlanSection[];
   linksBefore: PlanLink[];

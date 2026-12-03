@@ -190,7 +190,8 @@ export function SwapSelect({
   );
 }
 
-const short = (role: string) => ROLE_SHORT[role] ?? role;
+// Band leader / talkback is "BL/TB" on the requests board, like the rest of the app (2 Dec 2026).
+const short = (role: string) => (role === "band leader" || role === "talkback" ? "BL/TB" : (ROLE_SHORT[role] ?? role));
 
 /**
  * One person in a "who to ask" list. Greyed out (and not pickable) if they're away, already serving,
@@ -226,28 +227,9 @@ export function CandidateOptions({ candidates, keep }: { candidates: CoverCandid
   );
 }
 
-/** The band leader / talkback that come with the place (nobody else in the band can take them). */
-const withPlace = (cs: CoverCandidate[]) => cs.find((c) => c.withPlace?.length)?.withPlace ?? [];
-
-/** Band leader / talkback that come with the place: whoever covers it takes over what they can. */
-export function WithPlaceNote({ candidates }: { candidates: CoverCandidate[] }) {
-  const roles = withPlace(candidates);
-  const star = candidates.find((c) => c.recommended);
-  return (
-    <>
-      {star && (
-        <span className="mt-1 block text-xs text-muted">
-          ★ Recommended: {star.name}, who has the lightest load this quarter of everyone free.
-        </span>
-      )}
-      {roles.length > 0 && (
-        <span className="mt-1 block text-xs text-muted">
-          Nobody else in the band can do {roles.map(part).join(" or ")}, so whoever covers you takes over {roles.length > 1 ? "the ones they can" : "it"} too.
-        </span>
-      )}
-    </>
-  );
-}
+// No notes under the "who to ask" pickers (2 Dec 2026, at the owner's request): neither "★ Recommended:
+// …" (the ★ in the list says it) nor "Nobody else in the band can do BL/TB, so whoever covers you
+// takes over it too" (the list's "+BL/TB" says it).
 
 const anyFree = (cs: CoverCandidate[]) => cs.some((c) => !c.unavailable);
 
@@ -270,14 +252,17 @@ export function bandPicksFor(roles: BandRoleChoice[], picks: BandPicks) {
 export function BandRolePicker({ roles, picks, onChange }: { roles: BandRoleChoice[]; picks: BandPicks; onChange: (p: BandPicks) => void }) {
   if (!roles.length) return null;
   return (
-    <fieldset className="space-y-2 rounded-lg border border-border bg-background/50 p-3">
+    // Little room under the legend (2 Dec 2026, at the owner's request): 4px top padding, and no
+    // space-y gap under the legend (Tailwind 4 puts that gap below each child).
+    <fieldset className="space-y-2 rounded-lg border border-border bg-background/50 p-3 pt-1 [&>legend]:mb-0!">
+      {/* No explanation line, and each picker is just "BL takeover" / "TB takeover" (2 Dec 2026, at the owner's request). */}
       <legend className="px-1 text-sm font-medium">Your band roles</legend>
-      <p className="text-xs text-muted">These are handed to someone else in the band first, then your part is covered as usual.</p>
       {roles.map((r) => {
         const label = part(r.role);
         if (!r.candidates.length) {
           return (
-            <p key={r.role} className="text-sm text-orange-800">
+            // 12px, regular weight (2 Dec 2026, at the owner's request).
+            <p key={r.role} className="text-xs font-normal text-orange-800">
               Nobody else in this band can be {label}: root and admins will be told.
             </p>
           );
@@ -291,7 +276,7 @@ export function BandRolePicker({ roles, picks, onChange }: { roles: BandRoleChoi
         }
         return (
           <label key={r.role} className="block text-sm">
-            <span className="font-medium">Who takes over {label}?</span>
+            <span className="text-xs font-medium">{short(r.role)} takeover</span>
             <select
               value={picks[r.role] ?? ""}
               onChange={(e) => onChange({ ...picks, [r.role]: e.target.value })}
@@ -339,7 +324,6 @@ export function RoutePicker({
       ) : (
         <span className="mt-1 block text-xs text-muted">Nobody else who plays this part is free that day. Ask a leader to find cover.</span>
       )}
-      <WithPlaceNote candidates={candidates} />
     </label>
   );
 }
@@ -452,7 +436,8 @@ function DeclineDialog({ request, onClose }: { request: PendingRequest; onClose:
       aria-label="Can't serve"
       className="m-auto w-[calc(100%-2rem)] max-w-md rounded-2xl bg-surface p-0 text-foreground shadow-2xl"
     >
-      <form onSubmit={submit} className="space-y-4 p-6">
+      {/* Never taller than the screen: it scrolls inside (on phones it could run off the bottom). */}
+      <form onSubmit={submit} className="max-h-[85dvh] space-y-4 overflow-y-auto p-6">
         <div>
           <h2 className="text-lg font-semibold">Can&apos;t serve?</h2>
           <p className="text-sm text-muted">
@@ -510,10 +495,11 @@ function PendingRow({ r, onDecline }: { r: PendingRequest; onDecline: () => void
   const { pending, result, run } = useAction();
   return (
     <Row
-      title={`${r.session.name}, ${when(r.session.date)}`}
+      // The service on the first line; the date and part on the second, so the row stays short.
+      title={r.session.name}
       sub={
         <>
-          {part(r.role)}
+          {when(r.session.date)} · {part(r.role)}
           <BandTags roles={r.bandRoles} />
           {result && !result.ok && <span className="ml-2 text-danger">{result.message}</span>}
         </>
@@ -525,9 +511,12 @@ function PendingRow({ r, onDecline }: { r: PendingRequest; onDecline: () => void
         disabled={pending}
         aria-label={`I can serve: ${r.session.name}, ${when(r.session.date)}`}
         title="I can serve"
-        className="inline-flex size-9 items-center justify-center rounded-full border border-emerald-300 bg-emerald-50 text-lg text-emerald-700 hover:bg-emerald-100 disabled:opacity-60"
+        className="inline-flex size-9 items-center justify-center rounded-full bg-emerald-50 text-emerald-700 transition hover:bg-emerald-100 disabled:opacity-60"
       >
-        ✓
+        {/* Tabler's outline check and x, 2px lines. */}
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+          <path d="M5 12l5 5l10 -10" />
+        </svg>
       </button>
       <button
         type="button"
@@ -535,9 +524,12 @@ function PendingRow({ r, onDecline }: { r: PendingRequest; onDecline: () => void
         disabled={pending}
         aria-label={`I can't serve: ${r.session.name}, ${when(r.session.date)}`}
         title="I can't serve"
-        className="inline-flex size-9 items-center justify-center rounded-full border border-red-300 bg-red-50 text-lg text-red-700 hover:bg-red-100 disabled:opacity-60"
+        className="inline-flex size-9 items-center justify-center rounded-full bg-red-50 text-red-700 transition hover:bg-red-100 disabled:opacity-60"
       >
-        ✗
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+          <path d="M18 6l-12 12" />
+          <path d="M6 6l12 12" />
+        </svg>
       </button>
     </Row>
   );
@@ -547,8 +539,10 @@ function PendingRow({ r, onDecline }: { r: PendingRequest; onDecline: () => void
 function CoverLink({ c, title, note }: { c: CoverItem; title: string; note?: string }) {
   return (
     <li>
-      <Link href={`/roster/absences?cover=${c.id}`} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 px-4 py-3 hover:bg-background">
-        <span className="min-w-0">
+      {/* One line: the text wraps inside its column and the arrow keeps its place at the right (phones
+          show just "→", 2 Dec 2026, at the owner's request). */}
+      <Link href={`/roster/absences?cover=${c.id}`} className="flex items-center justify-between gap-3 px-4 py-3 hover:bg-background">
+        <span className="min-w-0 flex-1">
           <span className="block text-sm font-medium">{title}</span>
           <span className="block text-xs text-muted">
             {c.session.name}, {when(c.session.date)}
@@ -557,7 +551,11 @@ function CoverLink({ c, title, note }: { c: CoverItem; title: string; note?: str
             {c.proposals.some((p) => p.byMe) && <span className="ml-2">You proposed a swap</span>}
           </span>
         </span>
-        <span className="shrink-0 text-xs text-muted">{note ?? <span className="text-sm font-medium text-foreground">View →</span>}</span>
+        <span className="shrink-0 text-xs text-muted">{note ?? (
+            <span className="text-sm font-medium text-foreground">
+              <span className="hidden sm:inline">View </span>→
+            </span>
+          )}</span>
       </Link>
     </li>
   );
@@ -580,8 +578,8 @@ function ProposalRow({ c, p }: { c: CoverItem; p: Proposal }) {
       ) : (
         <>
           <p>
-            <span className="font-medium">{p.counterpart.name}</span> offers a swap: they take your {part(c.role)} on {when(c.session.date)}, you take their{" "}
-            {part(p.offer.role)} on <span className="font-medium">{when(p.offer.date)}</span> ({p.offer.name}).
+            <span className="font-medium">{p.counterpart.name}</span> offers a swap: they take your {headShort(c.role)} on {when(c.session.date)}, you take their{" "}
+            {headShort(p.offer.role)} on <span className="font-medium">{when(p.offer.date)}</span> ({p.offer.name}).
           </p>
           {!countering && (
             <div className="flex flex-wrap gap-2">
@@ -622,7 +620,7 @@ function ProposalRow({ c, p }: { c: CoverItem; p: Proposal }) {
 }
 
 /** Pick a person and, optionally, a swap date to offer them. */
-function DirectEditor({
+export function DirectEditor({
   candidates,
   initialTarget,
   initialOffer = "",
@@ -636,7 +634,8 @@ function DirectEditor({
   initialTarget: Candidate | null;
   /** The swap date already offered (session id), so editing starts from it. */
   initialOffer?: string;
-  load: (personId: string) => Promise<SwapOption[]>;
+  /** The dates they could give in return; null = asking them to take over, with no swap offered. */
+  load: ((personId: string) => Promise<SwapOption[]>) | null;
   saveLabel: string;
   onSave: (targetId: string, offerSessionId: string | null) => void;
   onCancel: () => void;
@@ -668,9 +667,8 @@ function DirectEditor({
         ) : (
           <span className="mt-1 block text-xs text-muted">Nobody else who plays this part is free that day.</span>
         )}
-        <WithPlaceNote candidates={people} />
       </label>
-      {target && <SwapSelect options={swap.options} loading={swap.loading} value={offer} onChange={setOffer} name={name} />}
+      {load && target && <SwapSelect options={swap.options} loading={swap.loading} value={offer} onChange={setOffer} name={name} />}
       <div className="flex justify-end gap-2">
         <button type="button" onClick={onCancel} className={`${btn} border border-border bg-surface`}>
           Cancel
@@ -767,13 +765,27 @@ function MineItem({ c, last, handovers }: { c: CoverItem; last: boolean; /** The
   const also = last && handovers.length ? `Your ${handovers.map((h) => part(h.role).toLowerCase()).join(" and ")} handover comes down with it.` : undefined;
   const direct = Boolean(c.target);
   const myOffer = c.proposals.find((p) => p.byMe);
-  const status = direct
-    ? c.status === "refused"
-      ? `${c.target!.name} can't cover it.`
-      : myOffer
-        ? `Asked ${c.target!.name} to swap: you'd take their ${part(myOffer.offer.role)} on ${when(myOffer.offer.date)}.`
-        : `Asked ${c.target!.name} to take over. Waiting for them.`
-    : "An old requests-board post. Nobody else sees these any more: ask someone directly instead.";
+  // Which part this ask is for (EG, Vox…), in bold, as the session's heading can name several.
+  const mine = <span className="font-bold">{headShort(c.role)}</span>;
+  const status = direct ? (
+    c.status === "refused" ? (
+      <>
+        {c.target!.name} can&apos;t take {mine}.
+      </>
+    ) : myOffer ? (
+      // Their instrument in bold too (2 Dec 2026, at the owner's request).
+      <>
+        Asked {c.target!.name} to swap {mine}: you&apos;d take their <span className="font-bold">{headShort(myOffer.offer.role)}</span> on{" "}
+        {when(myOffer.offer.date)}.
+      </>
+    ) : (
+      <>
+        Asked {c.target!.name} to take over {mine}. Waiting for them.
+      </>
+    )
+  ) : (
+    "An old requests-board post. Nobody else sees these any more: ask someone directly instead."
+  );
 
   const what = direct ? "direct request" : "board post";
   const icon = "inline-flex size-8 shrink-0 items-center justify-center rounded-full";
@@ -781,12 +793,12 @@ function MineItem({ c, last, handovers }: { c: CoverItem; last: boolean; /** The
   return (
     <div className="space-y-2">
       <div className="flex items-start gap-2 rounded-lg border border-border bg-surface py-1.5 pl-3 pr-1.5">
-        <span
-          className={`mt-1.5 rounded px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide ${direct ? "bg-sky-100 text-sky-800" : "bg-amber-100 text-amber-800"}`}
-        >
-          {direct ? "Direct" : "Board"}
-        </span>
-        <span className={`min-w-0 flex-1 py-1 text-sm ${c.status === "refused" ? "text-danger" : ""}`}>{status}</span>
+        {/* No "Direct" badge (removed 2 Dec 2026, at the owner's request); old board posts keep theirs. */}
+        {!direct && (
+          <span className="mt-1.5 rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-amber-800">Board</span>
+        )}
+        {/* 12px, like the session line under "Asked to cover" (2 Dec 2026, at the owner's request). */}
+        <span className={`min-w-0 flex-1 py-1.5 text-xs ${c.status === "refused" ? "text-danger" : ""}`}>{status}</span>
         {/* A board post has nothing to edit: it only comes down. */}
         {direct && (
           <button
@@ -851,23 +863,33 @@ function MineItem({ c, last, handovers }: { c: CoverItem; last: boolean; /** The
   );
 }
 
-/** One session the viewer can't serve: their direct request and/or board post for it. */
+/**
+ * One session the viewer can't serve: under one heading naming every part they're handing on
+ * ("EG+BL/TB: EM Sunday Service, Sun 6 Dec"), a box per ask: their instrument's direct request
+ * and/or board post, then each band leader / talkback handover (2 Dec 2026, at the owner's request;
+ * the handovers had a "Your band roles" section of their own).
+ */
 function MinePlace({ items, handovers }: { items: CoverItem[]; handovers: HandoverItem[] }) {
-  const first = items[0]!;
+  const first = items[0];
+  const session = first?.session ?? handovers[0]!.session;
   const { pending, result, run } = useAction();
   const [adding, setAdding] = useState(false);
-  const [load] = useState(() => (id: string) => swapOptionsForCover(first.id, id));
+  const [load] = useState(() => (id: string) => (first ? swapOptionsForCover(first.id, id) : Promise.resolve([])));
   // A turned-down direct request is replaced by editing it, so it counts as having one.
   const hasDirect = items.some((c) => c.target);
+  const parts = [...(first ? [first.role] : []), ...handovers.map((h) => h.role)];
   return (
     <li className="space-y-2 px-4 py-3">
       <p className="text-sm font-medium">
-        Your {part(first.role)}: {first.session.name}, {when(first.session.date)}
+        {parts.map(headShort).join("+")}: {session.name}, {when(session.date)}
       </p>
       {items.map((c) => (
         <MineItem key={`${c.id}-${c.status}-${c.proposals.map((p) => p.id).join()}`} c={c} last={items.length === 1} handovers={handovers} />
       ))}
-      {adding && (
+      {handovers.map((h) => (
+        <HandoverMineItem key={`${h.id}-${h.status}`} h={h} />
+      ))}
+      {first && adding && (
         <DirectEditor
           candidates={first.candidates ?? []}
           initialTarget={null}
@@ -878,7 +900,7 @@ function MinePlace({ items, handovers }: { items: CoverItem[]; handovers: Handov
           onSave={(targetId, offerSessionId) => run(() => addCover({ sessionId: first.session.id, targetId, offerSessionId }), (r) => r.ok && setAdding(false))}
         />
       )}
-      {!adding && !hasDirect && (
+      {first && !adding && !hasDirect && (
         <div className="flex flex-wrap gap-2">
           <button type="button" onClick={() => setAdding(true)} className={`${btn} border border-border bg-surface`}>
             + Ask someone directly
@@ -890,12 +912,25 @@ function MinePlace({ items, handovers }: { items: CoverItem[]; handovers: Handov
   );
 }
 
-/** The viewer's requests, one group per session, the direct request first. */
-function groupBySession(items: CoverItem[]) {
-  const groups = new Map<string, CoverItem[]>();
-  for (const c of items) groups.set(c.session.id, [...(groups.get(c.session.id) ?? []), c]);
-  return [...groups.values()].map((g) => g.sort((a, b) => Number(!a.target) - Number(!b.target)));
+/**
+ * The viewer's requests and band role handovers, one group per session (by date), the direct
+ * request first.
+ */
+function groupBySession(items: CoverItem[], handovers: HandoverItem[]) {
+  const groups = new Map<string, { date: string; name: string; items: CoverItem[]; handovers: HandoverItem[] }>();
+  const group = (s: { id: string; date: string; name: string }) => {
+    if (!groups.has(s.id)) groups.set(s.id, { date: s.date, name: s.name, items: [], handovers: [] });
+    return groups.get(s.id)!;
+  };
+  for (const c of items) group(c.session).items.push(c);
+  for (const h of handovers) group(h.session).handovers.push(h);
+  return [...groups.entries()]
+    .sort(([, a], [, b]) => a.date.localeCompare(b.date) || a.name.localeCompare(b.name))
+    .map(([id, g]) => ({ id, items: g.items.sort((a, b) => Number(!a.target) - Number(!b.target)), handovers: g.handovers }));
 }
+
+/** Short part names for a request's heading: EG, AG, WL, Vox (vocalists), BL/TB… */
+const headShort = (role: string) => (role === "vocalist" ? "Vox" : short(role));
 
 /**
  * Away for a session they're still on: ask someone directly and hand over
@@ -976,7 +1011,6 @@ function AwayFix({
               <option value="">Choose a person…</option>
               <CandidateOptions candidates={candidates} />
             </select>
-            <WithPlaceNote candidates={candidates} />
           </label>
         ) : (
           <p className="text-xs text-muted">Nobody else who plays this part is free that day.</p>
@@ -1029,34 +1063,92 @@ function HandoverInRow({ h }: { h: HandoverItem }) {
         </>
       }
     >
-      <button type="button" disabled={pending} onClick={() => run(() => refuseHandover(h.id))} className={`${btn} border border-border bg-surface`}>
-        Can&apos;t
+      <button
+        type="button"
+        onClick={() => run(() => acceptHandover(h.id))}
+        disabled={pending}
+        aria-label={`Take over ${part(h.role)}: ${h.session.name}, ${when(h.session.date)}`}
+        title="Take over"
+        className="inline-flex size-9 items-center justify-center rounded-full bg-emerald-50 text-emerald-700 transition hover:bg-emerald-100 disabled:opacity-60"
+      >
+        {/* Tabler's outline check and x, 2px lines. */}
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+          <path d="M5 12l5 5l10 -10" />
+        </svg>
       </button>
-      <button type="button" disabled={pending} onClick={() => run(() => acceptHandover(h.id))} className={`${btn} bg-ink text-ink-foreground hover:bg-ink/90`}>
-        Take over
+      <button
+        type="button"
+        onClick={() => run(() => refuseHandover(h.id))}
+        disabled={pending}
+        aria-label={`I can't take over ${part(h.role)}: ${h.session.name}, ${when(h.session.date)}`}
+        title="I can't take over"
+        className="inline-flex size-9 items-center justify-center rounded-full bg-red-50 text-red-700 transition hover:bg-red-100 disabled:opacity-60"
+      >
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+          <path d="M18 6l-12 12" />
+          <path d="M6 6l12 12" />
+        </svg>
       </button>
     </Row>
   );
 }
 
-/** Your own band leader / talkback handover: waiting, or turned down (ask someone else). */
-function HandoverMineRow({ h }: { h: HandoverItem }) {
+/**
+ * Your own band leader / talkback handover, as a box under its session in Your requests (like the
+ * instrument's request): waiting, or turned down (ask someone else).
+ */
+function HandoverMineItem({ h }: { h: HandoverItem }) {
   const { pending, result, run } = useAction();
-  const [target, setTarget] = useState("");
-  const [confirmDown, setConfirmDown] = useState(false);
   const refused = h.status === "refused";
+  // Waiting: the pencil opens the picker on whoever's asked now; turned down: it's open already.
+  const [target, setTarget] = useState(refused ? "" : h.target.id);
+  const [editing, setEditing] = useState(false);
+  const [confirmDown, setConfirmDown] = useState(false);
+  const role = <span className="font-bold">{headShort(h.role)}</span>;
+  const icon = "inline-flex size-8 shrink-0 items-center justify-center rounded-full";
+  const what = `${part(h.role).toLowerCase()} handover`;
   return (
-    <li className="space-y-2 px-4 py-3">
-      <div className="flex items-start gap-2">
-        <div className="min-w-0 flex-1">
-          <p className="text-sm font-medium">
-            {part(h.role)}: {h.session.name}, {when(h.session.date)}
-          </p>
-          <p className={`text-xs ${refused ? "text-danger" : "text-muted"}`}>
-            {refused ? `${h.target.name} can't take it over.` : `Asked ${h.target.name} to take it over. Waiting for them.`}
-          </p>
-        </div>
-        <WithdrawButton open={confirmDown} label={`Withdraw ${part(h.role).toLowerCase()} handover`} onClick={() => setConfirmDown((v) => !v)} />
+    <div className="space-y-2">
+      <div className="flex items-start gap-2 rounded-lg border border-border bg-surface py-1.5 pl-3 pr-1.5">
+        <span className={`min-w-0 flex-1 py-1.5 text-xs ${refused ? "text-danger" : ""}`}>
+          {refused ? (
+            <>
+              {h.target.name} can&apos;t take {role}.
+            </>
+          ) : (
+            <>
+              Asked {h.target.name} to take {role}. Waiting for them.
+            </>
+          )}
+        </span>
+        {/* Edit, as on the instrument's request (2 Dec 2026, at the owner's request): ask someone else instead. */}
+        {!refused && (
+          <button
+            type="button"
+            onClick={() => {
+              setEditing((v) => !v);
+              setTarget(h.target.id);
+              setConfirmDown(false);
+            }}
+            aria-expanded={editing}
+            aria-label={editing ? `Stop editing ${what}` : `Edit ${what}`}
+            title="Edit"
+            className={`${icon} ${editing ? "bg-ink text-ink-foreground" : "text-muted hover:bg-background hover:text-foreground"}`}
+          >
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+              <path d="M12 20h9" />
+              <path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z" />
+            </svg>
+          </button>
+        )}
+        <WithdrawButton
+          open={confirmDown}
+          label={`Withdraw ${what}`}
+          onClick={() => {
+            setEditing(false);
+            setConfirmDown((v) => !v);
+          }}
+        />
       </div>
       {confirmDown && (
         <WithdrawConfirm
@@ -1068,36 +1160,50 @@ function HandoverMineRow({ h }: { h: HandoverItem }) {
           onConfirm={() => run(() => takeDownHandover(h.id, h.away?.id ?? null))}
         />
       )}
-      {refused &&
+      {(refused || editing) &&
         (h.candidates?.length ? (
-          <div className="flex flex-wrap items-center gap-2">
-            <select
-              value={target}
-              onChange={(e) => setTarget(e.target.value)}
-              aria-label={`Who to ask to take over ${part(h.role)}`}
-              className="h-8 min-w-0 flex-1 rounded-lg border border-border bg-surface px-2 text-sm"
-            >
-              <option value="">Ask someone else…</option>
-              {h.candidates.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
-                </option>
-              ))}
-            </select>
-            <button
-              type="button"
-              disabled={pending || !target}
-              onClick={() => run(() => reaskHandover({ sessionId: h.session.id, role: h.role, targetId: target }))}
-              className={`${btn} bg-ink text-ink-foreground hover:bg-ink/90`}
-            >
-              Ask
-            </button>
+          // Looks like the instrument's editor (DirectEditor): an "Ask" picker, Cancel / Save below.
+          <div className="space-y-3 rounded-lg border border-border bg-background/50 p-3">
+            <label className="block text-sm">
+              <span className="font-medium">Ask</span>
+              <select
+                value={target}
+                onChange={(e) => setTarget(e.target.value)}
+                aria-label={`Who to ask to take over ${part(h.role)}`}
+                className="mt-1 block h-9 w-full rounded-lg border border-border bg-surface px-2 text-sm"
+              >
+                <option value="">Choose a person…</option>
+                {h.candidates.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <div className="flex justify-end gap-2">
+              {editing && (
+                <button type="button" disabled={pending} onClick={() => setEditing(false)} className={`${btn} border border-border bg-surface`}>
+                  Cancel
+                </button>
+              )}
+              <button
+                type="button"
+                // Editing: nothing to send until someone other than the one asked now is picked.
+                disabled={pending || !target || (!refused && target === h.target.id)}
+                onClick={() =>
+                  run(() => reaskHandover({ sessionId: h.session.id, role: h.role, targetId: target }), (r) => r.ok && setEditing(false))
+                }
+                className={`${btn} bg-ink text-ink-foreground hover:bg-ink/90`}
+              >
+                {refused ? "Ask" : "Save"}
+              </button>
+            </div>
           </div>
         ) : (
           <p className="text-xs text-orange-800">Nobody else in this band can do it. The lead and admins have been told.</p>
         ))}
       {result && !result.ok && <p className="text-xs text-danger">{result.message}</p>}
-    </li>
+    </div>
   );
 }
 
@@ -1153,17 +1259,11 @@ export function RequestsBoard({ board, before }: { board: Board; /** Shown above
           ))}
         </Section>
       )}
-      {board.handoversMine.length > 0 && (
-        <Section label="Your band roles">
-          {board.handoversMine.map((h) => (
-            <HandoverMineRow key={h.id} h={h} />
-          ))}
-        </Section>
-      )}
-      {board.mine.length > 0 && (
+      {/* Band leader / talkback handovers sit under their session here (no "Your band roles" section). */}
+      {(board.mine.length > 0 || board.handoversMine.length > 0) && (
         <Section label="Your requests">
-          {groupBySession(board.mine).map((items) => (
-            <MinePlace key={items[0]!.session.id} items={items} handovers={board.handoversMine.filter((h) => h.session.id === items[0]!.session.id)} />
+          {groupBySession(board.mine, board.handoversMine).map((g) => (
+            <MinePlace key={g.id} items={g.items} handovers={g.handovers} />
           ))}
         </Section>
       )}

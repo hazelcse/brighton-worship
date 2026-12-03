@@ -4,11 +4,21 @@ import { useState, useTransition } from "react";
 import { startSession } from "@/app/(app)/sessions/actions";
 
 /** Creates the session's plan (first time only) and opens the workbench. */
-export function StartSessionButton({ rosterSessionId, className, children }: { rosterSessionId: string; className: string; children: React.ReactNode }) {
+export function StartSessionButton({
+  rosterSessionId,
+  className,
+  wrapperClassName,
+  children,
+}: {
+  rosterSessionId: string;
+  className: string;
+  wrapperClassName?: string;
+  children: React.ReactNode;
+}) {
   const [pending, start] = useTransition();
   const [error, setError] = useState<string | null>(null);
   return (
-    <div>
+    <div className={wrapperClassName}>
       <button
         type="button"
         disabled={pending}

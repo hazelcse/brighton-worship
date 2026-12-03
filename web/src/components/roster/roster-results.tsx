@@ -48,7 +48,7 @@ const COLUMNS = [
 ];
 const HEADER: Record<string, string> = {
   "worship leader": "WL",
-  vocalist: "V",
+  vocalist: "Vox",
   keys: "Keys",
   "synth/pads": "Synth",
   "electric guitar": "EG",
@@ -160,6 +160,12 @@ export function RosterTable({
   // The viewer's cells ("sessionId|role"), boxed in a soft orange.
   const mine = new Set(meId ? assignments.filter((a) => a.member_id === meId).map((a) => `${a.session_id}|${a.role}`) : []);
   const MINE = "inset-ring-2 inset-ring-orange-300/70";
+  // Every column is only as wide as what's in it (FIT); when the table is wider than its columns,
+  // the spare width goes into equal empty gaps between them instead of widening the cells (so the
+  // orange box stays the size of its cell's names).
+  const FIT = "w-px whitespace-nowrap";
+  const gap = (key: string, head = false) => (head ? <th key={key} aria-hidden className="p-0" /> : <td key={key} aria-hidden className="p-0" />);
+  const withGaps = (cells: React.ReactNode[], head = false) => cells.flatMap((c, i) => (i === 0 ? [c] : [gap(`gap-${i}`, head), c]));
   // Youth Worship: pre-service and ministry time, picked from each session's band (session-extras.ts).
   const extraColumns = hasExtras(active) ? EXTRA_KINDS : [];
   const nameIn = (sessionId: string, memberId: string) =>
@@ -170,32 +176,34 @@ export function RosterTable({
       <table className="w-full border-collapse text-left text-[13px]">
         <thead className="sticky top-0 bg-background text-xs uppercase tracking-wide text-muted">
           <tr>
-            <th scope="col" className={`px-2 py-1.5 font-semibold ${FROZEN} max-sm:bg-background`}>
-              Date
-            </th>
-            <th scope="col" className="px-2 py-1.5 font-semibold">
-              Service
-            </th>
-            {showMinistry && (
-              <th scope="col" className="px-2 py-1.5 font-semibold">
-                EM/CM
-              </th>
+            {withGaps(
+              [
+                <th key="date" scope="col" className={`px-2 py-1.5 font-semibold ${FIT} ${FROZEN} max-sm:bg-background`}>
+                  Date
+                </th>,
+                <th key="service" scope="col" className={`px-2 py-1.5 font-semibold ${FIT}`}>
+                  Service
+                </th>,
+                ...(showMinistry
+                  ? [
+                      <th key="ministry" scope="col" className={`px-2 py-1.5 font-semibold ${FIT}`}>
+                        EM/CM
+                      </th>,
+                    ]
+                  : []),
+                ...columns.map((c) => (
+                  <th key={c} scope="col" className={`px-2 py-1.5 font-semibold ${FIT}`} title={partLabel(c)}>
+                    {HEADER[c] ?? partLabel(c)}
+                  </th>
+                )),
+                ...extraColumns.map((k, i) => (
+                  <th key={k.value} scope="col" className={`px-2 py-1.5 font-semibold ${FIT} ${i === 0 ? "border-l border-border" : ""}`}>
+                    {k.label}
+                  </th>
+                )),
+              ],
+              true,
             )}
-            {columns.map((c) => (
-              <th
-                key={c}
-                scope="col"
-                className="px-2 py-1.5 font-semibold"
-                title={partLabel(c)}
-              >
-                {HEADER[c] ?? partLabel(c)}
-              </th>
-            ))}
-            {extraColumns.map((k, i) => (
-              <th key={k.value} scope="col" className={`px-2 py-1.5 font-semibold ${i === 0 ? "border-l border-border" : ""}`}>
-                {k.label}
-              </th>
-            ))}
           </tr>
         </thead>
         <tbody className="divide-y divide-border">
@@ -208,35 +216,36 @@ export function RosterTable({
                 s.id === lastOfWeek ? "border-b-2 border-b-foreground" : ""
               }`}
             >
+              {withGaps([
               <td
-                className={`whitespace-nowrap px-2 py-1.5 ${thisWeek.includes(s.id) ? "font-bold" : "font-medium"} ${FROZEN} ${
+                key="date"
+                className={`whitespace-nowrap px-2 py-1.5 ${FIT} ${thisWeek.includes(s.id) ? "font-bold" : "font-medium"} ${FROZEN} ${
                   // Opaque, so names scroll under it: slate-50 is the row tint (slate-100 at 50%) over white.
                   tinted.has(s.id) ? "max-sm:bg-slate-50" : "max-sm:bg-surface"
                 }`}
               >
                 <SessionLink session={s} onClick={onSessionClick}>
-                  {formatDate(s.date, {
-                    weekday: "short",
-                    day: "numeric",
-                    month: "short",
-                  })}
+                  {/* Phones: the weekday on one line, the date under it. */}
+                  <span className="max-sm:block">{formatDate(s.date, { weekday: "short" })}</span>{" "}
+                  <span className="max-sm:block">{formatDate(s.date, { day: "numeric", month: "short" })}</span>
                 </SessionLink>
-              </td>
-              <td className={`px-2 py-1.5 ${thisWeek.includes(s.id) ? "font-bold" : ""}`}>
+              </td>,
+              // Phones: the name may wrap onto two lines (balanced, at least 112px wide).
+              <td key="service" className={`px-2 py-1.5 ${FIT} max-sm:min-w-28 max-sm:whitespace-normal max-sm:text-balance ${thisWeek.includes(s.id) ? "font-bold" : ""}`}>
                 <SessionLink session={s} onClick={onSessionClick}>
                   {s.name}
                 </SessionLink>
-              </td>
-              {showMinistry && (
-                <td className="px-2 py-1.5">
+              </td>,
+              ...(showMinistry ? [
+                <td key="ministry" className={`px-2 py-1.5 ${FIT}`}>
                   <span
                     className={`whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-semibold ${MINISTRY_STYLE[s.ministry]}`}
                   >
                     {MINISTRY_LABEL[s.ministry]}
                   </span>
-                </td>
-              )}
-              {columns.map((c) => {
+                </td>,
+              ] : []),
+              ...columns.map((c) => {
                 const need = (s.composition as Record<string, number>)[c] ?? 0;
                 const people = (cell.get(`${s.id}|${c}`) ?? []).sort((a, b) =>
                   a.name.localeCompare(b.name),
@@ -256,7 +265,7 @@ export function RosterTable({
                 return (
                   <td
                     key={c}
-                    className={`px-2 py-1.5 ${problem ? "bg-red-50" : isEdited ? "bg-orange-50" : ""} ${mine.has(`${s.id}|${c}`) ? MINE : ""}`}
+                    className={`px-2 py-1.5 ${FIT} ${problem ? "bg-red-50" : isEdited ? "bg-orange-50" : ""} ${mine.has(`${s.id}|${c}`) ? MINE : ""}`}
                     title={problem ?? (isEdited ? "Changed by hand" : undefined)}
                   >
                     {need === 0 && people.length === 0 && gone.length === 0 ? (
@@ -272,13 +281,14 @@ export function RosterTable({
                         {people.map((a) =>
                           slot(
                             a.member_id,
-                            `whitespace-nowrap ${isEdited && generated && !generated.has(`${s.id}|${c}|${a.member_id}`) ? "font-semibold" : ""} ${
+                            // People's names are light (300), at the owner's request (2 Dec 2026); a name changed in the editor stays semibold.
+                            `whitespace-nowrap ${isEdited && generated && !generated.has(`${s.id}|${c}|${a.member_id}`) ? "font-semibold" : "font-light"} ${
                               isMarked?.(a.member_id, s.date)
-                                ? "-mx-1 rounded bg-yellow-100 px-1"
+                                ? "-mx-1 rounded bg-[var(--hl-marked)] px-1"
                                 : serveStatus?.[`${s.id}|${a.member_id}`] === "pending"
-                                  ? "-mx-1 w-fit rounded bg-orange-100 px-1"
+                                  ? "-mx-1 w-fit rounded bg-[var(--hl-pending)] px-1 dark:ring-1 dark:ring-[var(--hl-pending-ring)]"
                                   : serveStatus?.[`${s.id}|${a.member_id}`] === "declined"
-                                    ? "-mx-1 w-fit rounded bg-red-100 px-1"
+                                    ? "-mx-1 w-fit rounded bg-[var(--hl-declined)] px-1 dark:ring-1 dark:ring-[var(--hl-declined-ring)]"
                                     : ""
                             }`,
                             <>
@@ -308,15 +318,15 @@ export function RosterTable({
                     )}
                   </td>
                 );
-              })}
-              {extraColumns.map((k, i) => {
+              }),
+              ...extraColumns.map((k, i) => {
                 const picks = readSessionExtras(s.extras)[k.value] ?? [];
                 const when = formatDate(s.date, { day: "numeric", month: "short" });
                 const editable = Boolean(onExtrasClick) && picks.length > 0;
                 const isMine = Boolean(meId) && picks.some((p) => p.member === meId);
                 const Item = editable ? "span" : "li";
                 return (
-                  <td key={k.value} className={`px-2 py-1.5 ${i === 0 ? "border-l border-border" : ""} ${isMine ? MINE : ""}`}>
+                  <td key={k.value} className={`px-2 py-1.5 ${FIT} ${i === 0 ? "border-l border-border" : ""} ${isMine ? MINE : ""}`}>
                     {picks.length === 0 ? (
                       <span className="text-border" aria-label="none">
                         –
@@ -335,7 +345,8 @@ export function RosterTable({
                     )}
                   </td>
                 );
-              })}
+              }),
+              ])}
             </tr>
           ))}
         </tbody>

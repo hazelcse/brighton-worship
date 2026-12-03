@@ -1,17 +1,149 @@
 @import "tailwindcss";
 
+/* Setlist-style neutrals, each nudged slightly warm; amber stays the accent. The old values are
+   in DESIGN-REFERENCE.md. */
 :root {
-  --background: #f7f5f2;
-  --surface: #ffffff;
-  --foreground: #1c1917;
-  --muted: #78716c;
-  --border: #e7e5e4;
+  --background: #f6f5f2;
+  --surface: #fffefc;
+  --foreground: #1c1a17;
+  --muted: #5e5952;
+  --border: #e6e3df;
   --accent: #b45309;
   --accent-foreground: #ffffff;
   --ink: #14110f;
-  --ink-foreground: #f5efe6;
+  --ink-foreground: #f4f1ec;
   --danger: #b91c1c;
+  /* The height of the phone's bottom bar (components/bottom-nav.tsx); 0 from 768px, where there's none.
+     Things fixed to the bottom of the screen sit this far up so the bar doesn't cover them. */
+  --bottom-nav: 0px;
+  /* The roster's highlights (roster-results.tsx, the legend on /roster/current): not confirmed yet,
+     can't serve (looking for cover), and someone marked away. */
+  --hl-pending: var(--color-orange-100);
+  --hl-pending-ring: var(--color-orange-200);
+  --hl-declined: var(--color-red-100);
+  --hl-declined-ring: var(--color-red-200);
+  --hl-marked: var(--color-yellow-100);
+  /* How strong a part's colour is behind its name or card (partTint in lib/session-plan.ts). */
+  --part-tint: 15%;
 }
+
+@media (max-width: 767.98px) {
+  :root {
+    --bottom-nav: calc(3.5rem + env(safe-area-inset-bottom));
+  }
+}
+
+/* Settings › Display › Dark mode (lib/prefs.ts): the shared colours. The fixed Tailwind colours are
+   mirrored below. */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --background: #2a2723;
+  --surface: #1e1b19;
+  --foreground: #ece8e2;
+  --muted: #a39d94;
+  --border: #3d3934;
+  /* A softer, less saturated orange than the old #e08a3c (2 Dec 2026, owner's request). */
+  --accent: oklch(72% 0.1 60);
+  --accent-foreground: #171513;
+  --ink: #3a3732;
+  --ink-foreground: #f4f1ec;
+  --danger: #f87171;
+  /* Mirrored orange and red are both dark brick red: give the roster's two highlights hues far apart
+     (amber-brown vs. clear red), each with a brighter ring. */
+  --hl-pending: oklch(42% 0.085 75);
+  --hl-pending-ring: oklch(62% 0.13 75);
+  --hl-declined: oklch(40% 0.15 22);
+  --hl-declined-ring: oklch(60% 0.2 22);
+  --hl-marked: oklch(42% 0.09 105);
+  --part-tint: 38%;
+}
+
+/* Dark mode for the fixed Tailwind colours (tags, chips, status dots, badges, banners): each
+   family's scale is mirrored (50 ↔ 950, 100 ↔ 900, 200 ↔ 800, 300 ↔ 700, 400 ↔ 600; 500 stays), so
+   a pale chip with dark text (bg-sky-100 text-sky-900) becomes a dark chip with pale text.
+   Generated from Tailwind's own values (node_modules/tailwindcss/theme.css). */
+:root[data-theme="dark"] {
+  --color-red-50: oklch(25.8% 0.092 26.042); --color-red-100: oklch(39.6% 0.141 25.723); --color-red-200: oklch(44.4% 0.177 26.899); --color-red-300: oklch(50.5% 0.213 27.518); --color-red-400: oklch(57.7% 0.245 27.325);
+  --color-red-600: oklch(70.4% 0.191 22.216); --color-red-700: oklch(80.8% 0.114 19.571); --color-red-800: oklch(88.5% 0.062 18.334); --color-red-900: oklch(93.6% 0.032 17.717); --color-red-950: oklch(97.1% 0.013 17.38);
+  --color-orange-50: oklch(26.6% 0.079 36.259); --color-orange-100: oklch(40.8% 0.123 38.172); --color-orange-200: oklch(47% 0.157 37.304); --color-orange-300: oklch(55.3% 0.195 38.402); --color-orange-400: oklch(64.6% 0.222 41.116);
+  --color-orange-600: oklch(75% 0.183 55.934); --color-orange-700: oklch(83.7% 0.128 66.29); --color-orange-800: oklch(90.1% 0.076 70.697); --color-orange-900: oklch(95.4% 0.038 75.164); --color-orange-950: oklch(98% 0.016 73.684);
+  --color-amber-50: oklch(27.9% 0.077 45.635); --color-amber-100: oklch(41.4% 0.112 45.904); --color-amber-200: oklch(47.3% 0.137 46.201); --color-amber-300: oklch(55.5% 0.163 48.998); --color-amber-400: oklch(66.6% 0.179 58.318);
+  --color-amber-600: oklch(82.8% 0.189 84.429); --color-amber-700: oklch(87.9% 0.169 91.605); --color-amber-800: oklch(92.4% 0.12 95.746); --color-amber-900: oklch(96.2% 0.059 95.617); --color-amber-950: oklch(98.7% 0.022 95.277);
+  --color-yellow-50: oklch(28.6% 0.066 53.813); --color-yellow-100: oklch(42.1% 0.095 57.708); --color-yellow-200: oklch(47.6% 0.114 61.907); --color-yellow-300: oklch(55.4% 0.135 66.442); --color-yellow-400: oklch(68.1% 0.162 75.834);
+  --color-yellow-600: oklch(85.2% 0.199 91.936); --color-yellow-700: oklch(90.5% 0.182 98.111); --color-yellow-800: oklch(94.5% 0.129 101.54); --color-yellow-900: oklch(97.3% 0.071 103.193); --color-yellow-950: oklch(98.7% 0.026 102.212);
+  --color-lime-50: oklch(27.4% 0.072 132.109); --color-lime-100: oklch(40.5% 0.101 131.063); --color-lime-200: oklch(45.3% 0.124 130.933); --color-lime-300: oklch(53.2% 0.157 131.589); --color-lime-400: oklch(64.8% 0.2 131.684);
+  --color-lime-600: oklch(84.1% 0.238 128.85); --color-lime-700: oklch(89.7% 0.196 126.665); --color-lime-800: oklch(93.8% 0.127 124.321); --color-lime-900: oklch(96.7% 0.067 122.328); --color-lime-950: oklch(98.6% 0.031 120.757);
+  --color-green-50: oklch(26.6% 0.065 152.934); --color-green-100: oklch(39.3% 0.095 152.535); --color-green-200: oklch(44.8% 0.119 151.328); --color-green-300: oklch(52.7% 0.154 150.069); --color-green-400: oklch(62.7% 0.194 149.214);
+  --color-green-600: oklch(79.2% 0.209 151.711); --color-green-700: oklch(87.1% 0.15 154.449); --color-green-800: oklch(92.5% 0.084 155.995); --color-green-900: oklch(96.2% 0.044 156.743); --color-green-950: oklch(98.2% 0.018 155.826);
+  --color-emerald-50: oklch(26.2% 0.051 172.552); --color-emerald-100: oklch(37.8% 0.077 168.94); --color-emerald-200: oklch(43.2% 0.095 166.913); --color-emerald-300: oklch(50.8% 0.118 165.612); --color-emerald-400: oklch(59.6% 0.145 163.225);
+  --color-emerald-600: oklch(76.5% 0.177 163.223); --color-emerald-700: oklch(84.5% 0.143 164.978); --color-emerald-800: oklch(90.5% 0.093 164.15); --color-emerald-900: oklch(95% 0.052 163.051); --color-emerald-950: oklch(97.9% 0.021 166.113);
+  --color-teal-50: oklch(27.7% 0.046 192.524); --color-teal-100: oklch(38.6% 0.063 188.416); --color-teal-200: oklch(43.7% 0.078 188.216); --color-teal-300: oklch(51.1% 0.096 186.391); --color-teal-400: oklch(60% 0.118 184.704);
+  --color-teal-600: oklch(77.7% 0.152 181.912); --color-teal-700: oklch(85.5% 0.138 181.071); --color-teal-800: oklch(91% 0.096 180.426); --color-teal-900: oklch(95.3% 0.051 180.801); --color-teal-950: oklch(98.4% 0.014 180.72);
+  --color-cyan-50: oklch(30.2% 0.056 229.695); --color-cyan-100: oklch(39.8% 0.07 227.392); --color-cyan-200: oklch(45% 0.085 224.283); --color-cyan-300: oklch(52% 0.105 223.128); --color-cyan-400: oklch(60.9% 0.126 221.723);
+  --color-cyan-600: oklch(78.9% 0.154 211.53); --color-cyan-700: oklch(86.5% 0.127 207.078); --color-cyan-800: oklch(91.7% 0.08 205.041); --color-cyan-900: oklch(95.6% 0.045 203.388); --color-cyan-950: oklch(98.4% 0.019 200.873);
+  --color-sky-50: oklch(29.3% 0.066 243.157); --color-sky-100: oklch(39.1% 0.09 240.876); --color-sky-200: oklch(44.3% 0.11 240.79); --color-sky-300: oklch(50% 0.134 242.749); --color-sky-400: oklch(58.8% 0.158 241.966);
+  --color-sky-600: oklch(74.6% 0.16 232.661); --color-sky-700: oklch(82.8% 0.111 230.318); --color-sky-800: oklch(90.1% 0.058 230.902); --color-sky-900: oklch(95.1% 0.026 236.824); --color-sky-950: oklch(97.7% 0.013 236.62);
+  --color-indigo-50: oklch(25.7% 0.09 281.288); --color-indigo-100: oklch(35.9% 0.144 278.697); --color-indigo-200: oklch(39.8% 0.195 277.366); --color-indigo-300: oklch(45.7% 0.24 277.023); --color-indigo-400: oklch(51.1% 0.262 276.966);
+  --color-indigo-600: oklch(67.3% 0.182 276.935); --color-indigo-700: oklch(78.5% 0.115 274.713); --color-indigo-800: oklch(87% 0.065 274.039); --color-indigo-900: oklch(93% 0.034 272.788); --color-indigo-950: oklch(96.2% 0.018 272.314);
+  --color-violet-50: oklch(28.3% 0.141 291.089); --color-violet-100: oklch(38% 0.189 293.745); --color-violet-200: oklch(43.2% 0.232 292.759); --color-violet-300: oklch(49.1% 0.27 292.581); --color-violet-400: oklch(54.1% 0.281 293.009);
+  --color-violet-600: oklch(70.2% 0.183 293.541); --color-violet-700: oklch(81.1% 0.111 293.571); --color-violet-800: oklch(89.4% 0.057 293.283); --color-violet-900: oklch(94.3% 0.029 294.588); --color-violet-950: oklch(96.9% 0.016 293.756);
+  --color-fuchsia-50: oklch(29.3% 0.136 325.661); --color-fuchsia-100: oklch(40.1% 0.17 325.612); --color-fuchsia-200: oklch(45.2% 0.211 324.591); --color-fuchsia-300: oklch(51.8% 0.253 323.949); --color-fuchsia-400: oklch(59.1% 0.293 322.896);
+  --color-fuchsia-600: oklch(74% 0.238 322.16); --color-fuchsia-700: oklch(83.3% 0.145 321.434); --color-fuchsia-800: oklch(90.3% 0.076 319.62); --color-fuchsia-900: oklch(95.2% 0.037 318.852); --color-fuchsia-950: oklch(97.7% 0.017 320.058);
+  --color-rose-50: oklch(27.1% 0.105 12.094); --color-rose-100: oklch(41% 0.159 10.272); --color-rose-200: oklch(45.5% 0.188 13.697); --color-rose-300: oklch(51.4% 0.222 16.935); --color-rose-400: oklch(58.6% 0.253 17.585);
+  --color-rose-600: oklch(71.2% 0.194 13.428); --color-rose-700: oklch(81% 0.117 11.638); --color-rose-800: oklch(89.2% 0.058 10.001); --color-rose-900: oklch(94.1% 0.03 12.58); --color-rose-950: oklch(96.9% 0.015 12.422);
+  --color-slate-50: oklch(12.9% 0.042 264.695); --color-slate-100: oklch(20.8% 0.042 265.755); --color-slate-200: oklch(27.9% 0.041 260.031); --color-slate-300: oklch(37.2% 0.044 257.287); --color-slate-400: oklch(44.6% 0.043 257.281);
+  --color-slate-600: oklch(70.4% 0.04 256.788); --color-slate-700: oklch(86.9% 0.022 252.894); --color-slate-800: oklch(92.9% 0.013 255.508); --color-slate-900: oklch(96.8% 0.007 247.896); --color-slate-950: oklch(98.4% 0.003 247.858);
+  --color-stone-50: oklch(14.7% 0.004 49.25); --color-stone-100: oklch(21.6% 0.006 56.043); --color-stone-200: oklch(26.8% 0.007 34.298); --color-stone-300: oklch(37.4% 0.01 67.558); --color-stone-400: oklch(44.4% 0.011 73.639);
+  --color-stone-600: oklch(70.9% 0.01 56.259); --color-stone-700: oklch(86.9% 0.005 56.366); --color-stone-800: oklch(92.3% 0.003 48.717); --color-stone-900: oklch(97% 0.001 106.424); --color-stone-950: oklch(98.5% 0.001 106.423);
+}
+
+/* A dropdown with its own ▾ 12px in from the right edge, instead of the browser's at the very edge
+   (the song details menu in the session editor). Outside @layer, so it beats Tailwind's padding. */
+.select-arrow {
+  appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%238a847c' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 0.75rem center;
+  background-size: 12px;
+  padding-right: 2rem;
+}
+
+/* Settings › Display › Text size (lib/prefs.ts): Tailwind's text sizes (text-xs … text-4xl) scale;
+   spacing, widths and fixed pixel sizes (text-[13px]) don't. */
+:root[data-text-size="small"] {
+  --text-xs: 0.6875rem;
+  --text-sm: 0.8125rem;
+  --text-base: 0.9375rem;
+  --text-lg: 1.0625rem;
+  --text-xl: 1.1875rem;
+  --text-2xl: 1.375rem;
+  --text-3xl: 1.6875rem;
+  --text-4xl: 2rem;
+}
+:root[data-text-size="large"] {
+  --text-xs: 0.8125rem;
+  --text-sm: 0.9375rem;
+  --text-base: 1.125rem;
+  --text-lg: 1.25rem;
+  --text-xl: 1.375rem;
+  --text-2xl: 1.625rem;
+  --text-3xl: 2.125rem;
+  --text-4xl: 2.5rem;
+}
+
+/* Settings › Display › Font type (lib/prefs.ts). Default: Geist, with Cormorant Garamond for
+   font-display. Mono: one font for everything, Spline Sans Mono (see FONTS.md). */
+:root {
+  --app-font: var(--font-geist), system-ui, sans-serif;
+  --app-font-display: var(--font-cormorant), Georgia, serif;
+}
+:root[data-font="mono"] {
+  --app-font: var(--font-spline), ui-monospace, monospace;
+  --app-font-display: var(--app-font);
+}
+
+/* dark: classes follow Settings › Dark mode, not the device's setting. */
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 
 @theme inline {
   --color-background: var(--background);
@@ -24,16 +156,40 @@
   --color-ink: var(--ink);
   --color-ink-foreground: var(--ink-foreground);
   --color-danger: var(--danger);
-  --font-sans: var(--font-geist-sans);
-  --font-display: var(--font-display);
+  /* Set below: Geist and Cormorant Garamond, or Spline Sans Mono for both (Settings › Font type). */
+  --font-sans: var(--app-font);
+  --font-display: var(--app-font-display);
   /* The nav bar and page content width (max-w-page): 992px. See LAYOUT.md. */
   --container-page: 62rem;
 }
 
+/* The page is white (warm white, --surface), like Setlist; --background is now the light grey for
+   tints, insets and hovers inside it. */
 body {
-  background: var(--background);
+  background: var(--surface);
   color: var(--foreground);
-  font-family: var(--font-geist-sans), system-ui, sans-serif;
+  font-family: var(--app-font);
+}
+
+/* Login page mic / camera (components/team-login.tsx): tilts between -6° and 6°, jumping every
+   0.75s rather than a smooth sway. */
+.team-icon-tick {
+  transform-origin: 50px 50px;
+  animation: team-icon-tick 1.5s step-end infinite;
+}
+@keyframes team-icon-tick {
+  0%,
+  100% {
+    transform: rotate(-6deg);
+  }
+  50% {
+    transform: rotate(6deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .team-icon-tick {
+    animation: none;
+  }
 }
 
 /* A slim scrollbar with no arrow buttons (e.g. the tracking table). */
@@ -67,6 +223,14 @@ body {
   }
 }
 
+/* Scrolls (wheel, touch, keyboard) but shows no scrollbar (e.g. a permission group's Members box). */
+.no-scrollbar {
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
 /* Sequence notes: a gentler slant than the browser's italic. Geist has no italic of its own and
    browsers ignore an oblique angle when they make one up, so it's a 7 degree skew. Works on boxes
    only (inline-block, flex): see SlantWords in components/sessions/slant.tsx. */
@@ -94,6 +258,34 @@ body {
   from {
     opacity: 0;
     transform: translateY(4px);
+  }
+}
+
+/* Roster page (phones): the Requests button's envelope shakes left, right, left every 2s while
+   something waits on them (components/roster/requests-button.tsx). Still for reduced motion. */
+.envelope-shake {
+  display: inline-flex;
+  animation: envelope-shake 2s ease-in-out infinite;
+}
+@keyframes envelope-shake {
+  0%,
+  30%,
+  100% {
+    transform: translateX(0) rotate(0);
+  }
+  7.5% {
+    transform: translateX(-3px) rotate(-8deg);
+  }
+  15% {
+    transform: translateX(3px) rotate(8deg);
+  }
+  22.5% {
+    transform: translateX(-3px) rotate(-8deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .envelope-shake {
+    animation: none;
   }
 }
 
@@ -419,5 +611,42 @@ dialog::backdrop {
   .wind-leaf-gust,
   .wind-leaf-leaf {
     animation: none;
+  }
+}
+
+/* Session editor: an open song unfolds and folds like paper on phones (instant when wider). Fold in
+   plan-editor.tsx waits for the closing animation's end, so there's always one, however short. */
+.fold {
+  display: grid;
+  animation-duration: 1ms;
+  animation-timing-function: ease-out;
+}
+.fold-open {
+  grid-template-rows: 1fr;
+  animation-name: fold-open;
+}
+.fold-close {
+  grid-template-rows: 0fr;
+  animation-name: fold-close;
+}
+@keyframes fold-open {
+  from {
+    grid-template-rows: 0fr;
+  }
+}
+@keyframes fold-close {
+  from {
+    grid-template-rows: 1fr;
+  }
+}
+@media (max-width: 639.98px) {
+  @media (prefers-reduced-motion: no-preference) {
+    .fold {
+      animation-duration: 240ms;
+    }
+  }
+  /* Titles are held to drag and tapped to open, so the box only takes the finger while typing. */
+  .title-box:not(:focus) {
+    pointer-events: none;
   }
 }

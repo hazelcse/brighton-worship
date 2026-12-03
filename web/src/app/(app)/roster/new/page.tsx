@@ -48,16 +48,18 @@ async function Rosters() {
 
   return (
     <div className="mx-auto max-w-2xl space-y-6">
-      <div className="space-y-2">
-        <Link href="/roster" className="text-sm text-muted hover:text-foreground">
+      {/* "Past rosters" is level with the back link, at the right. */}
+      <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-2">
+        <Link href="/roster" className="justify-self-start text-sm leading-6 text-muted hover:text-foreground">
           ← Roster
         </Link>
-        <div className="flex flex-wrap items-end justify-between gap-2">
-          <h1 className="font-display text-4xl font-semibold">Rosters</h1>
-          <Link href="/roster/past" className="text-sm text-accent underline-offset-2 hover:underline">
-            Past rosters →
-          </Link>
-        </div>
+        <h1 className="col-start-1 row-start-2 font-display text-4xl font-semibold">Rosters</h1>
+        <Link
+          href="/roster/past"
+          className="col-start-2 row-start-1 self-end text-sm leading-6 text-accent underline-offset-2 hover:underline"
+        >
+          Past rosters →
+        </Link>
       </div>
       <RosterList rosters={items} isLead={user.isLead} existing={existing} defaultQuarter={defaultQuarter} teamConfig={user.team.config} />
     </div>

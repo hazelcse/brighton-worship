@@ -1,9 +1,12 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createMember } from "@/app/(app)/team/actions";
 import { MemberForm } from "@/components/team/member-form";
+import { MultiFilterMenu } from "@/components/filter-menu";
+import { GroupPill } from "@/components/team/group-pill";
 import { useCloseOnLeave } from "@/lib/use-close-on-leave";
 import { ROLE_LABEL, rolesNoun, splitsMinistry, teamRoles, type TeamConfig } from "@/lib/team-config";
 
@@ -17,6 +20,7 @@ type Member = {
   gender: "male" | "female" | null;
   serves: "both" | "sunday" | "pnp";
   isLead: boolean;
+  isDeveloper?: boolean;
   isActive: boolean;
   /** An observer account (root only sees it): not on the team, so not counted. */
   isObserver?: boolean;
@@ -41,193 +45,6 @@ const MINISTRY_STYLE: Record<string, string> = {
   CM: "bg-rose-100 text-rose-800",
   "EM/CM": "bg-violet-100 text-violet-800",
 };
-
-/** Dropdown with tick boxes; nothing ticked = no filter. */
-function MultiSelect({
-  options,
-  selected,
-  onChange,
-  allLabel,
-  pluralNoun,
-  groupLabel,
-  combinedLabel,
-  className = "",
-}: {
-  options: readonly (readonly [string, string])[];
-  selected: string[];
-  onChange: (v: string[]) => void;
-  allLabel: string;
-  pluralNoun: string;
-  groupLabel: string;
-  combinedLabel?: string; // shown when every option is ticked
-  className?: string;
-}) {
-  const [open, setOpen] = useState(false);
-  const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const close = (e: PointerEvent) => ref.current && !ref.current.contains(e.target as Node) && setOpen(false);
-    const esc = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
-    document.addEventListener("pointerdown", close);
-    document.addEventListener("keydown", esc);
-    return () => {
-      document.removeEventListener("pointerdown", close);
-      document.removeEventListener("keydown", esc);
-    };
-  }, []);
-
-  const names = Object.fromEntries(options);
-  const label =
-    selected.length === 0
-      ? allLabel
-      : selected.length === 1
-        ? names[selected[0]]
-        : combinedLabel && selected.length === options.length
-          ? combinedLabel
-          : `${selected.length} ${pluralNoun}`;
-
-  return (
-    <div ref={ref} className={`relative ${className}`}>
-      <button
-        type="button"
-        aria-expanded={open}
-        onClick={() => setOpen((o) => !o)}
-        className={`flex h-10 items-center gap-2 rounded-lg border bg-surface px-3 text-sm ${
-          selected.length ? "border-accent text-accent" : "border-border"
-        }`}
-      >
-        {label}
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden>
-          <path d="m6 9 6 6 6-6" />
-        </svg>
-      </button>
-      {open && (
-        <div
-          role="group"
-          aria-label={groupLabel}
-          className="absolute left-0 z-20 mt-2 w-60 overflow-hidden rounded-xl border border-border bg-surface py-1 shadow-lg"
-        >
-          {options.map(([value, name]) => {
-            const on = selected.includes(value);
-            return (
-              <label key={value} className="flex cursor-pointer items-center gap-3 px-3 py-2 text-sm hover:bg-background">
-                <input
-                  type="checkbox"
-                  checked={on}
-                  onChange={() => onChange(on ? selected.filter((s) => s !== value) : [...selected, value])}
-                  className="accent-accent"
-                />
-                {name}
-              </label>
-            );
-          })}
-          {selected.length > 0 && (
-            <button type="button" onClick={() => onChange([])} className="w-full border-t border-border px-3 py-2 text-left text-sm text-muted hover:bg-background">
-              Clear
-            </button>
-          )}
-        </div>
-      )}
-    </div>
-  );
-}
-
-/**
- * Phones only: the instrument and ministry filters as one dropdown, tick boxes grouped under
- * Instrument and Ministry (nothing ticked in a group = no filter, like the desktop dropdowns).
- */
-function MobileFilter({
-  roleOptions,
-  roleNoun,
-  instruments,
-  setInstruments,
-  ministries,
-  setMinistries,
-  showMinistry = true,
-}: {
-  /** The team's instruments (worship) or roles (media), and what it calls them ("Instrument"/"Role"). */
-  roleOptions: readonly (readonly [string, string])[];
-  roleNoun: string;
-  instruments: string[];
-  setInstruments: (v: string[]) => void;
-  ministries: string[];
-  setMinistries: (v: string[]) => void;
-  showMinistry?: boolean;
-}) {
-  const [open, setOpen] = useState(false);
-  const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!open) return;
-    const close = (e: PointerEvent) => ref.current && !ref.current.contains(e.target as Node) && setOpen(false);
-    const esc = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
-    document.addEventListener("pointerdown", close);
-    document.addEventListener("keydown", esc);
-    return () => {
-      document.removeEventListener("pointerdown", close);
-      document.removeEventListener("keydown", esc);
-    };
-  }, [open]);
-  const picked = instruments.length + ministries.length;
-  const group = (label: string, options: readonly (readonly [string, string])[], selected: string[], set: (v: string[]) => void) => (
-    <fieldset>
-      <legend className="px-3 pb-1 pt-2 text-xs font-medium uppercase tracking-wide text-muted">{label}</legend>
-      {options.map(([value, name]) => {
-        const on = selected.includes(value);
-        return (
-          <label key={value} className="flex cursor-pointer items-center gap-3 px-3 py-2 text-sm hover:bg-background">
-            <input
-              type="checkbox"
-              checked={on}
-              onChange={() => set(on ? selected.filter((x) => x !== value) : [...selected, value])}
-              className="accent-accent"
-            />
-            {name}
-          </label>
-        );
-      })}
-    </fieldset>
-  );
-  return (
-    <div ref={ref} className="relative shrink-0 sm:hidden">
-      <button
-        type="button"
-        aria-expanded={open}
-        aria-label={picked ? `Filters: ${picked} picked` : "Filters: everyone"}
-        onClick={() => setOpen((o) => !o)}
-        // Looks like the shared FilterMenu button.
-        className={`flex h-10 items-center gap-2 rounded-lg border bg-surface px-3 text-sm outline-none focus:border-accent focus:ring-2 focus:ring-accent/20 ${
-          picked ? "border-accent text-accent" : "border-border"
-        }`}
-      >
-        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden className="shrink-0 text-muted">
-          <path d="M3 5h18M6 12h12M10 19h4" />
-        </svg>
-        {/* Just the icon and arrow, like the song bank's and tracking's phone Filters buttons. */}
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden className={`shrink-0 transition ${open ? "rotate-180" : ""}`}>
-          <path d="m6 9 6 6 6-6" />
-        </svg>
-      </button>
-      {open && (
-        // Right-aligned to the button (it sits right of the search box), and never wider than the screen.
-        <div className="absolute right-0 z-20 mt-2 max-h-[70vh] w-60 max-w-[calc(100vw-2rem)] overflow-y-auto rounded-xl border border-border bg-surface pb-1 shadow-lg">
-          {group(roleNoun, roleOptions, instruments, setInstruments)}
-          {showMinistry && group("Ministry", MINISTRIES, ministries, setMinistries)}
-          {picked > 0 && (
-            <button
-              type="button"
-              onClick={() => {
-                setInstruments([]);
-                setMinistries([]);
-              }}
-              className="mt-1 w-full border-t border-border px-3 py-2 text-left text-sm text-muted hover:bg-background"
-            >
-              Clear
-            </button>
-          )}
-        </div>
-      )}
-    </div>
-  );
-}
 
 /** Phones only, root: a black "+" dropdown holding "New user" and "Manage permissions". */
 function MobileActions({ onNewUser }: { onNewUser: () => void }) {
@@ -287,12 +104,18 @@ function MobileActions({ onNewUser }: { onNewUser: () => void }) {
 export function TeamGallery({
   members,
   isLead,
+  canOpen = false,
   groups,
+  groupOptions = [],
   teamConfig,
 }: {
   members: Member[];
   isLead: boolean;
+  /** Whether a row opens that person's page: leads and root only (2 Dec 2026); for everyone else the directory is view only. */
+  canOpen?: boolean;
   groups: string[];
+  /** The team's permission groups with ids (leads only), for the group pill's dropdown. */
+  groupOptions?: { id: string; name: string }[];
   /** The signed-in team: Youth has no EM/CM, so no ministry filter. */
   teamConfig?: TeamConfig;
 }) {
@@ -301,11 +124,17 @@ export function TeamGallery({
   const roleOptions = useMemo(() => teamRoles(teamConfig).map((r) => [r.value, r.label] as const), [teamConfig]);
   const nouns = rolesNoun(teamConfig).toLowerCase(); // "instruments" or "roles"
   const noun = nouns.slice(0, -1);
+  const router = useRouter();
   const [query, setQuery] = useState("");
   const [instruments, setInstruments] = useState<string[]>([]);
   const [ministries, setMinistries] = useState<string[]>([]);
   const dialogRef = useRef<HTMLDialogElement>(null);
   useCloseOnLeave(dialogRef);
+  const clearAll = () => {
+    setQuery("");
+    setInstruments([]);
+    setMinistries([]);
+  };
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -322,45 +151,56 @@ export function TeamGallery({
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        {/* Phones: one row of search, Filter dropdown and (root) the "+" actions dropdown; from 640px the two
-            filter dropdowns, then search, with root's buttons on the right. */}
-        <div className="flex flex-wrap items-center gap-2">
-          <MobileFilter roleOptions={roleOptions} roleNoun={noun[0].toUpperCase() + noun.slice(1)} instruments={instruments} setInstruments={setInstruments} ministries={ministries} setMinistries={setMinistries} showMinistry={showMinistry} />
-          <MultiSelect
-            options={roleOptions}
-            selected={instruments}
-            onChange={setInstruments}
-            allLabel={`All ${nouns}`}
-            pluralNoun={nouns}
-            groupLabel={`Filter by ${noun}`}
-            className="hidden sm:block"
+      {/* Like the song library's: one search box with the Filters icon inside its right end (orange
+          while a filter is on), one dropdown holding the Instrument (or Role) and EM/CM tick boxes.
+          Leads get "+ User" and "Manage permissions" on the right (phones: the "+" dropdown). */}
+      <div className="flex items-center gap-2">
+        <div className="relative min-w-0 flex-1">
+          <label className="block">
+            <span className="sr-only">Search members by name</span>
+            <svg className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden>
+              <circle cx="11" cy="11" r="7" />
+              <path d="m20 20-3.5-3.5" />
+            </svg>
+            <input
+              type="search"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Search by name"
+              className="h-10 w-full rounded-lg border border-border bg-surface pl-9 pr-11 text-sm outline-none focus:border-accent focus:ring-2 focus:ring-accent/20"
+            />
+          </label>
+          <MultiFilterMenu
+            // z-30: above the buttons after it, as on the song library.
+            className="absolute right-1 top-1/2 z-30 -translate-y-1/2"
+            inField
+            allLabel="Everyone"
+            onClearAll={query || instruments.length || ministries.length ? clearAll : undefined}
+            groups={[
+              { id: "role", label: noun[0].toUpperCase() + noun.slice(1), options: roleOptions.map(([value, label]) => ({ value, label })), values: instruments, onChange: setInstruments },
+              ...(showMinistry ? [{ id: "ministry", label: "EM/CM", options: MINISTRIES.map(([value, label]) => ({ value, label })), values: ministries, onChange: setMinistries }] : []),
+            ]}
           />
-          {showMinistry && (
-          <MultiSelect
-            options={MINISTRIES}
-            selected={ministries}
-            onChange={setMinistries}
-            allLabel="EM & CM"
-            pluralNoun="ministries"
-            combinedLabel="EM/CM"
-            groupLabel="Filter by ministry"
-            className="hidden sm:block"
-          />
-          )}
-          <input
-            type="search"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search by name"
-            aria-label="Search members by name"
-            className="h-10 min-w-0 flex-1 rounded-lg border border-border bg-surface px-3 text-sm outline-none focus:border-accent focus:ring-2 focus:ring-accent/20 max-sm:order-first sm:w-56 sm:flex-none"
-          />
-          {isLead && <MobileActions onNewUser={() => dialogRef.current?.showModal()} />}
         </div>
+        {isLead && <MobileActions onNewUser={() => dialogRef.current?.showModal()} />}
         {isLead && (
           // From 640px; phones get these from MobileActions.
-          <div className="hidden flex-wrap gap-2 sm:flex">
+          <div className="hidden shrink-0 gap-2 sm:flex">
+            {/* A borderless person-with-a-lock icon (like the song library's bell), not a worded button. */}
+            <Link
+              href="/team/permissions"
+              aria-label="Manage permissions"
+              title="Manage permissions"
+              className="inline-flex h-10 w-10 items-center justify-center rounded-lg transition hover:bg-black/5"
+            >
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                {/* A person with a padlock at their bottom right. */}
+                <circle cx="9" cy="7.5" r="3.5" />
+                <path d="M2.5 20.5c0-3.6 2.9-6.5 6.5-6.5 1.4 0 2.7.4 3.8 1.2" />
+                <rect x="14" y="15.5" width="7.5" height="5.5" rx="1" />
+                <path d="M15.75 15.5v-1.75a2 2 0 0 1 4 0v1.75" />
+              </svg>
+            </Link>
             <button
               type="button"
               onClick={() => dialogRef.current?.showModal()}
@@ -368,17 +208,12 @@ export function TeamGallery({
             >
               + User
             </button>
-            <Link
-              href="/team/permissions"
-              className="inline-flex h-10 items-center rounded-lg border border-border bg-surface px-4 text-sm font-medium hover:border-accent/50"
-            >
-              Manage permissions
-            </Link>
           </div>
         )}
       </div>
 
-      <p className="text-sm text-muted">
+      {/* Not on phones (below 640px), at the owner's request. */}
+      <p className="hidden text-sm text-muted sm:block">
         {/* Observer accounts aren't on the team: not counted. */}
         {filtered.filter((m) => !m.isObserver).length} of {members.filter((m) => !m.isObserver).length} members
         {instruments.length > 0 && <> · {nouns === "roles" ? "doing" : "playing"} {instruments.map((i) => LABEL[i]).join(" or ")}</>}
@@ -388,52 +223,101 @@ export function TeamGallery({
       {filtered.length === 0 ? (
         <p className="rounded-xl border border-dashed border-border p-10 text-center text-sm text-muted">No members match.</p>
       ) : (
-        <ul className="grid grid-cols-1 gap-3 min-[420px]:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-          {filtered.map((m) => {
-            const min = ministry(m.emPercent);
-            return (
-              <li key={m.id}>
-                <Link
-                  href={`/team/${m.id}`}
-                  className="group flex h-full flex-col gap-3 rounded-xl border border-border bg-surface p-4 transition hover:-translate-y-0.5 hover:border-accent/40 hover:shadow-md"
-                >
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0">
-                      <h2 className="truncate font-medium group-hover:text-accent">
-                        {m.name}
-                        {m.isObserver && <span className="ml-2 rounded bg-sky-100 px-1.5 py-0.5 text-xs font-semibold text-sky-800">observer</span>}
-                      </h2>
-                      <p className="text-xs text-muted">
-                        {[
-                          m.gender ? (m.gender === "male" ? "Male" : "Female") : null,
-                          m.serves === "sunday" ? "Sunday only" : m.serves === "pnp" ? "P&P only" : null,
-                          !m.isActive ? "Inactive" : null,
-                          m.isObserver ? "Not on the team" : null,
-                        ]
-                          .filter(Boolean)
-                          .join(" · ")}
-                        {isLead && m.email.endsWith("@placeholder.invalid") && (
-                          <span className="text-amber-700" title="This member has a placeholder email">
-                            {m.gender || !m.isActive || m.serves !== "both" ? " · " : ""}Needs email
-                          </span>
+        // A table like the song library (asked for 1 Dec 2026): the whole window wide, edge to edge,
+        // with column headings but no column rules. #, Name, Email (leads), EM/CM (teams that split ministry),
+        // Instruments (or Roles) as plain words, and for leads Permission groups as pills. The whole
+        // row opens the person's page. Phones: Name (instruments under it) and EM/CM only.
+        <div className="-mx-4 border-y border-border bg-surface sm:-mx-6">
+          <table className="w-full table-fixed border-collapse text-sm">
+            <thead>
+              <tr className="border-b border-border text-left text-xs text-muted">
+                <th scope="col" className="hidden w-16 py-2.5 pl-6 pr-2 text-center font-normal sm:table-cell">#</th>
+                <th scope="col" className="py-2.5 pl-4 pr-3 font-normal sm:w-60 sm:px-3">Name</th>
+                {/* Leads only (others aren't sent emails), from 1024px. */}
+                {isLead && <th scope="col" className="hidden w-64 px-3 py-2.5 font-normal lg:table-cell">Email</th>}
+                {showMinistry && <th scope="col" className="w-20 px-3 py-2.5 font-normal sm:w-24">EM/CM</th>}
+                <th scope="col" className="hidden px-3 py-2.5 font-normal sm:table-cell">{noun[0].toUpperCase() + nouns.slice(1)}</th>
+                {isLead && <th scope="col" className="hidden w-[24%] py-2.5 pl-3 pr-6 font-normal md:table-cell">Permission groups</th>}
+              </tr>
+            </thead>
+            <tbody>
+              {filtered.map((m, i) => {
+                const min = ministry(m.emPercent);
+                const meta = [!m.isActive ? "Inactive" : null, m.isObserver ? "Not on the team" : null].filter(Boolean);
+                const roles = m.instruments.map((x) => LABEL[x] ?? x).join(", ");
+                return (
+                  <tr
+                    key={m.id}
+                    onClick={canOpen ? () => router.push(`/team/${m.id}`) : undefined}
+                    className={canOpen ? "group cursor-pointer transition hover:bg-background" : "group"}
+                  >
+                    <td className="hidden py-2 pl-6 pr-2 text-center text-xs tabular-nums text-accent sm:table-cell">{i + 1}</td>
+                    <td className="py-2 pl-4 pr-3 sm:px-3">
+                      {/* The name, then "Inactive" / "Not on the team" small and grey beside it. */}
+                      <div className="flex min-w-0 items-baseline gap-2">
+                        {canOpen ? (
+                          <Link
+                            href={`/team/${m.id}`}
+                            onClick={(e) => e.stopPropagation()}
+                            className="truncate text-[13px] font-medium outline-none group-hover:text-accent focus-visible:underline"
+                          >
+                            {m.name}
+                          </Link>
+                        ) : (
+                          <span className="truncate text-[13px] font-medium">{m.name}</span>
                         )}
+                        {m.isObserver && <span className="shrink-0 rounded bg-sky-100 px-1.5 py-0.5 text-xs font-semibold text-sky-800">observer</span>}
+                        {meta.length > 0 && <span className="min-w-0 shrink truncate text-xs text-muted">{meta.join(" · ")}</span>}
+                      </div>
+                      {/* Phones: the instruments under the name (their own column from 640px). */}
+                      <p className="truncate text-xs text-muted sm:hidden">{roles || `no ${nouns} yet`}</p>
+                    </td>
+                    {isLead && (
+                      <td className="hidden px-3 py-2 text-[13px] text-foreground/90 lg:table-cell">
+                        {/* Placeholder addresses (imported without one) show as a dash. */}
+                        {m.email && !m.email.endsWith("@placeholder.invalid") ? (
+                          <p className="truncate" title={m.email}>
+                            {m.email}
+                          </p>
+                        ) : (
+                          "–"
+                        )}
+                      </td>
+                    )}
+                    {showMinistry && (
+                      <td className="px-3 py-2">
+                        {min && <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${MINISTRY_STYLE[min]}`}>{min}</span>}
+                      </td>
+                    )}
+                    {/* Plain words with commas, on one line ("…" when they don't fit; hover for all). */}
+                    <td className="hidden px-3 py-2 text-[13px] text-foreground/90 sm:table-cell">
+                      <p className="truncate" title={roles || undefined}>
+                        {roles || `no ${nouns} yet`}
                       </p>
-                    </div>
-                    {min && <span className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-semibold ${MINISTRY_STYLE[min]}`}>{min}</span>}
-                  </div>
-                  <ul className="flex flex-wrap gap-1.5" aria-label={rolesNoun(teamConfig)}>
-                    {m.instruments.length === 0 && <li className="text-xs text-muted">No {nouns} yet</li>}
-                    {m.instruments.map((i) => (
-                      <li key={i} className={`rounded-full px-2 py-0.5 text-xs ${instruments.includes(i) ? "bg-accent/15 text-accent" : "bg-background text-foreground"}`}>
-                        {LABEL[i] ?? i}
-                      </li>
-                    ))}
-                  </ul>
-                </Link>
-              </li>
-            );
-          })}
-        </ul>
+                    </td>
+                    {isLead && (
+                      <td className="hidden py-2 pl-3 pr-6 md:table-cell">
+                        {/* One pill, "member, admin"; clicking it changes their groups (not for the lead,
+                            developers or observers, who aren't in groups). */}
+                        {m.isObserver ? (
+                          <span className="text-xs text-muted">–</span>
+                        ) : (
+                          <GroupPill
+                            userId={m.id}
+                            groups={groupOptions}
+                            selected={groupOptions.filter((g) => m.groups.includes(g.name)).map((g) => g.id)}
+                            fixed={m.isLead ? "everything (lead)" : m.isDeveloper ? "everything (developer)" : undefined}
+                            lead={m.isLead}
+                          />
+                        )}
+                      </td>
+                    )}
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
       )}
 
       {isLead && (
@@ -445,7 +329,7 @@ export function TeamGallery({
         >
           <div className="max-h-[85vh] space-y-4 overflow-y-auto p-6">
             <div className="flex items-start justify-between">
-              <h2 id="create-member-title" className="font-display text-3xl font-semibold">
+              <h2 id="create-member-title" className="font-display text-2xl font-semibold">
                 Create user
               </h2>
               <button type="button" aria-label="Close" onClick={() => dialogRef.current?.close()} className="-mr-2 -mt-1 rounded-full p-2 text-muted hover:bg-background">

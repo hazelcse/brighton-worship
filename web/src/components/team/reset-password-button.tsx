@@ -19,7 +19,7 @@ export function ResetPasswordButton({ id, name }: { id: string; name: string }) 
         }}
         className="rounded-lg border border-border px-3 py-1.5 text-sm font-medium hover:bg-background"
       >
-        Reset password to default
+        Reset password
       </button>
       <dialog
         ref={ref}

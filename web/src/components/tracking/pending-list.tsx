@@ -73,6 +73,7 @@ export function PendingList({ sessions, bank }: { sessions: PendingSession[]; ba
               <div className="border-t border-border px-4 py-4">
                 {!s.hasPlan && <p className="mb-4 text-sm text-muted">The worship leaders didn&apos;t make a plan for this session, so add its songs yourself.</p>}
                 <RecordForm
+                  boxed={false}
                   kind={s.kind}
                   band={s.band}
                   songs={s.songs}

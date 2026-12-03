@@ -38,8 +38,8 @@ export default function TransposePage({ searchParams }: { searchParams: Promise<
         ← Songs
       </Link>
       <div>
-        <h1 className="font-display text-4xl font-semibold">Transpose songsheet</h1>
-        <p className="mt-1 text-sm text-muted">
+        <h1 className="font-display text-2xl font-semibold sm:text-4xl">Transpose songsheet</h1>
+        <p className="mt-1 hidden text-sm text-muted sm:block">
           Get any song in a new key. The chords are changed and the layout is kept: every chord stays on its line, and the
           chord box is widened if a line needs more room.
         </p>

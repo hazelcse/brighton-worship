@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ROLE_LABEL, formatDate } from "@/lib/roster";
+import { ROLE_LABEL, ROLE_SHORT, formatDate } from "@/lib/roster";
 import type { UpdateItem } from "@/lib/serving";
 
 const DOT: Record<UpdateItem["kind"], string> = {
@@ -30,6 +30,11 @@ const DOT: Record<UpdateItem["kind"], string> = {
 
 const day = (date: string) => formatDate(date, { weekday: "short", day: "numeric", month: "short" });
 
+/** Short part names for swaps (EG, Vox, BL/TB…), as on the requests board. */
+const shortPart = (role: string) => (role === "vocalist" ? "Vox" : (ROLE_SHORT[role] ?? role));
+/** Short service names for swaps: "EM Sunday Service" → "EM Sun", "EM Prayer & Praise" → "EM PnP". */
+const shortService = (name: string) => name.replace(/ Sunday Service$/, " Sun").replace(/ Prayer (&|and) Praise$/i, " PnP");
+
 /**
  * Each update as one sentence naming the part, session and date, e.g. "Keys (CM Sunday Service) – Sun 18 Jan".
  * Also used for the landing page's band change notices.
@@ -38,9 +43,12 @@ export function updateText(u: UpdateItem): React.ReactNode {
   const part = u.role ? (ROLE_LABEL[u.role] ?? u.role) : "their part";
   const b = (s: string | null) => <span className="font-medium">{s}</span>;
   const place = u.session ? `${part} (${u.session.name}) – ${day(u.session.date)}` : part;
-  // The session offered in return, in full: "Keys (CM Sunday Service) – Sun 20 Dec"
-  const otherPart = u.otherRole ? (ROLE_LABEL[u.otherRole] ?? u.otherRole) : part;
-  const offered = u.otherSession ? `${otherPart} (${u.otherSession.name}) – ${day(u.otherSession.date)}` : "another date";
+  // A swap's two sides are short so they fit on a phone (2 Dec 2026, at the owner's request):
+  // "EG (EM Sun) – Sun 6 Dec" ↔ "Keys (EM PnP) – Thu 24 Dec".
+  const swapPart = u.role ? shortPart(u.role) : "their part";
+  const mySwap = u.session ? `${swapPart} (${shortService(u.session.name)}) – ${day(u.session.date)}` : swapPart;
+  const otherPart = u.otherRole ? shortPart(u.otherRole) : swapPart;
+  const offered = u.otherSession ? `${otherPart} (${shortService(u.otherSession.name)}) – ${day(u.otherSession.date)}` : "another date";
   // The two sessions in a swap: yours blue, the other person's amber. (Not in the swap yourself:
   // the requester's side is blue.)
   const BLUE = "bg-sky-100 text-sky-900";
@@ -49,7 +57,7 @@ export function updateText(u: UpdateItem): React.ReactNode {
   const mineLeft = u.mySide !== "other";
   const both = (
     <>
-      {chip(place, mineLeft ? BLUE : AMBER)} ↔ {chip(offered, mineLeft ? AMBER : BLUE)}
+      {chip(mySwap, mineLeft ? BLUE : AMBER)} ↔ {chip(offered, mineLeft ? AMBER : BLUE)}
     </>
   );
   switch (u.kind) {
@@ -224,10 +232,11 @@ export function UpdatesBoard({ updates, onNavigate }: { updates: UpdateItem[]; o
   return (
     <ul className="min-h-0 flex-1 divide-y divide-border overflow-y-auto">
       {updates.map((u) => (
-        <li key={u.id} className={`relative flex gap-3 px-4 py-2.5 ${u.isNew ? "bg-orange-50" : ""} ${u.href ? "hover:bg-background" : ""}`}>
-          <span aria-hidden className={`mt-1.5 size-2 shrink-0 rounded-full ${DOT[u.kind]}`} />
+        <li key={u.id} className={`relative flex gap-2.5 px-4 py-2 ${u.isNew ? "bg-orange-50" : ""} ${u.href ? "hover:bg-background" : ""}`}>
+          <span aria-hidden className={`mt-[0.3rem] size-2 shrink-0 rounded-full ${DOT[u.kind]}`} />
           <div className="min-w-0 flex-1">
-            <p className="text-sm leading-6">
+            {/* 13px on 18px lines (was 14px on 24px), at the owner's request. */}
+            <p className="text-[13px] leading-[1.125rem]">
               {u.href ? (
                 // The whole row is the link.
                 <Link href={u.href} onClick={onNavigate} className="after:absolute after:inset-0">
@@ -238,7 +247,7 @@ export function UpdatesBoard({ updates, onNavigate }: { updates: UpdateItem[]; o
               )}
               {u.isNew && <span className="sr-only"> (new)</span>}
             </p>
-            <p className="text-xs text-muted">
+            <p className="mt-0.5 text-[11px] leading-4 text-muted">
               {new Date(u.createdAt).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}
               {u.resolvedAt && PROBLEMS.has(u.kind) && (
                 <span className="text-orange-700">

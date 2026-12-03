@@ -24,21 +24,16 @@ async function Tracking() {
 
   return (
     <div className="space-y-5">
-      {/* As wide as the roster editor, so more table columns fit (see LAYOUT.md). */}
-      <WidePage />
+      {/* A lead's table takes the whole window; root's list (no table) is as wide as the roster editor (see LAYOUT.md). */}
+      <WidePage full={!user.isRoot && Boolean(user.team)} />
       {/* The header row is drawn by TrackingView, which puts the bin (for ticked rows) beside the +. */}
       <TrackingView
         records={records}
         bank={bank}
         byService={user.isRoot || !user.team}
         heading={
-          <div>
-            <h1 className="font-display text-3xl font-semibold">Tracking</h1>
-            <p className="text-sm text-muted">
-              {user.isRoot
-                ? "Services that have happened: the media team, the worship team and the session."
-                : "Sessions that have happened: who played and what was sung."}
-            </p>
+          <div className="flex items-center">
+            <h1 className="font-display text-3xl font-semibold max-sm:pointer-events-none max-sm:absolute max-sm:inset-x-0 max-sm:text-center">Tracking</h1>
           </div>
         }
         add={

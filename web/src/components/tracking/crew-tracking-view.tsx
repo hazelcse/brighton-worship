@@ -318,10 +318,10 @@ export function CrewTrackingView({ records, roles }: { records: CrewRecord[]; ro
 
   return (
     <>
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="font-display text-3xl font-semibold">Tracking</h1>
-          <p className="text-sm text-muted">Sessions that have happened: who served and on what role.</p>
+      {/* Phones: the title is centred in a 56px row at the top, where the landing page has the team's name. */}
+      <div className="relative max-sm:-mt-6 max-sm:h-14 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center">
+          <h1 className="font-display text-3xl font-semibold max-sm:pointer-events-none max-sm:absolute max-sm:inset-x-0 max-sm:text-center">Tracking</h1>
         </div>
         {ticked.length > 0 && (
           <button
@@ -377,8 +377,8 @@ export function CrewTrackingView({ records, roles }: { records: CrewRecord[]; ro
           <p className="rounded-xl border border-dashed border-border bg-surface p-6 text-sm text-muted">No sessions match.</p>
         ) : (
           // The white is on the table, not the box, so the scrollbars' strip shows the page behind it.
-          <div className="mb-10 overflow-hidden rounded-xl border border-border">
-            <div className="scroll-quiet max-h-[65vh] overflow-auto">
+          <div className="-mx-4 mb-2 overflow-hidden border-y border-border sm:-mx-6">
+            <div className="scroll-quiet max-h-[65vh] overflow-auto sm:max-h-[max(20rem,calc(100dvh-18.5rem))]">
               <table className="min-w-full border-separate border-spacing-0 bg-surface text-xs">
                 <thead className="sticky top-0 z-10">
                   <tr>

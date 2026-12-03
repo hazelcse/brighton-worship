@@ -22,7 +22,8 @@ function InboxIcon() {
  * The inbox left of the account icon: roster updates (what used to be the Roster page's Updates box)
  * in a popup, with a count of unread ones. Opening it marks them all read.
  */
-export function Inbox({ updates }: { updates: UpdateItem[] }) {
+/** `tone`: "dark" on the dark nav bar, "light" on the phone's light top bar. */
+export function Inbox({ updates, tone = "dark" }: { updates: UpdateItem[]; tone?: "dark" | "light" }) {
   const [open, setOpen] = useState(false);
   // When the inbox was last opened here: updates arriving later (the page refreshes) count again.
   const [openedAt, setOpenedAt] = useState<string | null>(null);
@@ -68,7 +69,11 @@ export function Inbox({ updates }: { updates: UpdateItem[] }) {
         aria-haspopup="dialog"
         aria-expanded={open}
         onClick={() => (open ? setOpen(false) : show())}
-        className="relative flex h-9 w-9 items-center justify-center rounded-full text-ink-foreground/80 transition hover:bg-white/10 hover:text-ink-foreground aria-expanded:bg-white/10 aria-expanded:text-ink-foreground"
+        className={`relative flex h-9 w-9 items-center justify-center rounded-full transition ${
+          tone === "light"
+            ? "text-foreground/70 hover:bg-foreground/5 hover:text-foreground aria-expanded:bg-foreground/5 aria-expanded:text-foreground"
+            : "text-ink-foreground/80 hover:bg-white/10 hover:text-ink-foreground aria-expanded:bg-white/10 aria-expanded:text-ink-foreground"
+        }`}
       >
         <InboxIcon />
         {unread > 0 && (

@@ -22,7 +22,7 @@ export const EXTRA_KINDS: readonly { value: ExtraKind; label: string }[] = [
   { value: "ministry_time", label: "Ministry time" },
 ];
 export const EXTRA_PARTS: readonly { value: ExtraPart; label: string; short: string }[] = [
-  { value: "vocals", label: "Vocals (WL or vocalist)", short: "V" },
+  { value: "vocals", label: "Vocals (WL or vocalist)", short: "Vox" },
   { value: "acoustic guitar", label: "Acoustic Guitar", short: "AG" },
   { value: "keys", label: "Keys", short: "Keys" },
 ];

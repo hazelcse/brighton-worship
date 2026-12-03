@@ -57,10 +57,26 @@ function readFields(formData: FormData, team: TeamUser["team"]) {
   const emPercent = cmRaw === null ? undefined : Number.isFinite(cm) ? Math.min(100, Math.max(0, Math.round(100 - cm))) : null;
   const g = String(formData.get("gender") ?? "");
   const gender = g === "male" || g === "female" ? g : null;
-  const svRaw = formData.get("serves");
-  const sv = String(svRaw ?? "both");
-  const serves = svRaw === null ? undefined : sv === "sunday" || sv === "pnp" ? sv : "both";
-  return { name, email, instruments, emPercent, gender, serves };
+  // "Serves at": tick boxes for Sunday services and P&P ("serves_field" says the form has them).
+  // Both ticked = "both"; none ticked is caught by the callers.
+  const sv = formData.getAll("serves").map(String);
+  const serves =
+    formData.get("serves_field") !== "1"
+      ? undefined
+      : sv.includes("sunday") && sv.includes("pnp")
+        ? ("both" as const)
+        : sv.includes("sunday")
+          ? ("sunday" as const)
+          : sv.includes("pnp")
+            ? ("pnp" as const)
+            : null;
+  // The instruments they play but shouldn't be rostered for (the pills not picked on the form).
+  // Only teams with personal rules; left out = keep what's saved.
+  const noRosterRoles =
+    formData.get("no_roster_field") === "1" && team.config.memberFields.rules
+      ? [...new Set(formData.getAll("no_roster").map(String))].filter((r) => instruments.includes(r))
+      : undefined;
+  return { name, email, instruments, emPercent, gender, serves, noRosterRoles };
 }
 
 /** Their profile on this team, as saved on team_members (EM/CM and "serves at" left out = keep what's saved). */
@@ -68,7 +84,8 @@ function teamFields(f: ReturnType<typeof readFields>) {
   return {
     instruments: f.instruments,
     ...(f.emPercent === undefined ? {} : { em_percent: f.emPercent }),
-    ...(f.serves === undefined ? {} : { serves: f.serves }),
+    ...(f.serves == null ? {} : { serves: f.serves }),
+    ...(f.noRosterRoles === undefined ? {} : { no_roster_roles: f.noRosterRoles }),
   };
 }
 
@@ -94,6 +111,7 @@ export async function createMember(_prev: MemberFormState, formData: FormData): 
 
     if (!/^\S+@\S+\.\S+$/.test(email)) return { ok: false, message: "Enter a valid email." };
     if (!instruments.length) return { ok: false, message: `Choose at least one ${rolesWord(actor.team)}.` };
+    if (fields.serves === null) return { ok: false, message: "Pick Sunday services, P&P or both." };
 
     const db = createAdminClient();
     // Emails are matched across every team: one email is one person.
@@ -167,6 +185,7 @@ export async function updateMember(id: string, _prev: MemberFormState, formData:
     const { name, email, instruments, emPercent, gender, serves } = fields;
     if (!name) return { ok: false, message: "Enter their name." };
     if (!/^\S+@\S+\.\S+$/.test(email)) return { ok: false, message: "Enter a valid email." };
+    if (serves === null) return { ok: false, message: "Pick Sunday services, P&P or both." };
     if (await nameTaken(name, id)) return { ok: false, message: `There's already a member called ${name}.` };
     const off = await notOnTeam(actor, id);
     if (off) return { ok: false, message: off };
@@ -180,14 +199,21 @@ export async function updateMember(id: string, _prev: MemberFormState, formData:
         return { ok: false, message: /already|registered|exists/i.test(error.message) ? "That email already has an account." : error.message };
       }
     }
+    // Active / inactive (only when the form has the switch). Inactive: can't sign in, not rostered or emailed.
+    const setsActive = formData.get("active_field") === "1";
+    const isActive = formData.get("is_active") === "on";
+    if (setsActive && !isActive && id === actor.id) return { ok: false, message: "You can't make your own account inactive." };
     // The person (every team sees these)...
-    const { error } = await db.from("profiles").update({ full_name: name, email, gender, updated_at: new Date().toISOString() }).eq("id", id);
+    const { error } = await db
+      .from("profiles")
+      .update({ full_name: name, email, gender, ...(setsActive ? { is_active: isActive } : {}), updated_at: new Date().toISOString() })
+      .eq("id", id);
     if (error) return { ok: false, message: error.code === "23505" ? `There's already a member called ${name}.` : error.message };
     // ...and their profile on this team only (developer accounts are on no team, so have none).
     const { data: here } = await db.from("team_members").select("no_roster_roles").eq("team_id", actor.team.id).eq("user_id", id).maybeSingle();
     if (here) {
-      // A personal rule only covers parts they still play here.
-      const noRosterRoles = ((here.no_roster_roles as string[] | null) ?? []).filter((r) => instruments.includes(r));
+      // Not rostered for: what the form picked, else what's saved; only parts they still play here.
+      const noRosterRoles = (fields.noRosterRoles ?? (here.no_roster_roles as string[] | null) ?? []).filter((r) => instruments.includes(r));
       const { error: tErr } = await db
         .from("team_members")
         .update({ ...teamFields(fields), no_roster_roles: noRosterRoles })
@@ -195,7 +221,9 @@ export async function updateMember(id: string, _prev: MemberFormState, formData:
         .eq("user_id", id);
       if (tErr) return { ok: false, message: tErr.message };
     }
-    await db.from("audit_log").insert({ actor_id: actor.id, action: "member.update", target: id, details: { name, instruments, emPercent, gender, serves, team: actor.team.slug } });
+    // Inactive accounts are blocked from signing in again (as Manage permissions used to do).
+    if (setsActive) await db.auth.admin.updateUserById(id, { ban_duration: isActive ? "none" : "876000h" });
+    await db.from("audit_log").insert({ actor_id: actor.id, action: "member.update", target: id, details: { name, instruments, emPercent, gender, serves, ...(setsActive ? { isActive } : {}), team: actor.team.slug } });
   } catch (e) {
     return fail(e);
   }
@@ -262,28 +290,4 @@ export async function deleteMember(id: string): Promise<MemberFormState> {
   }
   revalidatePath("/team", "layout");
   redirect("/team");
-}
-
-/** Root and developers: a member's personal rule, the parts they play but shouldn't be rostered for. */
-export async function setNoRosterRoles(id: string, roles: string[]): Promise<MemberFormState> {
-  try {
-    const actor = await requireLead();
-    const off = await notOnTeam(actor, id);
-    if (off) return { ok: false, message: off };
-    const db = createAdminClient();
-    if (!actor.team.config.memberFields.rules) return { ok: false, message: "This team doesn't use personal rules." };
-    // Personal rules are per team, like what they play.
-    const { data: member } = await db.from("team_members").select("instruments").eq("team_id", actor.team.id).eq("user_id", id).maybeSingle();
-    if (!member) return { ok: false, message: "Member not found." };
-    // Only parts they actually play here.
-    const plays = (member.instruments as string[] | null) ?? [];
-    const noRosterRoles = [...new Set(roles)].filter((r) => plays.includes(r));
-    const { error } = await db.from("team_members").update({ no_roster_roles: noRosterRoles }).eq("team_id", actor.team.id).eq("user_id", id);
-    if (error) return { ok: false, message: error.message };
-    await db.from("audit_log").insert({ actor_id: actor.id, action: "member.no_roster_roles", target: id, details: { noRosterRoles, team: actor.team.slug } });
-  } catch (e) {
-    return fail(e);
-  }
-  revalidatePath("/team", "layout");
-  return { ok: true, message: "Saved." };
 }

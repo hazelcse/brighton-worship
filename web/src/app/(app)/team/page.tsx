@@ -8,6 +8,7 @@ import { loadMembers } from "@/lib/team";
 import { TeamGallery } from "@/components/team/team-gallery";
 import { teamPerson } from "@/lib/team-config";
 import { groupTeams } from "@/lib/teams";
+import { WidePage } from "@/components/wide-page";
 
 export const metadata: Metadata = { title: "Team · Brighton Worship" };
 
@@ -23,12 +24,14 @@ async function TeamView() {
   const [members, { data: groups }, observed] = await Promise.all([
     loadMembers(user.team.id, { includeDevelopers: user.isRoot, observerOf: user.team.group }), // developer and observer accounts: root only
     // This team's own permission groups only: each team sets up its own.
-    user.isLead ? createAdminClient().from("groups").select("name").eq("team_id", user.team.id).order("name") : Promise.resolve({ data: [] }),
+    user.isLead ? createAdminClient().from("groups").select("id, name").eq("team_id", user.team.id).order("name") : Promise.resolve({ data: [] }),
     // An observer looks at each of its group's teams in turn (e.g. Youth Worship and Youth Media).
     user.observerGroup ? groupTeams(user.observerGroup) : Promise.resolve([]),
   ]);
   return (
     <>
+      {/* The members table spans the whole window, like the song library (asked for 1 Dec 2026). */}
+      <WidePage full />
       {/* Root isn't on any team: say which team's members these are. */}
       {user.isRoot && (
         <p className="mb-4 text-sm text-muted">
@@ -74,7 +77,11 @@ async function TeamView() {
         members={members.map((m) => teamPerson(user.isLead ? m : { ...m, email: "", groups: [], gender: null }, user.team.config))}
         teamConfig={user.team.config}
         isLead={user.isLead}
-        groups={(groups ?? []).map((g) => g.name).sort((a, b) => (a === "member" ? -1 : b === "member" ? 1 : a.localeCompare(b)))}
+        // Only leads (and root) can open someone's page from here; for everyone else the directory is view only.
+        canOpen={user.isLead}
+        groups={(groups ?? []).map((g) => g.name as string).sort((a, b) => (a === "member" ? -1 : b === "member" ? 1 : a.localeCompare(b)))}
+        // The same groups with their ids, for the Permission groups pill's dropdown.
+        groupOptions={(groups ?? []).map((g) => ({ id: g.id as string, name: g.name as string }))}
       />
     </>
   );

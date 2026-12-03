@@ -11,6 +11,7 @@ import { loadNewlyPublishedForCrew } from "@/lib/projection";
 import { loadGroupWeek, loadNewlyPublished, loadNextSession, loadPublishDue, loadServiceOverview, type ServiceDay, type ServiceOverview } from "@/lib/sessions";
 import { GROUP_LABEL, type TeamGroup } from "@/lib/team-config";
 import { ServiceCard } from "@/components/sessions/service-card";
+import { STICKY_DAY_HOME } from "@/components/sessions/sticky-day";
 import { SessionCard } from "@/components/sessions/session-card";
 import { CountdownNumber } from "@/components/countdown-number";
 import { BroadcastList } from "@/components/broadcasts";
@@ -48,7 +49,7 @@ async function homeBandSeenAt(userId: string): Promise<string | null> {
 function ServiceSection({ o }: { o: ServiceOverview }) {
   return (
     <section aria-labelledby={`service-${o.group}`} className="space-y-3">
-      <h2 id={`service-${o.group}`} className="flex flex-wrap items-baseline justify-between gap-x-3">
+      <h2 id={`service-${o.group}`} className={`${STICKY_DAY_HOME} flex flex-wrap items-baseline justify-between gap-x-3`}>
         <span className="text-lg font-semibold">{GROUP_LABEL[o.group]} service</span>
         <span className="text-sm text-muted">{formatDate(o.date, { weekday: "long", day: "numeric", month: "long" })}</span>
       </h2>
@@ -68,7 +69,7 @@ function ServiceDaySection({ day }: { day: ServiceDay }) {
   const label = formatDate(day.date, { weekday: "long", day: "numeric", month: "long" });
   return (
     <section aria-label={label} className="space-y-3">
-      <h2 className="text-sm font-medium text-muted">{label}</h2>
+      <h2 className={`${STICKY_DAY_HOME} text-sm font-medium text-muted`}>{label}</h2>
       <div className="grid gap-4 lg:grid-cols-2 lg:items-start">
         {day.services.map((s) => (
           <ServiceCard key={s.session.rosterSessionId} service={s} detailBase="/sessions/services" />
@@ -89,7 +90,7 @@ async function ObserverHome({ userId, name, group }: { userId: string; name: str
     <div className="space-y-5">
       <WidePage />
       <div className="space-y-1">
-        <h1 className="font-display text-3xl font-medium">{name ? `Hi ${name},` : "Welcome"}</h1>
+        <h1 className="font-display text-xl font-medium sm:text-3xl">{name ? `Hi ${name},` : "Welcome"}</h1>
         <p className="text-sm text-muted">{GROUP_LABEL[group]} services this coming week: the session, the band and the media crew.</p>
       </div>
       {week.length ? (
@@ -132,6 +133,7 @@ export async function HomeView({ kind = "worship" }: { kind?: "worship" | "media
 
   // Everything needing their attention, in one box under the countdown.
   const pending = next?.serveStatus === "pending";
+  const leads = !media && next?.role === "worship leader";
   const link = "font-medium underline underline-offset-2";
   const day = (d: string) => formatDate(d, { weekday: "short", day: "numeric", month: "short" });
   const notices: HomeNotice[] = fresh.map((f) => {
@@ -150,7 +152,7 @@ export async function HomeView({ kind = "worship" }: { kind?: "worship" | "media
         </Link>
       ) : (
         <Link href="/roster#requests" className={link}>
-          {isNext ? "Confirm in your requests" : "Confirm to see it"}
+          {isNext ? "Confirm" : "Confirm to see it"}
         </Link>
       ),
     };
@@ -198,7 +200,7 @@ export async function HomeView({ kind = "worship" }: { kind?: "worship" | "media
       text: <>You haven&apos;t confirmed this one yet.</>,
       action: (
         <Link href="/roster#requests" className={link}>
-          Confirm in your requests
+          Confirm
         </Link>
       ),
     });
@@ -239,7 +241,7 @@ export async function HomeView({ kind = "worship" }: { kind?: "worship" | "media
     // home stays the 672px column.
     <div className={overview ? "space-y-5" : "mx-auto max-w-2xl space-y-5"}>
       {overview && <WidePage />}
-      <h1 className="font-display text-3xl font-medium">{name ? `Hi ${name},` : "Welcome"}</h1>
+      <h1 className="font-display text-xl font-medium sm:text-3xl">{name ? `Hi ${name},` : "Welcome"}</h1>
 
       {overview && (
         <>
@@ -276,14 +278,14 @@ export async function HomeView({ kind = "worship" }: { kind?: "worship" | "media
                   {short ? (
                     <CountdownNumber>{c.big}</CountdownNumber>
                   ) : (
-                    <span className="font-display text-3xl font-semibold leading-tight sm:text-4xl">{c.big}</span>
+                    <span className="font-display text-2xl font-semibold leading-tight sm:text-4xl">{c.big}</span>
                   )}
                   {c.small && <span className="text-sm opacity-80">{c.small}</span>}
                 </p>
               );
             })()}
             <p className="mt-3 text-sm opacity-80">
-              {formatDate(next.date, { weekday: "long", day: "numeric", month: "long" })} · {next.name}
+              {formatDate(next.date, { weekday: "long", day: "numeric", month: "long" })}
               {next.rehearsal && next.rehearsal >= todayYmd() && (
                 <>
                   {" "}
@@ -297,7 +299,24 @@ export async function HomeView({ kind = "worship" }: { kind?: "worship" | "media
           {messages}
 
           {/* A media team's card opens the worship team's plan on Projection, once it's published. */}
-          <SessionCard s={next} href={media && next.plan ? `/projection/${next.plan.id}` : undefined} />
+          {/* Its worship leader's: not confirmed yet opens their requests; confirmed but not published opens
+              the draft (started if need be), which the session page shows in view mode. */}
+          <SessionCard
+            s={next}
+            href={
+              media
+                ? next.plan
+                  ? `/projection/${next.plan.id}`
+                  : undefined
+                : leads && pending
+                  ? "/roster/requests"
+                  : next.draftId
+                    ? `/sessions/${next.draftId}`
+                    : undefined
+            }
+            start={leads && next.serveStatus === "accepted" && !next.plan && !next.draftId}
+            shortParts
+          />
         </>
       )}
     </div>

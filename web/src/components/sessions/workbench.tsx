@@ -13,17 +13,20 @@ import {
   saveDraft,
   type BankSongDetail,
 } from "@/app/(app)/sessions/actions";
+import { BottomSheet } from "@/components/sessions/bottom-sheet";
 import { PlanEditor, ownSheetKey, sessionSheetSrc, uploadSrc, type EditorApi, type SessionSheet, type Singer } from "@/components/sessions/plan-editor";
 import { SimplePlan } from "@/components/sessions/simple-plan";
 import { PlanDiff } from "@/components/sessions/plan-diff";
 import { newEditsText, simplePlanText } from "@/components/sessions/plan-text";
 import { PartCues } from "@/components/sessions/part-cues";
 import { SongBankPanel, type BankSong, type PanelSheet } from "@/components/sessions/song-bank-panel";
+import { ShareMenu } from "@/components/sessions/share-menu";
 import { StageBadge } from "@/components/sessions/stage-badge";
 import { SessionLinks, type SessionLinkEdit } from "@/components/sessions/session-links";
+import { PersonalBand, PersonalTitle } from "@/components/sessions/personal-header";
 import { RehearsalDates } from "@/components/sessions/rehearsal-dates";
 import { AutoRefresh } from "@/components/auto-refresh";
-import { ROLES, ROLE_SHORT } from "@/lib/roster";
+import { ROLE_SHORT } from "@/lib/roster";
 import { LOCK_RENEW_MS, keyLabel, majorKey, partCues, blankSong, blankTransition, newId, type PlanItem, type PlanLink, type PlanSection } from "@/lib/session-plan";
 import type { PlanRevisionNotice, Workbench as WorkbenchData } from "@/lib/sessions";
 
@@ -135,113 +138,6 @@ function BankResizer({ grid, width }: { grid: React.RefObject<HTMLDivElement | n
   );
 }
 
-/*
- * Phones: the song bank as a sheet over the bottom of the page. No backdrop, so the plan behind it
- * still scrolls and takes taps. The two-dash handle drags it taller or shorter (up to just under the
- * nav); let go near the bottom and it shrinks to a bar of just the handle, which drags (or taps) back
- * up. Only its ✕ closes it.
- */
-const SHEET_BAR = 24; // the handle row; all that shows of a shrunk sheet
-const SHEET_SNAP = 140; // let go below this and it shrinks to the bar
-const NAV_ROOM = 64; // the sheet stops below the nav
-function sheetMax() {
-  return window.innerHeight - NAV_ROOM;
-}
-
-function BankSheet({
-  height,
-  onHeight,
-  collapsed,
-  onCollapsed,
-  children,
-}: {
-  /** Chosen height in px; null = as tall as it goes. */
-  height: number | null;
-  onHeight: (h: number) => void;
-  collapsed: boolean;
-  onCollapsed: (c: boolean) => void;
-  children: React.ReactNode;
-}) {
-  const [drag, setDrag] = useState<number | null>(null);
-  const start = useRef<{ y: number; h: number; moved: boolean } | null>(null);
-  const clamp = (h: number) => Math.round(Math.max(SHEET_BAR, Math.min(h, sheetMax())));
-  const open = Math.min(height ?? sheetMax(), sheetMax());
-  const shown = drag ?? (collapsed ? SHEET_BAR : open);
-
-  const finish = () => {
-    const s = start.current;
-    start.current = null;
-    if (!s) return;
-    if (!s.moved) {
-      // A tap on the bar opens it back up.
-      if (collapsed) onCollapsed(false);
-    } else if (drag != null) {
-      if (drag < SHEET_SNAP) onCollapsed(true);
-      else {
-        onHeight(drag);
-        onCollapsed(false);
-      }
-    }
-    setDrag(null);
-  };
-
-  return (
-    <>
-      {/* Room under the plan, so its last items can scroll up above the sheet. */}
-      <div aria-hidden style={{ height: shown }} />
-      <div
-        className="fixed inset-x-0 bottom-0 z-40 flex flex-col overflow-hidden rounded-t-2xl border border-b-0 border-border bg-surface shadow-[0_-8px_24px_rgba(0,0,0,0.12)]"
-        style={{ height: shown }}
-      >
-        <div
-          role="separator"
-          aria-orientation="horizontal"
-          aria-label={collapsed ? "Song bank: drag up or tap to open" : "Resize song bank"}
-          tabIndex={0}
-          onPointerDown={(e) => {
-            if (e.button !== 0) return;
-            e.preventDefault();
-            e.currentTarget.setPointerCapture(e.pointerId);
-            start.current = { y: e.clientY, h: shown, moved: false };
-          }}
-          onPointerMove={(e) => {
-            const s = start.current;
-            if (!s) return;
-            const dy = s.y - e.clientY;
-            if (Math.abs(dy) > 4) s.moved = true;
-            if (s.moved) setDrag(clamp(s.h + dy));
-          }}
-          onPointerUp={finish}
-          onPointerCancel={finish}
-          onKeyDown={(e) => {
-            if (e.key === "Enter" || e.key === " ") {
-              e.preventDefault();
-              onCollapsed(!collapsed);
-              return;
-            }
-            const by = e.key === "ArrowUp" ? 48 : e.key === "ArrowDown" ? -48 : 0;
-            if (!by) return;
-            e.preventDefault();
-            const next = clamp(shown + by);
-            if (next < SHEET_SNAP) onCollapsed(true);
-            else {
-              onHeight(next);
-              onCollapsed(false);
-            }
-          }}
-          className="flex shrink-0 cursor-row-resize touch-none flex-col items-center justify-center gap-[3px] outline-none focus-visible:bg-background"
-          style={{ height: SHEET_BAR }}
-        >
-          <span aria-hidden className="h-[3px] w-9 rounded-full bg-muted/50" />
-          <span aria-hidden className="h-[3px] w-9 rounded-full bg-muted/50" />
-        </div>
-        {/* Kept mounted while shrunk, so the search and filters stay as they were. */}
-        <div className={`min-h-0 flex-1 ${collapsed && drag == null ? "invisible" : ""}`}>{children}</div>
-      </div>
-    </>
-  );
-}
-
 /** Take an item out and put it at this position in this section. */
 function placeAt(plan: PlanSection[], id: string, sectionId: string, index: number): PlanSection[] {
   const item = plan.flatMap((s) => s.items).find((i) => i.id === id);
@@ -327,31 +223,6 @@ function AddMenu({ onAdd }: { onAdd: (what: AddWhat) => void }) {
   );
 }
 
-// The simplified-view choice, remembered on this device (full view if storage is blocked).
-const VIEW_KEY = "session-view";
-const viewListeners = new Set<() => void>();
-let simpleFallback = false;
-function subscribeView(fn: () => void) {
-  viewListeners.add(fn);
-  return () => void viewListeners.delete(fn);
-}
-function readSimpleView(): boolean {
-  try {
-    return localStorage.getItem(VIEW_KEY) === "simple";
-  } catch {
-    return simpleFallback;
-  }
-}
-function writeSimpleView(on: boolean) {
-  simpleFallback = on;
-  try {
-    localStorage.setItem(VIEW_KEY, on ? "simple" : "full");
-  } catch {
-    /* not remembered: the fallback keeps it for this visit */
-  }
-  viewListeners.forEach((fn) => fn());
-}
-
 /** A round icon button (pencil, floppy disk, undo arrow, ×), named for screen readers and on hover. */
 function IconButton({
   label,
@@ -359,6 +230,7 @@ function IconButton({
   disabled,
   primary,
   pressed,
+  bare,
   className = "",
   children,
 }: {
@@ -368,9 +240,19 @@ function IconButton({
   primary?: boolean;
   /** A toggle: shown filled while on. */
   pressed?: boolean;
+  /**
+   * Phones: just the icon, no border or background (primary: the text colour; pressed: accent).
+   * "plain": always the text colour, on or off (the eye, which shows off with a slash instead).
+   */
+  bare?: boolean | "plain";
   className?: string;
   children: React.ReactNode;
 }) {
+  const phone = !bare
+    ? ""
+    : `max-sm:border-0 max-sm:bg-transparent max-sm:hover:bg-transparent ${
+        bare === "plain" || primary ? "max-sm:text-foreground" : pressed ? "max-sm:text-accent" : "max-sm:hover:text-foreground"
+      }`;
   return (
     <button
       type="button"
@@ -381,7 +263,7 @@ function IconButton({
       title={label}
       className={`inline-flex size-9 items-center justify-center rounded-lg disabled:opacity-50 ${
         primary || pressed ? "bg-ink text-ink-foreground hover:bg-ink/90" : "border border-border bg-surface text-muted hover:border-accent/50 hover:text-foreground"
-      } ${className}`}
+      } ${phone} ${className}`}
     >
       <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
         {children}
@@ -427,7 +309,7 @@ function ChangesBox({ changes, onClose }: { changes: PlanRevisionNotice[]; onClo
   );
 }
 
-/** Leaving edit mode with unsaved changes: save them, throw them away, or carry on editing. */
+/** Leaving edit mode with unsaved changes: save them or throw them away (clicking outside or Esc carries on editing). */
 function SavePrompt({ busy, onSave, onDiscard, onKeep }: { busy: boolean; onSave: () => void; onDiscard: () => void; onKeep: () => void }) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
@@ -440,6 +322,10 @@ function SavePrompt({ busy, onSave, onDiscard, onKeep }: { busy: boolean; onSave
         e.preventDefault();
         onKeep();
       }}
+      // The dialog has no padding, so a click on the dialog itself is on the backdrop.
+      onClick={(e) => {
+        if (e.target === e.currentTarget && !busy) onKeep();
+      }}
       aria-labelledby="save-prompt-title"
       className="m-auto w-[calc(100%-2rem)] max-w-sm rounded-2xl bg-surface p-0 text-foreground shadow-2xl"
     >
@@ -450,10 +336,7 @@ function SavePrompt({ busy, onSave, onDiscard, onKeep }: { busy: boolean; onSave
           </h2>
           <p className="mt-1 text-sm text-muted">You haven&apos;t saved your edits to this session yet.</p>
         </div>
-        <div className="flex flex-wrap justify-end gap-2">
-          <button type="button" onClick={onKeep} disabled={busy} className={`${btn} text-muted hover:text-foreground`}>
-            Keep editing
-          </button>
+        <div className="flex flex-wrap justify-between gap-2">
           <button type="button" onClick={onDiscard} disabled={busy} className={`${btn} border border-red-200 bg-red-50 text-danger hover:bg-red-100`}>
             Don&apos;t save
           </button>
@@ -474,12 +357,14 @@ function SavePrompt({ busy, onSave, onDiscard, onKeep }: { busy: boolean; onSave
 function LeavePrompt({
   busy,
   dirty,
+  personal,
   onSave,
   onLeaveAnyway,
   onKeep,
 }: {
   busy: boolean;
   dirty: boolean;
+  personal: boolean;
   onSave: () => void;
   onLeaveAnyway: () => void;
   onKeep: () => void;
@@ -519,7 +404,9 @@ function LeavePrompt({
           <p className="mt-1 text-sm text-muted">
             {dirty
               ? "You haven't saved your edits to this session yet. If you leave, they're thrown away."
-              : "This session is still in edit mode. Leaving stops editing, so the other worship leader can edit it."}
+              : personal
+                ? "This session is still in edit mode. Leaving stops editing."
+                : "This session is still in edit mode. Leaving stops editing, so the other worship leader can edit it."}
           </p>
         </div>
         <div className="flex flex-wrap justify-center gap-2">
@@ -565,26 +452,14 @@ export function Workbench({
   /** Worship leaders of a published session with a revision: which version they're looking at. */
   const [showPublished, setShowPublished] = useState(false);
   const [changesClosed, setChangesClosed] = useState(false);
+  /** While editing: the saved plan "Show changes" compares the edits with (see startEditing). */
+  const [editBefore, setEditBefore] = useState({ before: initial.plan, linksBefore: initial.links });
   /** "Show changes": the plan with what the last publishing took out and put in marked, like a diff. */
   const [showDiff, setShowDiff] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [openIds, setOpenIds] = useState<ReadonlySet<string>>(new Set());
-  /** The simplified view: the whole set as one block of text. Remembered on this device. */
-  const simpleChoice = useSyncExternalStore(subscribeView, readSimpleView, () => false);
-  /**
-   * Band members on this session only get the simplified view, unless they're its BL/TB or lead a
-   * song in it (a worship leader or vocalist).
-   */
-  const simpleOnly = useMemo(() => {
-    const me = initial.band.find((m) => m.id === initial.myId);
-    if (!me || !ROLES.some((r) => r.value === me.role)) return false;
-    const roles = [me.role, ...me.also];
-    if (roles.includes("band leader") || roles.includes("talkback")) return false;
-    const leads = initial.plan.some((sec) => sec.items.some((i) => i.lead_id === me.id));
-    return !leads;
-  }, [initial.band, initial.myId, initial.plan]);
-  const simple = simpleOnly || simpleChoice;
-  const toggleSimple = () => writeSimpleView(!simple);
+  // Viewing always shows the simplified view (the whole set as one block of text); the full view
+  // with its song cards is only the editor's.
   /** While editing: the simplified view of the draft, to check how it reads (starts off each time). */
   const [editPreview, setEditPreview] = useState(false);
 
@@ -604,6 +479,8 @@ export function Workbench({
   const [openedSheet, setOpenedSheet] = useState<SessionSheet | null>(null);
   const [details, setDetails] = useState<Record<string, BankSongDetail | null | undefined>>({});
   const [focusSearch, setFocusSearch] = useState(0);
+  /** The song whose "Upload your own songsheet" dialog is open (from the song bank's first row). */
+  const [uploadFor, setUploadFor] = useState<string | null>(null);
 
   // What's on the page: while editing, our own copy. Otherwise the band's version, or for its worship
   // leaders, their revised draft (unless they've switched to the published version).
@@ -613,11 +490,19 @@ export function Workbench({
   const links = editing ? draftLinks : viewingRevision ? revision!.links : initial.links;
   const shownStatus = initial.status;
   const published = shownStatus === "published";
+  /** Someone's own session: no date, badge or publishing; its songsheets and copying don't wait for it. */
+  const personal = initial.personal;
 
-  // What "Show changes" compares: a worship leader's revised draft with the published version, or
+  // What "Show changes" compares: while editing, the edits with the published version (the saved
+  // draft if it was never published), once something differs; viewing, a worship leader's revised draft with the published version, or
   // the published version with the one the last publishing replaced.
+  const edited =
+    editing &&
+    (JSON.stringify(plan) !== JSON.stringify(editBefore.before) || JSON.stringify(links) !== JSON.stringify(editBefore.linksBefore));
   const diff = editing
-    ? null
+    ? edited
+      ? editBefore
+      : null
     : viewingRevision
       ? { before: initial.plan, linksBefore: initial.links }
       : initial.previous
@@ -626,8 +511,7 @@ export function Workbench({
             linksBefore: initial.previous.links,
           }
         : null;
-  // Show changes is part of the simplified view: hidden (and off) in the full view.
-  const diffing = showDiff && diff !== null && simple;
+  const diffing = showDiff && diff !== null;
 
   // ---- editing --------------------------------------------------------------
   // Nothing saves until the floppy disk, except when the lock lapses (then the edits are autosaved).
@@ -647,6 +531,7 @@ export function Workbench({
       setDirty(false);
       setSelectedId(null);
       setLinkDialog(null);
+      setShowDiff(false);
       setLeaving(null);
       setLockMessage(message);
       router.refresh();
@@ -688,6 +573,8 @@ export function Workbench({
     latestLinks.current = startLinks;
     setDraftLinks(startLinks);
     base.current = res.version;
+    setEditBefore({ before: res.workbench.plan, linksBefore: res.workbench.links });
+    setShowDiff(false);
     setDirty(false);
     setShowPublished(false);
     // Editing has one song open at a time: several left open from viewing close.
@@ -1031,6 +918,8 @@ export function Workbench({
   }
 
   function add(what: AddWhat) {
+    // Back to the editor, where what's added can be filled in.
+    setShowDiff(false);
     if (what === "session-link") return setLinkDialog("new");
     if (what === "section") {
       const id = newId();
@@ -1042,7 +931,13 @@ export function Workbench({
       }, 0);
       return;
     }
-    insert(what === "song" ? blankSong() : blankTransition());
+    if (what === "transition") return insert(blankTransition());
+    // A new song opens with the song bank, ready to search or upload your own songsheet (its first row).
+    insert(blankSong());
+    setDetailId(null);
+    setQuery("");
+    openPanel();
+    setFocusSearch((n) => n + 1);
   }
 
   function applySong(song: BankSong) {
@@ -1098,22 +993,24 @@ export function Workbench({
       openPanel();
       setFocusSearch((n) => n + 1);
     },
+    uploadFor,
+    setUploadFor,
     details,
     numbers,
     singers,
     myRole: initial.myRole,
     // Songsheets are made for the published plan, so only shown while that's what's on the page.
-    sheetsFor: published && !editing && !viewingRevision ? initial.id : null,
+    sheetsFor: (published || personal) && !editing && !viewingRevision ? initial.id : null,
     sheetKeys: initial.sheetKeys,
     openSheet,
   };
 
   const bandName = (id: string | null) => (id ? (initial.band.find((m) => m.id === id)?.name ?? null) : null);
 
-  // Worship leaders, once published: tapping the simplified view copies it, and tapping Show changes
+  // Worship leaders, once published: the share menu copies the simplified view, and tapping Show changes
   // copies the same run sheet with what's new in red. Each copies what's on the page (the revised
   // draft while that's shown).
-  const canCopy = canEdit && published && !editing && !projection;
+  const canCopy = canEdit && (published || personal) && !editing && !projection;
   const copySimple = canCopy ? () => simplePlanText({ service: initial.serviceName, date: initial.date, plan, links, names: bandName }) : undefined;
   const copyEdits =
     canCopy && diff
@@ -1151,6 +1048,16 @@ export function Workbench({
         } else setMinimised(true);
       }}
       focusSearch={focusSearch}
+      onUpload={
+        target && selected
+          ? () => {
+              // The dialog lives in the song's editor, so open the song first; on phones the sheet closes.
+              if (!openIds.has(selected.id)) toggleOpen(selected);
+              setMobileOpen(false);
+              setUploadFor(selected.id);
+            }
+          : undefined
+      }
       defaultLanguage={initial.service.startsWith("em_") ? "en" : initial.service.startsWith("cm_") ? "zh" : ""}
     />
   );
@@ -1167,68 +1074,17 @@ export function Workbench({
       {/* The session being built */}
       {/* position:relative + left (not a transform), so fixed overlays inside still cover the window. */}
       <div ref={planRef} className="relative min-w-0 space-y-4" style={shift ? { left: shift } : undefined}>
-        <Link href={projection ? "/projection" : "/sessions"} className="block w-fit text-sm text-muted hover:text-foreground">
-          {projection ? "← Projection" : "← Sessions"}
-        </Link>
-
-        {/* Phones: title and badges, then the date and rehearsal on one line under it, then the buttons. */}
-        <header className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-start">
-          <div className="flex min-w-0 flex-col sm:block sm:flex-1">
-            {/* Opens the service and rehearsal dates; worship leaders can move the rehearsal from there.
-                Above the title from 640px, below it on phones. */}
-            <RehearsalDates
-              className="max-sm:order-last max-sm:mt-1"
-              planId={initial.id}
-              date={initial.date}
-              startTime={initial.startTime}
-              rehearsal={initial.rehearsalDate}
-              rehearsalTime={initial.rehearsalTime}
-              canChange={canEdit && initial.onRoster}
-            />
-            {/* Badges in one row to the right of the title at every width; the row only drops under the
-                title when it doesn't fit beside it. */}
-            <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5">
-              <h1 className="min-w-0 font-display text-3xl font-semibold">{initial.serviceName}</h1>
-              <div className="flex shrink-0 items-center gap-2">
-                <StageBadge stage={shownStatus} />
-                {published && revision && (
-                  <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-semibold text-amber-800">Unpublished changes</span>
-                )}
-                {editing && <span className="rounded-full bg-accent/10 px-2.5 py-0.5 text-xs font-semibold text-accent">Editing</span>}
-              </div>
-            </div>
-          </div>
-          {/* Phones: while editing, × and save sit at the left and the eye and + at the right; otherwise the eye stays
-              at the left and Undo / Edit / Publish sit at the right. */}
-          <div className="flex flex-wrap items-center gap-2">
-            {editing ? (
-              <>
-                <IconButton label="Stop editing" onClick={() => (dirty ? setLeaving({ href: null }) : void discardAndStop())} disabled={busy}>
-                  <path d="M18 6 6 18M6 6l12 12" />
-                </IconButton>
-                <IconButton label={published ? "Save changes to the revised draft" : "Save changes to the draft"} onClick={() => void saveAndStop()} disabled={busy} primary className="max-sm:mr-auto">
-                  {/* Floppy disk */}
-                  <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2Z" />
-                  <path d="M17 21v-8H7v8M7 3v5h8" />
-                </IconButton>
-                <IconButton label={editPreview ? "Back to the editor" : "Preview the simplified view"} onClick={() => setEditPreview((v) => !v)} pressed={editPreview}>
-                  {/* Eye */}
-                  <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z" />
-                  <circle cx="12" cy="12" r="3" />
-                </IconButton>
-                <AddMenu onAdd={add} />
-              </>
-            ) : (
-              <>
-                {!simpleOnly && (
-                  <IconButton label={simple ? "Show full view" : "Show simplified view"} onClick={toggleSimple} pressed={simple} className={diff && simple ? "" : "max-sm:mr-auto"}>
-                    {/* Eye */}
-                    <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z" />
-                    <circle cx="12" cy="12" r="3" />
-                  </IconButton>
-                )}
-                {diff && simple && (
-                  <IconButton label={diffing ? "Hide changes" : "Show changes (added and taken out)"} onClick={() => setShowDiff((v) => !v)} pressed={diffing} className="max-sm:mr-auto">
+        {/* Hidden while editing (× leaves editing); back once editing stops. */}
+        {/* Viewing: "← Sessions" with Show changes / Edit / Publish at the right of the same row (no
+            toolbar). Hidden while editing (× leaves editing), when the buttons are the toolbar below. */}
+        {!editing && (
+          <div className="flex min-h-9 items-center justify-between gap-2">
+            <Link href={projection ? "/projection" : "/sessions"} className="block w-fit text-sm text-muted hover:text-foreground">
+              {projection ? "← Projection" : "← Sessions"}
+            </Link>
+            <div className="flex items-center gap-2">
+                {diff && (
+                  <IconButton label={diffing ? "Hide changes" : "Show changes (added and taken out)"} onClick={() => setShowDiff((v) => !v)} pressed={diffing} bare>
                     {/* Plus over minus, like a diff */}
                     <path d="M12 4v8M8 8h8" />
                     <path d="M8 18h8" />
@@ -1236,31 +1092,138 @@ export function Workbench({
                 )}
                 {canEdit && (
                 <>
+                  <ShareMenu planId={initial.id} copy={copySimple} canShare={Boolean(personal?.mine)} />
                   <IconButton
                     label={otherEditor ? `${otherEditor} is editing` : "Edit"}
                     onClick={startEditing}
                     disabled={busy || Boolean(otherEditor)}
                     primary
+                    bare
                   >
                     {/* Pencil */}
                     <path d="M12 20h9" />
                     <path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z" />
                   </IconButton>
-                  {(!published || revision) && (
-                    <button
-                      type="button"
-                      onClick={publish}
-                      disabled={busy || Boolean(otherEditor)}
-                      className={`${btn} bg-accent text-accent-foreground shadow-sm hover:bg-accent/90`}
-                    >
-                      {published ? "Publish changes" : "Publish"}
-                    </button>
+                  {!personal && (!published || revision) && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={publish}
+                        disabled={busy || Boolean(otherEditor)}
+                        className={`${btn} bg-accent text-accent-foreground shadow-sm hover:bg-accent/90 max-sm:hidden`}
+                      >
+                        {published ? "Publish changes" : "Publish"}
+                      </button>
+                      {/* Phones: a paper plane on the accent background, flying right and a little up. */}
+                      <button
+                        type="button"
+                        onClick={publish}
+                        disabled={busy || Boolean(otherEditor)}
+                        aria-label={published ? "Publish changes" : "Publish"}
+                        title={published ? "Publish changes" : "Publish"}
+                        className="inline-flex size-9 items-center justify-center rounded-lg bg-accent text-accent-foreground shadow-sm hover:bg-accent/90 disabled:opacity-50 sm:hidden"
+                      >
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                          {/* A 45° send arrow turned 30° clockwise (so about 15° up), shrunk to fit. */}
+                          <g transform="translate(12 12) rotate(30) scale(0.82) translate(-12 -12)" strokeWidth="2.4">
+                            <path d="M14.536 21.686a.5.5 0 0 0 .937-.024l6.5-19a.496.496 0 0 0-.635-.635l-19 6.5a.5.5 0 0 0-.024.937l7.93 3.18a2 2 0 0 1 1.112 1.11z" />
+                            <path d="m21.854 2.147-10.94 10.939" />
+                          </g>
+                        </svg>
+                      </button>
+                    </>
                   )}
                 </>
                 )}
-              </>
-            )}
+            </div>
           </div>
+        )}
+
+        {/* Phones: the buttons as a toolbar first, then title and badges, then the date and rehearsal on one line under it. */}
+        <header className="flex flex-col gap-3">
+          <div className="flex min-w-0 flex-col sm:block">
+            {/* Opens the service and rehearsal dates; worship leaders can move the rehearsal from there.
+                Above the title from 640px, below it on phones. */}
+            {initial.date && (
+              <RehearsalDates
+                className="max-sm:order-last max-sm:mt-1"
+                planId={initial.id}
+                date={initial.date}
+                startTime={initial.startTime}
+                rehearsal={initial.rehearsalDate}
+                rehearsalTime={initial.rehearsalTime}
+                canChange={canEdit && initial.onRoster}
+              />
+            )}
+            {/* Badges in one row to the right of the title at every width; the row only drops under the
+                title when it doesn't fit beside it. */}
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5">
+              {personal ? (
+                <PersonalTitle planId={initial.id} name={initial.serviceName} />
+              ) : (
+                <h1 className="min-w-0 font-display text-xl font-semibold sm:text-3xl">{initial.serviceName}</h1>
+              )}
+              <div className="flex shrink-0 items-center gap-2">
+                {/* While editing, only the Editing badge. */}
+                {!editing && !personal && <StageBadge stage={shownStatus} />}
+                {published && revision && (
+                  <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-semibold text-amber-800">Unpublished changes</span>
+                )}
+                {editing && <span className="rounded-full bg-accent/10 px-2.5 py-0.5 text-xs font-semibold text-accent">Editing</span>}
+              </div>
+            </div>
+          </div>
+          {/* Editing only (viewing, the buttons sit beside "← Sessions"): a row under the title, × / save /
+              show changes on the left, the eye and + on the right.
+              On phones a toolbar at the top of the screen above the title: the screen's full width (out
+              past the page's 16px gutter), a hairline under it, on the slightly darker --background. */}
+          {editing && (
+          <div className="flex flex-wrap items-center gap-2 max-sm:order-first max-sm:-mx-4 max-sm:-mt-6 max-sm:border-b max-sm:border-border max-sm:bg-background max-sm:px-4 max-sm:py-1.5">
+            {editing ? (
+              <>
+                <IconButton label="Stop editing" onClick={() => (dirty ? setLeaving({ href: null }) : void discardAndStop())} disabled={busy} bare className="max-sm:-ml-2.5">
+                  <path d="M18 6 6 18M6 6l12 12" />
+                </IconButton>
+                <IconButton label={personal ? "Save changes" : published ? "Save changes to the revised draft" : "Save changes to the draft"} onClick={() => void saveAndStop()} disabled={busy} primary bare className="max-sm:-ml-3 max-sm:mr-auto">
+                  {/* Floppy disk */}
+                  <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2Z" />
+                  <path d="M17 21v-8H7v8M7 3v5h8" />
+                </IconButton>
+                {diff && (
+                  <IconButton
+                    label={diffing ? "Hide changes" : "Show changes (added and taken out)"}
+                    onClick={() => {
+                      setShowDiff((v) => !v);
+                      setEditPreview(false);
+                    }}
+                    pressed={diffing}
+                    className="max-sm:hidden"
+                  >
+                    {/* Plus over minus, like a diff */}
+                    <path d="M12 4v8M8 8h8" />
+                    <path d="M8 18h8" />
+                  </IconButton>
+                )}
+                <IconButton
+                  label={editPreview ? "Back to the editor" : "Preview the simplified view"}
+                  onClick={() => {
+                    setEditPreview((v) => !v);
+                    setShowDiff(false);
+                  }}
+                  pressed={editPreview}
+                  bare="plain"
+                  className="sm:ml-auto"
+                >
+                  {/* Eye; on phones slashed while in the editor, like the viewer's. */}
+                  <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z" />
+                  <circle cx="12" cy="12" r="3" />
+                  {!editPreview && <path d="M3 3l18 18" className="sm:hidden" />}
+                </IconButton>
+                <AddMenu onAdd={add} />
+              </>
+            ) : null}
+          </div>
+          )}
         </header>
 
         {error && (
@@ -1303,14 +1266,18 @@ export function Workbench({
           </div>
         )}
 
+        {personal && <PersonalBand planId={initial.id} band={personal.band} />}
         {!projection && initial.band.length > 0 && (
-          <details className="rounded-xl border border-border bg-surface px-4 py-2.5 text-sm">
-            <summary className="cursor-pointer font-medium">Band ({initial.band.length})</summary>
-            <ul className="mt-2 grid gap-x-4 gap-y-1 sm:grid-cols-2">
+          // No box. Phones: the list runs the page's full width in two columns,
+          // the names 12px like the parts.
+          <details className="py-2.5 text-sm">
+            <summary className="cursor-pointer font-medium max-sm:text-[13px]">Band ({initial.band.length})</summary>
+            {/* Phones: the two columns sized to their content and spread evenly across the width. */}
+            <ul className="mt-2 grid grid-cols-2 gap-x-4 gap-y-1 max-sm:grid-cols-[repeat(2,auto)] max-sm:justify-around">
               {initial.band.map((m, i) => (
-                <li key={i} className="flex gap-2">
-                  <span className="w-14 shrink-0 text-xs font-semibold text-muted">{ROLE_SHORT[m.role] ?? m.role}</span>
-                  <span>
+                <li key={i} className="flex min-w-0 items-baseline gap-2">
+                  <span className="w-10 shrink-0 text-xs font-semibold text-muted sm:w-14">{ROLE_SHORT[m.role] ?? m.role}</span>
+                  <span className="min-w-0 max-sm:text-xs">
                     {m.name}
                     {m.also.length > 0 && <span className="text-muted"> · {m.also.map((r) => ROLE_SHORT[r] ?? r).join(", ")}</span>}
                   </span>
@@ -1331,7 +1298,7 @@ export function Workbench({
             leadName={(id) => (id ? (initial.band.find((m) => m.id === id)?.name ?? null) : null)}
             copy={copyEdits}
           />
-        ) : (editing ? editPreview : simple) ? (
+        ) : !editing || editPreview ? (
           <SimplePlan
             plan={plan}
             leadName={(id) => (id ? (singers.find((x) => x.id === id)?.name ?? null) : null)}
@@ -1339,7 +1306,6 @@ export function Workbench({
             sheetsFor={api.sheetsFor}
             sheetKeys={initial.sheetKeys}
             onOpenSheet={api.openSheet}
-            copy={editing ? undefined : copySimple}
           />
         ) : (
           <>
@@ -1352,6 +1318,7 @@ export function Workbench({
           <LeavePrompt
             busy={busy}
             dirty={dirty}
+            personal={Boolean(personal)}
             onSave={async () => {
               const href = leaving.href!;
               if (dirty) {
@@ -1412,14 +1379,14 @@ export function Workbench({
       </aside>
       <div className="lg:hidden">
         {mobileOpen ? (
-          <BankSheet height={sheetHeight} onHeight={setSheetHeight} collapsed={sheetCollapsed} onCollapsed={setSheetCollapsed}>
+          <BottomSheet label="Song bank" height={sheetHeight} onHeight={setSheetHeight} collapsed={sheetCollapsed} onCollapsed={setSheetCollapsed}>
             {renderPanel(true)}
-          </BankSheet>
+          </BottomSheet>
         ) : (
           <button
             type="button"
             onClick={openPanel}
-            className="fixed bottom-4 right-4 z-30 rounded-full bg-ink px-4 py-3 text-sm font-medium text-ink-foreground shadow-lg"
+            className="fixed bottom-[calc(1rem+var(--bottom-nav))] right-4 z-30 rounded-full bg-ink px-4 py-3 text-sm font-medium text-ink-foreground shadow-lg"
           >
             {projection ? "Songsheet" : "Song bank"}
           </button>

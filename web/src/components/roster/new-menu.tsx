@@ -1,10 +1,16 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import { useEffect, useRef, useState, useTransition } from "react";
+import { addCover, mySwapServices, swapCandidates, swapOptionsForSession } from "@/app/(app)/roster/serving-actions";
+import { DirectEditor } from "@/components/roster/requests-board";
+import type { CoverCandidate } from "@/lib/serving";
+import { AbsenceForm } from "@/components/schedule/schedule-view";
 import { adhocBandOptions, addAdhocSession, type AdhocPerson, type AdhocPick } from "@/app/(app)/roster/adhoc-actions";
 import { ATTACHED_ROLES, ROLES, ROLE_LABEL, SINGING_ROLES, formatDate, todayYmd } from "@/lib/roster";
 import { SessionDialog, newSessionDraft, type Draft } from "@/components/roster/session-planner";
+import { PlusIcon } from "@/components/nav-icons";
 import { NewBroadcastDialog } from "@/components/broadcasts";
 import { ROLE_LABEL as CATALOGUE_LABEL, rolesNoun, type TeamConfig } from "@/lib/team-config";
 
@@ -206,11 +212,196 @@ function AdhocDialog({ onClose, teamConfig }: { onClose: () => void; teamConfig?
   );
 }
 
-/** The Roster page's + button: a new roster, or (root) an ad-hoc session or a broadcast. */
-export function NewMenu({ isLead, teamConfig }: { isLead: boolean; teamConfig?: TeamConfig }) {
+/** "+ New absence": the calendar's absence form, in a popup on the Roster page itself. */
+function NewAbsenceDialog({ onClose }: { onClose: () => void }) {
+  const ref = useRef<HTMLDialogElement>(null);
+  const router = useRouter();
+  const today = todayYmd();
+  useEffect(() => {
+    if (!ref.current?.open) ref.current?.showModal();
+  }, []);
+  return (
+    <dialog ref={ref} onClose={onClose} aria-labelledby="absence-title" className="m-auto w-[calc(100%-2rem)] max-w-md rounded-2xl bg-surface p-0 text-foreground shadow-2xl">
+      <AbsenceForm
+        absence={null}
+        defaultStart={today}
+        today={today}
+        readOnly={false}
+        onDone={() => {
+          ref.current?.close();
+          router.refresh();
+        }}
+      />
+    </dialog>
+  );
+}
+
+/** A service of the viewer's, for "+ New swap" and "+ New takeover". */
+export type SwapService = { rosterSessionId: string; date: string; name: string };
+
+/**
+ * "+ New swap": pick one of your coming services, then ask someone to take it, offering one of
+ * their dates in return (or just asking them to take over). Sends the same direct request as the
+ * Requests board's "Ask someone". `takeover` ("+ New takeover"): just asks them to take it over, with no
+ * date offered in return.
+ */
+function NewSwapDialog({ services, takeover, onClose }: { services: SwapService[] | null; takeover: boolean; onClose: () => void }) {
+  const ref = useRef<HTMLDialogElement>(null);
+  const router = useRouter();
+  const [picked, setSessionId] = useState("");
+  // The first of their services until they pick another (they may still be loading: null).
+  const sessionId = picked || (services?.[0]?.rosterSessionId ?? "");
+  const [people, setPeople] = useState<{ for: string; list: CoverCandidate[] } | null>(null);
+  const [pending, start] = useTransition();
+  const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
+  useEffect(() => {
+    if (!ref.current?.open) ref.current?.showModal();
+  }, []);
+  useEffect(() => {
+    if (!sessionId) return;
+    let live = true;
+    swapCandidates(sessionId).then((list) => {
+      if (live) setPeople({ for: sessionId, list });
+    });
+    return () => {
+      live = false;
+    };
+  }, [sessionId]);
+  const loaded = people?.for === sessionId ? people.list : null;
+
+  return (
+    <dialog ref={ref} onClose={onClose} aria-labelledby="swap-title" className="m-auto w-[calc(100%-2rem)] max-w-md rounded-2xl bg-surface p-0 text-foreground shadow-2xl">
+      <div className="max-h-[88vh] space-y-4 overflow-y-auto p-6">
+        <h2 id="swap-title" className="font-display text-2xl font-semibold">
+          {takeover ? "New takeover" : "New swap"}
+        </h2>
+        {!services ? (
+          <p className="text-sm text-muted">Loading your services…</p>
+        ) : services.length === 0 ? (
+          <p className="text-sm text-muted">You&apos;re not on any confirmed services coming up, so there&apos;s nothing to {takeover ? "hand over" : "swap"}.</p>
+        ) : message?.ok ? (
+          <p role="status" className="text-sm">
+            Sent. You&apos;ll see their answer under Requests.
+          </p>
+        ) : (
+          <>
+            <label className="block text-sm">
+              <span className="font-medium">Your service</span>
+              <select
+                value={sessionId}
+                onChange={(e) => {
+                  setSessionId(e.target.value);
+                  setMessage(null);
+                }}
+                className="mt-1 h-10 w-full rounded-lg border border-border bg-surface px-3 text-sm outline-none focus:border-accent"
+              >
+                {services.map((s) => (
+                  <option key={s.rosterSessionId} value={s.rosterSessionId}>
+                    {formatDate(s.date, { weekday: "short", day: "numeric", month: "short" })} · {s.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {!loaded ? (
+              <p className="text-sm text-muted">Finding who could {takeover ? "take over" : "swap"}…</p>
+            ) : loaded.length === 0 ? (
+              <p className="text-sm text-muted">Nobody else on the team can take this one.</p>
+            ) : (
+              <DirectEditor
+                key={sessionId}
+                candidates={loaded}
+                initialTarget={null}
+                load={takeover ? null : (id) => swapOptionsForSession(sessionId, id)}
+                saveLabel="Send request"
+                pending={pending}
+                onCancel={() => ref.current?.close()}
+                onSave={(targetId, offerSessionId) =>
+                  start(async () => {
+                    const r = await addCover({ sessionId, targetId, offerSessionId });
+                    setMessage({ ok: r.ok, text: r.message ?? "" });
+                    if (r.ok) router.refresh();
+                  })
+                }
+              />
+            )}
+            {message && !message.ok && <p className="text-sm text-danger">{message.text}</p>}
+          </>
+        )}
+        {(services?.length === 0 || message?.ok) && (
+          <div className="flex justify-end">
+            <button type="button" onClick={() => ref.current?.close()} className="rounded-lg bg-ink px-4 py-2 text-sm font-medium text-ink-foreground hover:bg-ink/90">
+              Done
+            </button>
+          </div>
+        )}
+      </div>
+    </dialog>
+  );
+}
+
+function Icon({ children, size = 16 }: { children: React.ReactNode; size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden className="shrink-0">
+      {children}
+    </svg>
+  );
+}
+
+const CALENDAR = (
+  <>
+    <rect x="3" y="5" width="18" height="16" rx="2" />
+    <path d="M3 10h18M8 3v4M16 3v4" />
+  </>
+);
+const ICONS = {
+  calendar: CALENDAR,
+  // A calendar with a × on the day
+  absence: (
+    <>
+      {CALENDAR}
+      <path d="m10 13.5 4 4M14 13.5l-4 4" />
+    </>
+  ),
+  // Two arrows swapping
+  swap: <path d="M4 8h14l-3-3M20 16H6l3 3" />,
+  // A person, and an arrow handing over to the right
+  takeover: (
+    <>
+      <circle cx="9" cy="8" r="4" />
+      <path d="M2 21a7 7 0 0 1 12-5M14 19h8M19 16l3 3-3 3" />
+    </>
+  ),
+};
+
+/**
+ * The Roster page's menus. A calendar button for editors: a new roster, or (the lead) an ad-hoc
+ * session or a broadcast. `forMember`: everyone's + button, with New absence, New swap and New
+ * takeover (of their `services`; left out, they're loaded when the menu opens). Editors get both.
+ * `bar`: the + of the phone's top bar (a bare icon at the left, its menu opening from there).
+ */
+export function NewMenu({
+  isLead,
+  teamConfig,
+  forMember = false,
+  services: given,
+  canSwap = true,
+  bar = false,
+}: {
+  isLead: boolean;
+  teamConfig?: TeamConfig;
+  forMember?: boolean;
+  services?: SwapService[];
+  /** false: only New absence (they can't see the roster). */
+  canSwap?: boolean;
+  bar?: boolean;
+}) {
+  const [loaded, setLoaded] = useState<SwapService[] | null>(null);
+  const services = given ?? loaded;
   const [open, setOpen] = useState(false);
   const [adhoc, setAdhoc] = useState(false);
   const [broadcast, setBroadcast] = useState(false);
+  const [swap, setSwap] = useState<"swap" | "takeover" | null>(null);
+  const [absence, setAbsence] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!open) return;
@@ -228,20 +419,73 @@ export function NewMenu({ isLead, teamConfig }: { isLead: boolean; teamConfig?: 
     <div ref={ref} className="relative">
       <button
         type="button"
-        aria-label="New"
+        aria-label={forMember ? "New request" : "New roster or session"}
         aria-haspopup="menu"
         aria-expanded={open}
-        onClick={() => setOpen((o) => !o)}
-        className="inline-flex h-10 w-10 items-center justify-center rounded-lg bg-ink text-xl font-medium leading-none text-ink-foreground hover:bg-ink/90"
+        onClick={() => {
+          setOpen((o) => !o);
+          // Fresh each time it opens: they may have handed a service over since.
+          if (!open && forMember && !given && canSwap) mySwapServices().then(setLoaded, () => setLoaded([]));
+        }}
+        className={
+          bar
+            ? "-ml-2 flex h-10 w-10 items-center justify-center rounded-full hover:bg-foreground/5"
+            : "inline-flex h-10 w-10 items-center justify-center rounded-lg bg-ink text-xl font-medium leading-none text-ink-foreground hover:bg-ink/90"
+        }
       >
-        +
+        {bar ? <PlusIcon /> : forMember ? "+" : <Icon size={18}>{ICONS.calendar}</Icon>}
       </button>
       {open && (
-        <div role="menu" className="absolute right-0 z-30 mt-2 w-48 overflow-hidden rounded-xl border border-border bg-surface py-1 shadow-lg">
-          <Link role="menuitem" href="/roster/new" className="block px-4 py-2.5 text-sm hover:bg-background">
-            + New roster
-          </Link>
-          {isLead && (
+        <div role="menu" className={`absolute z-30 mt-2 w-48 overflow-hidden rounded-xl border border-border bg-surface py-1 shadow-lg ${bar ? "left-0" : "right-0"}`}>
+          {forMember ? (
+            <>
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setOpen(false);
+                  setAbsence(true);
+                }}
+                className="flex w-full items-center gap-3 px-4 py-2.5 text-left text-sm hover:bg-background"
+              >
+                <Icon>{ICONS.absence}</Icon>
+                New absence
+              </button>
+              {canSwap && (
+                <>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setOpen(false);
+                      setSwap("swap");
+                    }}
+                    className="flex w-full items-center gap-3 px-4 py-2.5 text-left text-sm hover:bg-background"
+                  >
+                    <Icon>{ICONS.swap}</Icon>
+                    New swap
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setOpen(false);
+                      setSwap("takeover");
+                    }}
+                    className="flex w-full items-center gap-3 px-4 py-2.5 text-left text-sm hover:bg-background"
+                  >
+                    <Icon>{ICONS.takeover}</Icon>
+                    New takeover
+                  </button>
+                </>
+              )}
+            </>
+          ) : (
+            <Link role="menuitem" href="/roster/new" className="block px-4 py-2.5 text-sm hover:bg-background">
+              + New roster
+            </Link>
+          )}
+          {isLead && !forMember && (
             <button
               type="button"
               role="menuitem"
@@ -254,7 +498,7 @@ export function NewMenu({ isLead, teamConfig }: { isLead: boolean; teamConfig?: 
               + New ad-hoc
             </button>
           )}
-          {isLead && (
+          {isLead && !forMember && (
             <>
               {/* Rosters above, messages below. */}
               <div role="separator" className="my-1 border-t border-border" />
@@ -275,6 +519,8 @@ export function NewMenu({ isLead, teamConfig }: { isLead: boolean; teamConfig?: 
       )}
       {adhoc && <AdhocDialog onClose={() => setAdhoc(false)} teamConfig={teamConfig} />}
       {broadcast && <NewBroadcastDialog onClose={() => setBroadcast(false)} />}
+      {swap && <NewSwapDialog services={services} takeover={swap === "takeover"} onClose={() => setSwap(null)} />}
+      {absence && <NewAbsenceDialog onClose={() => setAbsence(false)} />}
     </div>
   );
 }

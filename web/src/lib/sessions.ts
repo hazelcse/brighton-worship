@@ -5,6 +5,7 @@ import { CACHE_LIFE, SONGS_TAG } from "@/lib/cache-tags";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { ROLE_LABEL, addDays, defaultRehearsalTime, defaultStartTime, hhmm, todayYmd } from "@/lib/roster";
 import type { ReminderSession } from "@/lib/reminder";
+import { cleanPersonalBand, type PersonalBandMember } from "@/lib/personal-session";
 import { LOCK_STALE_MS, cleanSheet, keyLabel, partCues, type BuildStage, type PartCue, type PlanLink, type PlanSection, type PlanStatus, type SeqStep, type SongType } from "@/lib/session-plan";
 import type { CurrentUser } from "@/lib/auth";
 import { sheetKeysFor } from "@/lib/session-songsheets";
@@ -23,7 +24,7 @@ const WL = "worship leader";
 
 type Db = ReturnType<typeof createAdminClient>;
 
-export type RosterSessionInfo = { id: string; date: string; name: string; kind: string };
+export type RosterSessionInfo = { id: string; date: string; name: string; kind: string; ministry: string };
 
 /**
  * The developer account (in its own view, not viewing as root, a group or a person) can build and
@@ -45,6 +46,7 @@ export type BuildableSession = RosterSessionInfo & {
 
 export type UpcomingPlan = {
   id: string;
+  rosterSessionId: string;
   date: string;
   name: string;
   songs: { title: string; key: string | null }[];
@@ -69,12 +71,12 @@ const upcomingPublishedSessions = cache(async (teamId: string): Promise<Map<stri
   if (!ids.length) return new Map();
   const { data } = await db
     .from("roster_sessions")
-    .select("id, date, name, kind")
+    .select("id, date, name, kind, ministry")
     .in("roster_id", ids)
     .eq("cancelled", false)
     .gte("date", todayYmd())
     .order("date");
-  return new Map((data ?? []).map((s) => [s.id, { id: s.id, date: s.date, name: s.name, kind: s.kind ?? "custom" }]));
+  return new Map((data ?? []).map((s) => [s.id, { id: s.id, date: s.date, name: s.name, kind: s.kind ?? "custom", ministry: s.ministry ?? "any" }]));
 });
 
 /** Sessions the person serves on and has confirmed (accepted), with their role. */
@@ -95,18 +97,18 @@ export function lockIsLive(lockedAt: string | null): boolean {
 
 /**
  * Upcoming sessions the person leads worship at and has confirmed, with how far each plan has got.
- * Also how many they lead but haven't confirmed yet (those can't be built until they do).
+ * Also the ones they lead but haven't confirmed yet (those can't be built until they do), soonest first.
  */
 export function loadBuildableSessions(
   userId: string,
   teamId: string,
   { all = false }: { all?: boolean } = {},
-): Promise<{ sessions: BuildableSession[]; unconfirmed: number }> {
+): Promise<{ sessions: BuildableSession[]; unconfirmed: RosterSessionInfo[] }> {
   return buildableSessions(userId, all, teamId);
 }
 
 /** Once per request per person: the Sessions page and the nav's publish reminder both need it. */
-const buildableSessions = cache(async (userId: string, all: boolean, teamId: string): Promise<{ sessions: BuildableSession[]; unconfirmed: number }> => {
+const buildableSessions = cache(async (userId: string, all: boolean, teamId: string): Promise<{ sessions: BuildableSession[]; unconfirmed: RosterSessionInfo[] }> => {
   const db = createAdminClient();
   const [sessions, confirmed, { data: mine }] = await Promise.all([
     upcomingPublishedSessions(teamId),
@@ -117,7 +119,12 @@ const buildableSessions = cache(async (userId: string, all: boolean, teamId: str
   const mineConfirmed = new Set(leading.filter((id) => confirmed.get(id) === WL));
   // The developer gets every upcoming session; everyone else, the ones they lead and have confirmed.
   const ids = all ? [...sessions.keys()] : [...mineConfirmed];
-  const unconfirmed = all ? 0 : leading.length - ids.length;
+  const unconfirmed = all
+    ? []
+    : leading
+        .filter((id) => !mineConfirmed.has(id))
+        .map((id) => sessions.get(id)!)
+        .sort((a, b) => a.date.localeCompare(b.date) || a.name.localeCompare(b.name));
   if (!ids.length) return { sessions: [], unconfirmed };
 
   const [{ data: leaders }, { data: plans }] = await Promise.all([
@@ -149,6 +156,17 @@ const buildableSessions = cache(async (userId: string, all: boolean, teamId: str
   };
 });
 
+/** The worship leaders' names on each of these roster sessions, keyed by session id. */
+export async function loadWorshipLeaders(sessionIds: string[]): Promise<Map<string, string[]>> {
+  const out = new Map<string, string[]>();
+  if (!sessionIds.length) return out;
+  const db = createAdminClient();
+  const { data } = await db.from("roster_assignments").select("session_id, member_id").in("session_id", sessionIds).eq("role", WL);
+  const people = await names(db, [...new Set((data ?? []).map((a) => a.member_id))]);
+  for (const a of data ?? []) out.set(a.session_id, [...(out.get(a.session_id) ?? []), people.get(a.member_id) ?? "Someone"]);
+  return out;
+}
+
 /** How long before a session its worship leaders are reminded to publish the plan. */
 export const PUBLISH_REMINDER_DAYS = 14;
 
@@ -178,7 +196,7 @@ export const loadPublishDue = cache(async (userId: string, teamId: string): Prom
       date: s.date,
       name: s.name,
       stage: s.stage,
-      href: s.planId ? `/sessions/${s.planId}` : `/sessions/build#session-${s.id}`,
+      href: s.planId ? `/sessions/${s.planId}` : `/sessions#session-${s.id}`,
     }));
 });
 
@@ -225,6 +243,7 @@ export async function loadUpcomingPlans(
       const revised = !draft && builds(s.id) && Boolean(p.draft_updated_at);
       return {
         id: p.id,
+        rosterSessionId: s.id,
         date: s.date,
         name: s.name,
         songs,
@@ -237,6 +256,34 @@ export async function loadUpcomingPlans(
     .sort((a, b) => a.date.localeCompare(b.date) || a.name.localeCompare(b.name));
 }
 
+/** A personal session's card. `sharedBy`: who shared it with the viewer (null: it's the viewer's own). */
+export type PersonalCard = { id: string; name: string; songs: { title: string; key: string | null }[]; sharedBy: string | null };
+
+/** The viewer's own (personal) sessions and the ones shared with them, latest changed first. */
+export async function loadPersonalSessions(userId: string): Promise<PersonalCard[]> {
+  const db = createAdminClient();
+  const { data: shares } = await db.from("worship_session_shares").select("session_id").eq("member_id", userId);
+  const sharedIds = (shares ?? []).map((s) => s.session_id as string);
+  const { data, error } = await db
+    .from("worship_sessions")
+    .select("id, owner_id, service_name, worship_session_sections(position, worship_session_items(position, kind, title, key, transpose_to))")
+    .or(`owner_id.eq.${userId}${sharedIds.length ? `,id.in.(${sharedIds.join(",")})` : ""}`)
+    .order("updated_at", { ascending: false });
+  if (error) throw error;
+  const owners = await names(db, [...new Set((data ?? []).map((p) => p.owner_id as string).filter((o) => o !== userId))]);
+  type Sec = { position: number; worship_session_items: { position: number; kind: string; title: string; key: string | null; transpose_to: string | null }[] };
+  return (data ?? []).map((p) => ({
+    id: p.id as string,
+    name: p.service_name as string,
+    sharedBy: p.owner_id === userId ? null : (owners.get(p.owner_id as string) ?? "Someone"),
+    songs: ((p.worship_session_sections ?? []) as Sec[])
+      .sort((a, b) => a.position - b.position)
+      .flatMap((sec) => [...sec.worship_session_items].sort((a, b) => a.position - b.position))
+      .filter((i) => i.kind === "song" && i.title)
+      .map((i) => ({ title: i.title, key: keyLabel(i.key, i.transpose_to) })),
+  }));
+}
+
 export type Access = {
   /** A confirmed worship leader of this session: may edit. */
   canEdit: boolean;
@@ -246,8 +293,18 @@ export type Access = {
 /** What this person may do with a session plan. */
 export async function sessionAccess(
   user: Pick<CurrentUser, "id" | "isLead" | "isDeveloper" | "viewAs" | "can" | "team"> & { isRoot?: boolean },
-  plan: { roster_session_id: string | null; status: string },
+  plan: { id: string; roster_session_id: string | null; status: string; owner_id: string | null },
 ): Promise<Access> {
+  // A personal session is its owner's and the people's they share it with (who edit it too, worship
+  // leader or not): not even root sees it.
+  if (plan.owner_id) {
+    let allowed = plan.owner_id === user.id;
+    if (!allowed) {
+      const { data } = await createAdminClient().from("worship_session_shares").select("session_id").eq("session_id", plan.id).eq("member_id", user.id).maybeSingle();
+      allowed = Boolean(data);
+    }
+    return { canEdit: allowed, canView: allowed };
+  }
   // Root sees every team's plans, whichever team (if any) it last opened. Like a lead, it looks
   // but doesn't edit: that's the session's worship leaders.
   if (user.isRoot) return { canEdit: false, canView: true };
@@ -291,7 +348,10 @@ export type BandMember = { id: string; name: string; role: string; also: string[
 
 export type Workbench = {
   id: string;
-  date: string;
+  /** Someone's own session (no date, not on a roster, no publishing), with its typed-in band; `mine`: the viewer made it. null: a rostered one. */
+  personal: { band: PersonalBandMember[]; mine: boolean } | null;
+  /** null: a personal session. */
+  date: string | null;
   service: string;
   serviceName: string;
   status: PlanStatus;
@@ -386,7 +446,7 @@ export async function loadWorkbench(id: string, userId: string, { withRevision =
   const { data: s } = await db
     .from("worship_sessions")
     .select(
-      "id, date, service, service_name, roster_session_id, status, locked_by, locked_at, updated_at, updated_by, links, draft_plan, draft_links, draft_updated_at, draft_updated_by, worship_session_sections(id, name, position, worship_session_items(id, position, kind, song_id, lead_id, title, type, bpm, key, transpose_to, artist, sequence, custom_elements, links, notes, sheet))",
+      "id, date, service, service_name, owner_id, personal_band, roster_session_id, status, locked_by, locked_at, updated_at, updated_by, links, draft_plan, draft_links, draft_updated_at, draft_updated_by, worship_session_sections(id, name, position, worship_session_items(id, position, kind, song_id, lead_id, title, type, bpm, key, transpose_to, artist, sequence, custom_elements, links, notes, sheet))",
     )
     .eq("id", id)
     .maybeSingle();
@@ -438,7 +498,8 @@ export async function loadWorkbench(id: string, userId: string, { withRevision =
 
   const workbench: Workbench = {
     id: s.id,
-    date: s.date,
+    personal: s.owner_id ? { band: cleanPersonalBand(s.personal_band), mine: s.owner_id === userId } : null,
+    date: (s.date as string | null) ?? null,
     service: s.service,
     serviceName: s.service_name,
     status: s.status as PlanStatus,
@@ -488,7 +549,7 @@ export async function loadWorkbench(id: string, userId: string, { withRevision =
     updatedAt: s.updated_at,
     updatedBy: s.updated_by ? (people.get(s.updated_by) ?? null) : null,
   };
-  return { workbench, rosterSessionId: s.roster_session_id as string | null };
+  return { workbench, rosterSessionId: s.roster_session_id as string | null, ownerId: s.owner_id as string | null };
 }
 
 export type BankSong = {
@@ -568,6 +629,8 @@ export type NextSession = SessionDetail & {
   role: string;
   /** One of the viewer's later sessions whose rehearsal is tomorrow, if any (for the reminder). */
   rehearsalTomorrow: ReminderSession | null;
+  /** They lead it and have confirmed: its plan's draft, while it isn't published (null: not started). */
+  draftId: string | null;
 };
 
 /** The soonest session (today or later) on a published roster that the person is rostered on. */
@@ -596,10 +659,15 @@ export async function loadNextSession(userId: string, teamId: string): Promise<N
       .limit(1),
   ]);
   if (!detail) return null;
+  const { data: draft } =
+    next.role === "worship leader" && detail.serveStatus === "accepted" && !detail.plan
+      ? await db.from("worship_sessions").select("id").eq("roster_session_id", next.id).maybeSingle()
+      : { data: null };
   const r = rehearsing?.[0];
   return {
     ...detail,
     role: next.role,
+    draftId: (draft?.id as string | undefined) ?? null,
     rehearsalTomorrow: r
       ? { date: r.date, name: r.name, kind: r.kind ?? "custom", rehearsal: r.rehearsal_date, startTime: r.start_time, rehearsalTime: r.rehearsal_time }
       : null,
@@ -771,6 +839,9 @@ export type MyService = {
   rosterSessionId: string;
   date: string;
   name: string;
+  /** The session's kind (em_sunday, saturday…, or custom) and ministry (em, cm or any): the phone list's badge. */
+  kind: string;
+  ministry: string;
   /** In role order (WL, vocalists, then the instruments). */
   band: BandMember[];
   /** Youth Worship's pre-service and ministry time, from the band (session-extras.ts); empty for other sessions. */
@@ -824,6 +895,8 @@ export async function loadMyServices(userId: string, teamId: string): Promise<My
         rosterSessionId: id,
         date: s.date,
         name: s.name,
+        kind: s.kind,
+        ministry: s.ministry,
         // A crew doesn't open the worship team's plans.
         planId: crew ? null : (planFor.get(id) ?? null),
         band: members,

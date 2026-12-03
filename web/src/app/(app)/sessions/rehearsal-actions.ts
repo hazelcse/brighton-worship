@@ -48,7 +48,7 @@ async function signedIn(): Promise<CurrentUser> {
 
 /** The roster session behind a plan, after checking the viewer is one of its worship leaders. */
 async function leadersSession(db: Db, user: CurrentUser, planId: string) {
-  const { data: plan } = await db.from("worship_sessions").select("id, roster_session_id, status").eq("id", planId).maybeSingle();
+  const { data: plan } = await db.from("worship_sessions").select("id, roster_session_id, owner_id, status").eq("id", planId).maybeSingle();
   if (!plan) throw new Error("This session doesn't exist any more.");
   if (!(await sessionAccess(user, plan)).canEdit) throw new Error("Only this session's confirmed worship leaders can change its rehearsal.");
   if (!plan.roster_session_id) throw new Error("This session isn't on a roster, so it has no rehearsal.");

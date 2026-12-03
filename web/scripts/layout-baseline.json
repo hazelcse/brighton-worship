@@ -10,32 +10,38 @@
     {
       "name": "Page content area (every signed-in page)",
       "file": "web/src/app/(app)/layout.tsx",
-      "snippet": "<main className=\"mx-auto w-full max-w-page flex-1 px-4 py-6 sm:px-6 has-[[data-wide-page]]:max-w-[calc(50vw+31rem)]\">",
-      "means": "max 992px wide (roster editor, Tracking and the session workbench, which render <WidePage />: max (window + 992px) / 2, edges halfway between the nav edges and the window edges); 16px side padding on phones, 24px from 640px up; 24px top and bottom"
+      "snippet": "<main className=\"mx-auto w-full max-w-page flex-1 px-4 pt-6 pb-[calc(1.5rem+var(--bottom-nav))] sm:px-6 has-[[data-wide-page]]:max-w-[calc(50vw+31rem)] has-[[data-full-page]]:max-w-none\">",
+      "means": "max 992px wide (roster editor, Tracking and the session workbench, which render <WidePage />: max (window + 992px) / 2, edges halfway between the nav edges and the window edges); 16px side padding on phones, 24px from 640px up; 24px top and bottom (on phones the bottom also clears the 56px bottom bar); the song library (<WidePage full />) spans the whole window"
     },
     {
       "name": "Nav bar contents",
       "file": "web/src/components/app-nav.tsx",
-      "snippet": "<nav className=\"mx-auto flex h-14 max-w-page items-center gap-2 px-4 sm:px-6\" aria-label=\"Main\">",
-      "means": "56px tall; contents max 992px wide; 16px / 24px side padding; 8px between items"
+      "snippet": "<nav className=\"grid h-14 grid-cols-[1fr_auto_1fr] items-center gap-2 px-4 sm:px-6\" aria-label=\"Main\">",
+      "means": "56px tall; contents span the full window (brand left, links centred, inbox and profile right); 16px / 24px side padding; 8px between items"
     },
     {
       "name": "Nav bar while loading",
       "file": "web/src/components/app-nav.tsx",
-      "snippet": "<div className=\"mx-auto flex h-14 max-w-page items-center px-4 sm:px-6\">",
-      "means": "same size as the nav bar: 56px tall, max 992px, 16px / 24px padding"
+      "snippet": "<div className=\"flex h-14 items-center px-4 sm:px-6\">",
+      "means": "same size as the nav bar: 56px tall, full window, 16px / 24px padding"
     },
     {
-      "name": "Mobile sidebar",
-      "file": "web/src/components/app-nav.tsx",
-      "snippet": "w-72 max-w-[85vw]",
-      "means": "288px wide, never more than 85% of the screen"
+      "name": "Phone bottom bar",
+      "file": "web/src/components/bottom-nav.tsx",
+      "snippet": "<ul className=\"flex h-14 items-stretch px-1\">",
+      "means": "below 768px: 56px tall, black, fixed to the bottom; five equal slots (icon + name): up to 3 chosen pages either side of Pages (middle), then Profile"
+    },
+    {
+      "name": "Phone top bar",
+      "file": "web/src/components/bottom-nav.tsx",
+      "snippet": "<div className=\"grid h-14 grid-cols-[1fr_auto_1fr] items-center gap-2 px-4\">",
+      "means": "below 768px, landing page only: 56px tall, light; + left, team name centred, inbox right; 16px side padding"
     },
     {
       "name": "Roster landing page: whole page",
       "file": "web/src/app/(app)/roster/page.tsx",
-      "snippet": "<div className=\"flex min-h-[calc(100dvh-8.5rem)] flex-col gap-4\">",
-      "means": "fills the screen height minus 136px; 16px between sections"
+      "snippet": "<div className=\"flex min-h-[calc(100dvh-8.5rem-var(--bottom-nav))] flex-col gap-4\">",
+      "means": "fills the screen height minus 136px (and minus the bottom bar on phones); 16px between sections"
     },
     {
       "name": "Roster landing page: quarter cards row",
@@ -46,8 +52,8 @@
     {
       "name": "Roster landing page: this quarter's card",
       "file": "web/src/app/(app)/roster/page.tsx",
-      "snippet": "rounded-xl bg-ink px-4 py-3 text-ink-foreground transition hover:bg-ink/90 sm:max-w-xl",
-      "means": "max 576px wide from 640px up; 16px / 12px padding"
+      "snippet": "rounded-xl bg-ink px-4 h-10 sm:h-auto sm:py-3 text-ink-foreground transition hover:bg-ink/90 sm:max-w-xl",
+      "means": "max 576px wide from 640px up; 16px side padding; phones 40px tall (the + button's height), from 640px 12px top-bottom padding"
     },
     {
       "name": "Roster landing page: next quarter's card",
@@ -64,14 +70,14 @@
     {
       "name": "Song bank: search box",
       "file": "web/src/components/songs/song-gallery.tsx",
-      "snippet": "relative min-w-0 flex-1 md:min-w-40",
-      "means": "takes the space left on the row, never under 160px from 768px; shares the first row with the icon-only Filters button on phones"
+      "snippet": "relative min-w-0 flex-1 max-md:order-1 md:min-w-40",
+      "means": "takes the space left on the row, never under 160px from 768px; on phones shares the first row with the + only"
     },
     {
-      "name": "Song bank: filter button",
+      "name": "Song bank: filter icon in the search box",
       "file": "web/src/components/songs/song-gallery.tsx",
-      "snippet": "className=\"shrink-0 md:w-36\"",
-      "means": "144px wide from 768px; icon and arrow only on phones"
+      "snippet": "className=\"absolute right-1 top-1/2 z-30 -translate-y-1/2\"",
+      "means": "the Filters menu is a 32px icon inside the right end of the search box (orange while a filter is on), not a separate button"
     },
     {
       "name": "Song bank: missing from Drive button",
@@ -86,16 +92,10 @@
       "means": "Drive sync, Updates and + pinned to the right, never wrap"
     },
     {
-      "name": "Song bank: card grid",
+      "name": "Song bank: library table",
       "file": "web/src/components/songs/song-gallery.tsx",
-      "snippet": "grid grid-cols-1 gap-3 min-[420px]:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4",
-      "means": "same as the Team page: 4 cards per row from 1280px, 3 from 1024px, 2 from 420px"
-    },
-    {
-      "name": "Song bank: card grid while loading",
-      "file": "web/src/app/(app)/songs/page.tsx",
-      "snippet": "grid grid-cols-1 gap-3 min-[420px]:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4",
-      "means": "same grid as the loaded cards"
+      "snippet": "<div className=\"-mx-4 border-y border-border bg-surface sm:-mx-6\">",
+      "means": "the songs table runs edge to edge of the window (out through the page padding), lines above and below only"
     },
     {
       "name": "Song bank: Drive sync time hidden under 1024px",

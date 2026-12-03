@@ -11,7 +11,8 @@ folder shared with the service account's email. DRIVE_FOLDER_ID is the folder's 
 What a sync does, for every .docx and Google Doc in the folder (and its subfolders):
   * unchanged since last time            -> skipped
   * new                                   -> stored and scanned like an upload; becomes a song
-                                             (or replaces the sheet of a song with the same title,
+                                             (or replaces the sheet of a song with the same title
+                                             and artist,
                                              unless that song already has a file in the folder:
                                              then it's linked as a duplicate, see below)
   * changed                               -> replaces the sheet of the song it became before
@@ -173,7 +174,7 @@ def _import(db: Client, name: str, data: bytes, song_id: str | None, how: str | 
         # Its scanned copy was already let go (one songsheet per song); the song keeps its sheet.
         return {"status": "duplicate", "song_id": result["song_id"], "title": result.get("title")}
     if result["status"] == "exists":
-        # A song with this title is already in the library: Drive is now its source, so its sheet is replaced.
+        # A song with this title and artist is already in the library: Drive is now its source, so its sheet is replaced.
         version_id, _ = ingest.create_version(db, name, data, None)
         result = ingest.process_version(db, version_id, result["song_id"], source="drive",
                                         how=how or "added to Drive for an existing song")

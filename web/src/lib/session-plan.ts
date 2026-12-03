@@ -162,6 +162,8 @@ export function defaultPlan(service: string): PlanSection[] {
       return [section("Main Set", 3)];
     case "em_pnp":
       return [section("Set 1", 2), section("Set 2", 2)];
+    case "personal":
+      return [section("Main Set", 2)];
     default:
       return [section("Main Set", 4)];
   }
@@ -316,7 +318,7 @@ const CREW_COLORS: Record<string, string> = {
 export const roleColor = (role: string) => SINGER_COLORS[role] ?? partInfo(role)?.color ?? CREW_COLORS[role] ?? null;
 
 /** An instrument's colour, see-through: the tint behind its cards. */
-export const partTint = (color: string) => `${color}26`;
+export const partTint = (color: string) => `color-mix(in srgb, ${color} var(--part-tint), transparent)`; // 15%, stronger in dark mode (globals.css)
 
 /** A song where the worship leader wants more of one instrument, and the steps where they do. */
 export type PartCue = { title: string; steps: string[] };

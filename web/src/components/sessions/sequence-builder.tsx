@@ -7,8 +7,10 @@ import { backspaceAtStart, barIndex, fieldText, insertAtCursor, neighbour, split
 import { PART_ROLES, SUGGESTED_ELEMENTS, looseParts, SUGGESTED_TAGS, copySteps, insertElement, isLongComment, partInfo, partsPlayedBy, partTint, stepLabel, type SeqStep } from "@/lib/session-plan";
 
 // The sequence's steps: small (24px, 12px text), fully rounded, with a very light amber tint.
-const chipBase = "inline-flex h-6 items-center gap-1 whitespace-nowrap rounded-full border px-2 text-xs";
-const smallBtn = "rounded-md border border-border px-2 py-1 text-xs font-medium hover:border-accent hover:text-accent disabled:opacity-40";
+// The elements in a sequence: plain 13px text (no pill), on a 28px line.
+const chipBase = "inline-flex h-7 items-center gap-1 whitespace-nowrap px-0.5 text-[13px]";
+// Small pills: Add, the presets, Clear.
+const smallBtn = "rounded-full border border-border px-2.5 py-0.5 text-[11px] font-medium hover:border-accent hover:text-accent disabled:opacity-40";
 const noSubscribe = () => () => {};
 
 /**
@@ -19,7 +21,7 @@ const noSubscribe = () => () => {};
  * being composed, which a keydown check would skip), and holds it back while a Chinese or Japanese
  * keyboard is still choosing characters. It also keeps Enter from saving the Details form.
  */
-function useEnterToAdd(onEnter: () => void): { formId: string; form: ReactNode } {
+export function useEnterToAdd(onEnter: () => void): { formId: string; form: ReactNode } {
   const formId = `add-${useId().replace(/:/g, "")}`;
   const mounted = useSyncExternalStore(noSubscribe, () => true, () => false);
   const form = mounted
@@ -39,6 +41,55 @@ function useEnterToAdd(onEnter: () => void): { formId: string; form: ReactNode }
     : null;
   return { formId, form };
 }
+/**
+ * The "Bring out" instrument list: a tick box per instrument in its own colour, the ticked ones
+ * tinted, and Clear at the bottom when any are ticked. In the step builder's Link dropdown, and in
+ * the plain-text sequence's popover for a selection.
+ */
+export function PartsMenuBody({ selected, onToggle, onClear }: { selected: string[]; onToggle: (role: string) => void; onClear: () => void }) {
+  const ROW = 34;
+  const linked = PART_ROLES.filter((p) => selected.includes(p.role));
+  return (
+    <>
+    <p className="px-3 pb-1 pt-2.5 text-[11px] font-semibold uppercase tracking-wider text-muted">Bring out</p>
+    <div className="px-1 pb-1">
+      {PART_ROLES.map((p) => {
+        const on = selected.includes(p.role);
+        return (
+          <label
+            key={p.role}
+            className="flex cursor-pointer items-center gap-2.5 rounded-lg px-2 text-sm transition-colors hover:bg-background"
+            style={{ height: ROW, background: on ? partTint(p.color) : undefined }}
+          >
+            <input type="checkbox" checked={on} onChange={() => onToggle(p.role)} className="peer sr-only" />
+            {/* A tick box in the instrument's own colour. */}
+            <span
+              aria-hidden
+              className="flex size-4 shrink-0 items-center justify-center rounded-[5px] border-2 peer-focus-visible:ring-2 peer-focus-visible:ring-accent/40"
+              style={{ borderColor: p.color, background: on ? p.color : "transparent" }}
+            >
+              {on && (
+                <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M5 12.5 10 17 19 7" />
+                </svg>
+              )}
+            </span>
+            <span className={on ? "font-medium" : ""} style={on ? { color: p.color } : undefined}>
+              {p.label}
+            </span>
+          </label>
+        );
+      })}
+    </div>
+    {linked.length > 0 && (
+      <button type="button" onClick={onClear} className="w-full border-t border-border px-3 py-2 text-left text-xs text-muted hover:bg-background hover:text-foreground">
+        Clear
+      </button>
+    )}
+    </>
+  );
+}
+
 /**
  * The step's "Link:" instruments as a dropdown. The button shows the linked ones as pills in their
  * colours (or a dashed "Choose instruments"); the menu lists every instrument with a tick box in
@@ -96,41 +147,7 @@ function LinkSelect({ selected, onToggle, onClear }: { selected: string[]; onTog
             style={{ left: at.left, top: at.top }}
             className="fixed z-50 w-56 overflow-hidden rounded-xl border border-border bg-surface shadow-xl"
           >
-            <p className="px-3 pb-1 pt-2.5 text-[11px] font-semibold uppercase tracking-wider text-muted">Bring out</p>
-            <div className="px-1 pb-1">
-              {PART_ROLES.map((p) => {
-                const on = selected.includes(p.role);
-                return (
-                  <label
-                    key={p.role}
-                    className="flex cursor-pointer items-center gap-2.5 rounded-lg px-2 text-sm transition-colors hover:bg-background"
-                    style={{ height: ROW, background: on ? partTint(p.color) : undefined }}
-                  >
-                    <input type="checkbox" checked={on} onChange={() => onToggle(p.role)} className="peer sr-only" />
-                    {/* A tick box in the instrument's own colour. */}
-                    <span
-                      aria-hidden
-                      className="flex size-4 shrink-0 items-center justify-center rounded-[5px] border-2 peer-focus-visible:ring-2 peer-focus-visible:ring-accent/40"
-                      style={{ borderColor: p.color, background: on ? p.color : "transparent" }}
-                    >
-                      {on && (
-                        <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round">
-                          <path d="M5 12.5 10 17 19 7" />
-                        </svg>
-                      )}
-                    </span>
-                    <span className={on ? "font-medium" : ""} style={on ? { color: p.color } : undefined}>
-                      {p.label}
-                    </span>
-                  </label>
-                );
-              })}
-            </div>
-            {linked.length > 0 && (
-              <button type="button" onClick={onClear} className="w-full border-t border-border px-3 py-2 text-left text-xs text-muted hover:bg-background hover:text-foreground">
-                Clear
-              </button>
-            )}
+            <PartsMenuBody selected={selected} onToggle={onToggle} onClear={onClear} />
           </div>,
           document.body,
         )}
@@ -197,18 +214,18 @@ export function groupElements(names: string[]): { label: string; members: string
 // Light amber, like the app's other amber touches (the "unpublished changes" pill, notices).
 // Solid border: on the songsheet; dashed: suggested or added for this session.
 const elementBtn = (solid: boolean) =>
-  `rounded-lg border border-orange-300/80 bg-amber-50 px-2.5 py-1 text-sm text-amber-900 hover:border-orange-400 hover:bg-amber-100 ${solid ? "" : "border-dashed"}`;
+  `rounded-full border border-orange-300/80 bg-amber-50 px-2.5 py-0.5 text-xs text-amber-900 hover:border-orange-400 hover:bg-amber-100 ${solid ? "" : "border-dashed"}`;
 
 /**
  * One element button. With one name, a click adds it. With several (a group), it looks the same
  * plus a tiny ▾, and a click opens a menu of the names as plain words; picking one adds it.
  */
-function ElementButton({ label, members, scanned, onAdd }: { label: string; members: string[]; scanned: string[]; onAdd: (name: string) => void }) {
+export function ElementButton({ label, members, scanned, onAdd }: { label: string; members: string[]; scanned: string[]; onAdd: (name: string) => void }) {
   const { at, open, buttonRef, menuRef, toggleOpen, close } = usePopover(176, members.length * 32 + 8);
   if (members.length === 1) {
     return (
       <button type="button" onClick={() => onAdd(members[0])} className={elementBtn(scanned.includes(members[0]))}>
-        + {members[0]}
+        {members[0]}
       </button>
     );
   }
@@ -222,7 +239,7 @@ function ElementButton({ label, members, scanned, onAdd }: { label: string; memb
         onClick={toggleOpen}
         className={`${elementBtn(members.some((m) => scanned.includes(m)))} inline-flex items-center gap-1`}
       >
-        + {label}
+        {label}
         {/* Tiny ▾: there's more than one to pick from. */}
         <svg width="8" height="8" viewBox="0 0 10 10" aria-hidden className="opacity-70">
           <path d="M1 3h8L5 8z" fill="currentColor" />
@@ -260,29 +277,37 @@ function ElementButton({ label, members, scanned, onAdd }: { label: string; memb
 }
 
 const input =
-  "h-8 rounded-md border border-border bg-surface px-2 text-sm outline-none focus:border-accent focus:ring-2 focus:ring-accent/20";
+  "h-7 rounded-full border border-border bg-surface px-3 text-xs outline-none focus:border-accent focus:ring-2 focus:ring-accent/20";
 
 /** A sequence, read-only: Verse 1 x2 → Chorus (High) → ... `highlight`: the viewer's instrument. */
 /**
  * A sequence to read, like a chord chart: || Intro | Verse | Chorus x2 (High) [Drums] | End ||.
  * Each linked instrument is a badge in its colour (as in the builder); the viewer's own is filled.
  */
-export function SequenceView({ steps: all, highlight }: { steps: SeqStep[]; highlight?: string | null }) {
+/**
+ * compact (the song page's Details, 2 Dec 2026, at the owner's request): 12px and spaced like it was
+ * typed out: one narrow space either side of a bar, "||" drawn tight, "x2" right after the element.
+ * The instrument badges look the same either way.
+ */
+export function SequenceView({ steps: all, highlight, compact = false }: { steps: SeqStep[]; highlight?: string | null; compact?: boolean }) {
   // Loose text (before the first bar, after the last) reads as a note outside the bars.
   const { head, body: steps, tail } = looseParts(all);
-  if (!all.length) return <p className="text-sm text-muted">No sequence yet.</p>;
+  if (!all.length) return <p className={`${compact ? "text-xs" : "text-sm"} text-muted`}>No sequence yet.</p>;
   const loose = (s: SeqStep) => (
     <li className="text-xs text-muted">
       <SlantWords text={s.name} />
     </li>
   );
   const bar = (double: boolean) => (
-    <span aria-hidden className="select-none font-light text-muted">
+    <span aria-hidden className={`select-none font-light text-muted ${compact && double ? "tracking-[-0.35em] pr-[0.35em]" : ""}`}>
       {double ? "||" : "|"}
     </span>
   );
   return (
-    <ol aria-label="Sequence" className="flex flex-wrap items-baseline gap-x-2 gap-y-1.5 leading-6">
+    <ol
+      aria-label="Sequence"
+      className={`flex flex-wrap items-baseline ${compact ? "gap-x-1 gap-y-1 text-xs leading-5" : "gap-x-2 gap-y-1.5 leading-6"}`}
+    >
       {head && loose(head)}
       {steps.map((s, i) => {
         const parts = (s.parts ?? []).map((r) => partInfo(r)).filter((p) => p !== undefined);
@@ -294,7 +319,7 @@ export function SequenceView({ steps: all, highlight }: { steps: SeqStep[]; high
           <Fragment key={s.id}>
             {long && i > 0 && <LineBreak />}
             {/* A step keeps its bar (and the closing ||) with it when the line wraps. */}
-            <li className="inline-flex min-w-0 max-w-full items-baseline gap-x-2">
+            <li className={`inline-flex min-w-0 max-w-full items-baseline ${compact ? "gap-x-1" : "gap-x-2"}`}>
               {bar(i === 0)}
               <span className="min-w-0">
                 {/* Text before the element (between the bar and it), then the element; free text alone. */}
@@ -303,8 +328,13 @@ export function SequenceView({ steps: all, highlight }: { steps: SeqStep[]; high
                     <SlantWords text={s.before} />
                   </span>
                 )}
-                <span className={s.free ? "text-[13px]" : "font-medium"}>{s.free ? <FreeText text={s.name} /> : s.name}</span>
-                {s.repeat > 1 && <span className="font-semibold text-accent"> x{s.repeat}</span>}
+                <span className={s.free ? (compact ? "" : "text-[13px]") : "font-medium"}>{s.free ? <FreeText text={s.name} /> : s.name}</span>
+                {s.repeat > 1 &&
+                  (compact ? (
+                    <span className="ml-0.5 font-semibold text-accent">x{s.repeat}</span>
+                  ) : (
+                    <span className="font-semibold text-accent"> x{s.repeat}</span>
+                  ))}
                 {s.tags.length > 0 && <span className="text-muted"> ({s.tags.join(", ")})</span>}
                 {parts.map((p) => {
                   const mine = partsPlayedBy(highlight).includes(p.role);
@@ -466,7 +496,7 @@ function TextField({
   }, [editing, onCursor]);
 
   // Notes and free text the same size (13px); notes stay muted and slanted.
-  const tone = plain ? "text-[13px] text-foreground" : "text-[13px] text-muted";
+  const tone = plain ? "text-xs text-foreground" : "text-xs text-muted";
   if (editing) {
     return (
       // Its own key: the browser has edited this span's text, so React must not reuse it for the
@@ -512,7 +542,7 @@ function TextField({
       const k = caret - p.from;
       return [
         piece(p.text.slice(0, k), p.note, `${p.from}a`),
-        <span key="caret" aria-hidden className="inline-block h-4 w-px align-[-3px] bg-foreground [animation:seq-caret_1.06s_steps(1)_infinite]" />,
+        <span key="caret" aria-hidden className="inline-block h-[1.15em] w-px align-[-0.2em] bg-foreground [animation:seq-caret_1.06s_steps(1)_infinite]" />,
         piece(p.text.slice(k), p.note, `${p.from}b`),
       ];
     });
@@ -535,7 +565,7 @@ function TextField({
     >
       {words(caretAt)}
       {/* Empty text with the cursor in it: just the cursor. */}
-      {caretAt !== null && !value && <span aria-hidden className="inline-block h-4 w-px align-[-3px] bg-foreground [animation:seq-caret_1.06s_steps(1)_infinite]" />}
+      {caretAt !== null && !value && <span aria-hidden className="inline-block h-[1.15em] w-px align-[-0.2em] bg-foreground [animation:seq-caret_1.06s_steps(1)_infinite]" />}
     </span>
   );
 }
@@ -573,14 +603,15 @@ function StepChip({ step, active, onClick }: { step: SeqStep; active?: boolean; 
       {step.tags.length > 0 && <span className="text-muted">({step.tags.join(", ")})</span>}
     </>
   );
-  if (!onClick) return <span className={`${chipBase} border-border bg-amber-50/60`}>{body}</span>;
+  if (!onClick) return <span className={chipBase}>{body}</span>;
   return (
     <button
       type="button"
       onClick={onClick}
       aria-pressed={active}
       aria-label={`${stepLabel(step)}: edit`}
-      className={`${chipBase} ${active ? "border-accent bg-amber-100/80" : "border-accent/45 bg-amber-50/60 hover:border-accent/70"}`}
+      // Being edited: accent and underlined (there's no pill to light up).
+      className={`${chipBase} rounded-sm ${active ? "text-accent underline decoration-2 underline-offset-4" : "hover:text-accent"}`}
     >
       {body}
     </button>
@@ -616,6 +647,8 @@ export function SequenceBuilder({
   const [caret, setCaret] = useState(steps.length);
   const [activeId, setActiveId] = useState<string | null>(null);
   const [ownElement, setOwnElement] = useState("");
+  /** The + pill after the elements has turned into a box for naming your own element. */
+  const [naming, setNaming] = useState(false);
   const [ownTag, setOwnTag] = useState("");
   // Gaps where elements can go: between the bars, never out among loose text (see looseParts).
   const gapMin = steps[0]?.loose === "start" ? 1 : 0;
@@ -709,6 +742,7 @@ export function SequenceBuilder({
     if (!palette.some((p) => p.toLowerCase() === name.toLowerCase())) onCustom([...custom, name]);
     add(palette.find((p) => p.toLowerCase() === name.toLowerCase()) ?? name);
     setOwnElement("");
+    setNaming(false);
   }
 
   const patch = (id: string, p: Partial<SeqStep>) => onChange(steps.map((s) => (s.id === id ? { ...s, ...p } : s)));
@@ -1075,21 +1109,23 @@ export function SequenceBuilder({
         }}
         aria-label={i === at ? "Insertion point" : `Insert here (position ${i + 1})`}
         title="Add elements here"
-        className="group inline-flex h-6 w-1.5 items-center justify-center align-middle"
+        // The first bar sits flush with the sequence's left edge (the "Sequence" label above).
+        className={`group inline-flex h-7 w-1.5 items-center align-middle ${i === 0 ? "justify-start" : "justify-center"}`}
       >
         {/* A "|" between elements, like a chord chart; the insertion point shows as the accent bar. */}
         {dropHere ? (
           <span className="h-5 w-1 rounded-full bg-accent" />
         ) : cursorHere ? (
-          // The "|" stays; the cursor blinks just after it.
-          <span className="flex items-center gap-0.5">
-            <span aria-hidden className="text-xs leading-none text-muted/70">
+          // The "|" stays; the cursor blinks 1px after it, the same height and line as the bar (like
+          // a text cursor after a typed "|").
+          <span className="flex items-center text-[13px]">
+            <span aria-hidden className="leading-none text-muted/70">
               |
             </span>
-            <span className="h-4 w-px bg-foreground [animation:seq-caret_1.06s_steps(1)_infinite]" />
+            <span className="ml-px h-[1.15em] w-px bg-foreground [animation:seq-caret_1.06s_steps(1)_infinite]" />
           </span>
         ) : (
-          <span aria-hidden className="text-xs leading-none text-muted/70 group-hover:text-accent">
+          <span aria-hidden className="text-[13px] leading-none text-muted/70 group-hover:text-accent">
             |
           </span>
         )}
@@ -1099,7 +1135,8 @@ export function SequenceBuilder({
 
   // The blank spot before the first bar or after the last, to tap for loose text.
   const looseZone = (where: "start" | "end") => (
-    <span data-zone={where === "start" ? "__start" : "__end"} data-loose="" onClick={() => openLoose(where)} className="inline-block h-6 w-2 cursor-text align-middle" />
+    // Before the first bar: no width, so the bar starts the line (tapping left of it still lands here via tapBlank).
+    <span data-zone={where === "start" ? "__start" : "__end"} data-loose="" onClick={() => openLoose(where)} className={`inline-block h-7 cursor-text align-middle ${where === "start" ? "w-0" : "w-1"}`} />
   );
 
   // A step's text spot: the box when it has text or the cursor, else a small blank spot to tap.
@@ -1108,8 +1145,8 @@ export function SequenceBuilder({
     const here = cur?.id === s.id && cur.part === part;
     const key = fieldKey(s.id, part);
     if (!value && !here) {
-      // 10px: the room between the element and its bars is all tappable.
-      return <span data-zone={key} onClick={() => focusField({ id: s.id, part, offset: 0 })} className="inline-block h-6 w-2.5 cursor-text align-middle" />;
+      // 4px: a narrow tappable spot, so an element sits close to its bars.
+      return <span data-zone={key} onClick={() => focusField({ id: s.id, part, offset: 0 })} className="inline-block h-7 w-1 cursor-text align-middle" />;
     }
     return (
       <TextField
@@ -1133,7 +1170,8 @@ export function SequenceBuilder({
 
   return (
     <div ref={rootRef} className="space-y-3">
-      <div ref={stripRef} onClick={tapBlank} className="min-h-10 cursor-text select-none rounded-lg border border-border bg-surface p-2 [-webkit-touch-callout:none]">
+      {/* No box: the sequence reads as if written straight onto the song's card. */}
+      <div ref={stripRef} onClick={tapBlank} className="min-h-8 cursor-text select-none py-0.5 [-webkit-touch-callout:none]">
         {steps.length ? (
           // Inline, like a line of text (32px lines): long text wraps to the next line's start.
           <ol className="leading-8">
@@ -1190,7 +1228,8 @@ export function SequenceBuilder({
           </ol>
         ) : (
           // Tapping here (tapBlank) puts a text cursor in the empty sequence.
-          <p className="px-1 py-1 text-sm text-muted">Click elements below to build the sequence, or tap here to type.</p>
+          // Ghost text, like a placeholder: what a sequence looks like.
+          <p className="py-1.5 text-xs text-muted/70">|| Intro | Verse | Chorus | ...</p>
         )}
       </div>
       {/* What's being dragged, following the pointer. */}
@@ -1272,27 +1311,45 @@ export function SequenceBuilder({
           {groupElements(palette).map((g) => (
             <ElementButton key={g.label + g.members[0]} label={g.label} members={g.members} scanned={scanned} onAdd={add} />
           ))}
-        </div>
-        {/* Own element and Clear share a row on every screen (Clear on the right). Presets sit just
-            before Clear from 640px; on phones they wrap to their own line underneath. */}
-        <div className="flex flex-wrap items-center gap-x-2 gap-y-4 sm:gap-y-2">
-          <div className="flex items-center gap-1">
-            {elementEnter.form}
-            <input
-              value={ownElement}
-              onChange={(e) => setOwnElement(e.target.value)}
-              placeholder="Own element, e.g. Tag"
+          {/* Last: a + pill that opens into a small box for your own element (Enter adds it, Esc or
+              leaving it empty closes it). */}
+          {naming ? (
+            <span className="inline-flex items-center">
+              {elementEnter.form}
+              <input
+                autoFocus
+                value={ownElement}
+                onChange={(e) => setOwnElement(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Escape") {
+                    setOwnElement("");
+                    setNaming(false);
+                  }
+                }}
+                onBlur={() => !ownElement.trim() && setNaming(false)}
+                placeholder="Own element"
+                aria-label="Name your own element, then Enter"
+                form={elementEnter.formId}
+                enterKeyHint="done"
+                className={`${input} w-32`}
+              />
+            </span>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setNaming(true)}
               aria-label="Add your own element"
-              form={elementEnter.formId}
-              enterKeyHint="enter"
-              className={`${input} w-44`}
-            />
-            <button type="button" onClick={addOwn} disabled={!ownElement.trim()} className={smallBtn}>
-              Add
+              title="Add your own element"
+              className="rounded-full border border-dashed border-border px-2.5 py-0.5 text-xs font-medium text-muted hover:border-accent hover:text-accent"
+            >
+              +
             </button>
-          </div>
+          )}
+        </div>
+        {/* The presets, then Clear on the right. */}
+        <div className="flex flex-wrap items-center gap-2">
           {presets.length > 0 && (
-            <span className="flex flex-wrap gap-2 max-sm:order-last max-sm:w-full sm:ml-auto">
+            <span className="flex flex-wrap gap-2">
               {presets.map((p) => (
                 <button
                   key={p.label}
@@ -1320,7 +1377,7 @@ export function SequenceBuilder({
                 setCaret(0);
                 setActiveId(null);
               }}
-              className={`${smallBtn} ${presets.length > 0 ? "max-sm:ml-auto" : "ml-auto"} hover:border-danger hover:text-danger`}
+              className={`${smallBtn} ml-auto hover:border-danger hover:text-danger`}
             >
               Clear
             </button>

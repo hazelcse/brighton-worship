@@ -229,11 +229,12 @@ export async function purgeExpiredUploads({ force = false }: { force?: boolean }
     if (!ids.length) return 0;
     const { data: sessions } = await db.from("worship_sessions").select("id, date").in("id", ids);
     const cutoff = new Date(Date.now() - UPLOAD_KEEP_DAYS * 86_400_000).toISOString().slice(0, 10);
-    const dates = new Map((sessions ?? []).map((s) => [s.id as string, s.date as string]));
+    const dates = new Map((sessions ?? []).map((s) => [s.id as string, s.date as string | null]));
     let removed = 0;
     for (const id of ids) {
       const date = dates.get(id);
-      if (date && date >= cutoff) continue;
+      // A personal session has no date: its songsheets stay as long as it does.
+      if (date === null || (date && date >= cutoff)) continue;
       const { data: files } = await store.list(folder(id), { limit: 1000 });
       const paths = (files ?? []).map((f) => `${folder(id)}/${f.name}`);
       if (paths.length) {

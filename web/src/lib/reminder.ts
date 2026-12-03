@@ -24,7 +24,7 @@ const at = (t: string | null) => (t ? ` at ${formatTime(t)}` : "");
 /**
  * The countdown line. The day before the next session: "See you at EM Sunday Service tomorrow at
  * 8:30am" (no time if it has none). Otherwise the day before one of your rehearsals: "See you at
- * rehearsal for … tomorrow at 8:00pm". Otherwise how many days to go.
+ * rehearsal tomorrow at 8:00pm" (no service name). Otherwise how many days to go.
  * `big` is the large headline; `small` the line under it (empty when the headline says it all).
  */
 export function countdown(today: string, next: ReminderSession, rehearsalTomorrow: ReminderSession | null): { big: string; small: string } {
@@ -32,7 +32,7 @@ export function countdown(today: string, next: ReminderSession, rehearsalTomorro
   if (next.date <= today) return { big: "Today", small: `You're serving at ${next.name}${at(sessionTime(next))}` };
   if (next.date === tomorrow) return { big: `See you at ${next.name} tomorrow${at(sessionTime(next))}`, small: "" };
   if (rehearsalTomorrow) {
-    return { big: `See you at rehearsal for ${rehearsalTomorrow.name} tomorrow${at(rehearsalTime(rehearsalTomorrow))}`, small: "" };
+    return { big: `See you at rehearsal tomorrow${at(rehearsalTime(rehearsalTomorrow))}`, small: "" };
   }
   const days = daysBetween(today, next.date);
   return { big: String(days), small: "days until you serve" };

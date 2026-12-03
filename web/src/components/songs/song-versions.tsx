@@ -45,9 +45,10 @@ export function SongVersions({
     v?.issues.filter((i) => i.severity !== "info" && !(v.keyInfo.confirmedAt && KEY_ISSUE_CODES.has(i.code))) ?? [];
 
   return (
-    <section aria-labelledby="sheet-title" className="space-y-3 rounded-xl border border-border bg-surface p-4 sm:p-5">
+    // 16px heading, a little closer to the top edge (2 Dec 2026, at the owner's request), as Details.
+    <section aria-labelledby="sheet-title" className="space-y-3 rounded-xl border border-border bg-surface p-4 pt-3 sm:p-5 sm:pt-4">
       <div className="flex items-center justify-between gap-2">
-        <h2 id="sheet-title" className="text-lg font-semibold">
+        <h2 id="sheet-title" className="text-base font-semibold">
           Songsheet
         </h2>
         {canReplace && <UploadDialog songId={songId} label="Replace" variant="secondary" />}

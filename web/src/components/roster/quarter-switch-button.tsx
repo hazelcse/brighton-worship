@@ -32,7 +32,7 @@ export function QuarterSwitchButton({ current, next, className = "" }: { current
     <Link
       href={shown.href}
       aria-label={`${shown.heading}, ${shown.range}. Press and hold to switch to ${showNext ? "this" : "next"} quarter.`}
-      className={`group flex flex-1 select-none items-center justify-between gap-3 rounded-xl px-4 py-3 transition [-webkit-touch-callout:none] active:scale-[0.99] ${
+      className={`group flex flex-1 select-none items-center justify-between gap-3 rounded-xl px-4 h-10 sm:h-auto sm:py-3 transition [-webkit-touch-callout:none] active:scale-[0.99] ${
         showNext ? "border border-border bg-surface hover:border-accent/50" : "bg-ink text-ink-foreground hover:bg-ink/90"
       } ${className}`}
       draggable={false}
@@ -64,10 +64,11 @@ export function QuarterSwitchButton({ current, next, className = "" }: { current
       }}
     >
       <span key={showNext ? "next" : "current"} className="min-w-0 animate-[quarter-flip_180ms_ease-out]">
-        <span className={`block text-xs uppercase tracking-wider ${showNext ? "text-muted" : "text-ink-foreground/60"}`}>
+        {/* Phones: just the heading, one line, so it's the + button's 40px height. */}
+        <span className={`block truncate text-xs uppercase tracking-wider ${showNext ? "text-muted" : "text-ink-foreground/60"}`}>
           {shown.heading}
         </span>
-        <span className="font-medium">{shown.range}</span>
+        <span className="hidden font-medium sm:inline">{shown.range}</span>
       </span>
       <span className="flex items-center gap-3">
         <span aria-hidden className="flex gap-1">

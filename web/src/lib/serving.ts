@@ -79,7 +79,7 @@ export type HandoverItem = {
   from: Candidate;
   target: Candidate;
   status: "open" | "refused";
-  /** The asker's own: who else they could ask (after a "can't"). */
+  /** The asker's own: who they could ask instead (after a "can't", or editing a waiting ask). */
   candidates?: Candidate[];
   /** The asker's own: their absence that clashes with this session, if any (withdrawing deletes it). */
   away?: AwayAbsence | null;
@@ -372,16 +372,19 @@ export async function coverOptions(
       };
     })
     // Free and normally at this session, then free but not normally, then those who can't be asked.
+    // Within the free groups, lightest load first (ties: whoever's nearest session is furthest away),
+    // so the ★ heads its group and the heaviest load comes last (2 Dec 2026, at the owner's request:
+    // it was by name, so a heavy load could top the list). Those who can't be asked stay by name.
     .sort(
       (a, b) =>
         Number(Boolean(a.unavailable)) - Number(Boolean(b.unavailable)) ||
         Number(Boolean(a.unusual)) - Number(Boolean(b.unusual)) ||
+        (a.unavailable ? 0 : a.load! - b.load! || (nearest.get(b.id) ?? Infinity) - (nearest.get(a.id) ?? Infinity)) ||
         a.name.localeCompare(b.name),
     );
-  // Recommend someone who normally serves here; only if nobody does, someone who doesn't.
-  const free = out.filter((c) => !c.unavailable);
-  const best = (free.some((c) => !c.unusual) ? free.filter((c) => !c.unusual) : free)
-    .sort((a, b) => a.load! - b.load! ||(nearest.get(b.id) ?? Infinity) - (nearest.get(a.id) ?? Infinity) || a.name.localeCompare(b.name))[0];
+  // Recommend someone who normally serves here; only if nobody does, someone who doesn't. The list is
+  // already in that order, so it's the first free one.
+  const best = out.find((c) => !c.unavailable);
   if (best) best.recommended = true;
   return out;
 }
@@ -853,7 +856,9 @@ export async function loadRequestsBoard(userId: string): Promise<RequestsBoard> 
         from: person(h.member_id)!,
         target: person(h.target_id)!,
         status: h.status as "open" | "refused",
-        candidates: h.status === "refused" ? await bandRoleCandidates(h.session_id, h.role, [userId, h.target_id], db) : undefined,
+        // Who else they could ask: after a "can't" (not the one who said it), or to change who's
+        // asked while it waits (the edit button; the one asked stays in the list).
+        candidates: await bandRoleCandidates(h.session_id, h.role, h.status === "refused" ? [userId, h.target_id] : [userId], db),
         away: awayAt(info(sessions.get(h.session_id)!)),
       })),
   );

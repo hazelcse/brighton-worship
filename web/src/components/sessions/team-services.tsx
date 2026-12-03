@@ -1,4 +1,5 @@
 import { ServiceCard } from "@/components/sessions/service-card";
+import { STICKY_DAY_PAGE } from "@/components/sessions/sticky-day";
 import { addDays, formatDate, weekday } from "@/lib/roster";
 import { loadTeamServices } from "@/lib/sessions";
 import type { Team } from "@/lib/teams";
@@ -37,20 +38,14 @@ export async function TeamServices({
     byWeek ? `Week ${Math.ceil(Number(d.slice(8, 10)) / 7)} of ${formatDate(d, { month: "long" })}` : day(d);
   return (
     <div className="space-y-6">
-      <div className="space-y-1">
-        <h1 className="font-display text-3xl font-semibold">Services</h1>
-        <p className="text-sm text-muted">
-          {team.name}&apos;s services in the next four weeks: the session, the band and, where it has one, the media crew. Ad hoc services
-          show the other teams once they&apos;re linked.
-        </p>
-      </div>
+      <h1 className="font-display text-3xl font-semibold">Services</h1>
       {groups.size ? (
         [...groups].map(([date, onDay]) => (
           <section key={date} aria-label={heading(date)} className="space-y-3">
-            <h2 className="text-sm font-medium text-muted">{heading(date)}</h2>
+            <h2 className={`${STICKY_DAY_PAGE} text-sm font-medium text-muted`}>{heading(date)}</h2>
             <div className="grid gap-4 lg:grid-cols-2 lg:items-start">
               {onDay.map((s) => (
-                <ServiceCard key={s.session.rosterSessionId} service={s} ownTeam={{ id: team.id, slug: team.slug, opensPlans, detailBase }} />
+                <ServiceCard key={s.session.rosterSessionId} service={s} showDate={byWeek} ownTeam={{ id: team.id, slug: team.slug, opensPlans, detailBase }} />
               ))}
             </div>
           </section>

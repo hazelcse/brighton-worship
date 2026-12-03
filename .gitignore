@@ -1,6 +1,7 @@
 # Songsheets live in cloud storage, not in git
 Chinese Songsheets/
 English Songsheets/
+Songsheets/
 
 # Supabase CLI
 supabase/.temp/

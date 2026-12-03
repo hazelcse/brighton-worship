@@ -1,5 +1,6 @@
 from worship_worker.docx_text import Block, DocText
-from worship_worker.scanner import clean_title, expand_section_label, scan_text
+from worship_worker.ingest import artist_from_title, artist_key, title_key
+from worship_worker.scanner import clean_title, expand_section_label, scan_text, strip_artist
 
 
 def doc(body: list[str], *boxes: list[str]) -> DocText:
@@ -18,6 +19,35 @@ def test_titles():
     assert clean_title("CROSSING OVER (Key: G-A)")[0] == "Crossing Over"
 
 
+def test_artist_is_taken_out_of_the_title():
+    assert strip_artist("Hosanna (Hillsong United)", "Hillsong United") == "Hosanna"
+    assert strip_artist("Holy Spirit – Jesus Culture", "jesus culture") == "Holy Spirit"
+    assert strip_artist("敬拜的心 （约书亚乐团） Jing Bai De Xin", "约书亚乐团") == "敬拜的心 Jing Bai De Xin"
+    assert strip_artist("All Glory", "All Glory") == "All Glory"  # the whole title stays
+    assert strip_artist("耶穌之名 - Joshua Band", None) == "耶穌之名 - Joshua Band"  # artist unknown
+    assert strip_artist("我的盼望 - Living Hope", "Hillsong") == "我的盼望 - Living Hope"
+    assert strip_artist("Great Are You Lord (Live)", "Live") == "Great Are You Lord"
+    r = scan_text(doc(["WAY MAKER - LEELAND", "Verse 1:", "You are here"], ["Artist: Leeland"]))
+    assert r.title == "Way Maker" and r.artist == "Leeland"
+
+
+def test_songs_are_told_apart_by_title_and_artist():
+    assert title_key("敬拜的心 Jing Bai De Xin") == title_key("敬拜的心 (约书亚乐团) Jing Bai De Xin")
+    assert artist_key("Matt Redman") != artist_key("约书亚乐团")
+    assert artist_key(" Hillsong  UNITED. ") == artist_key("Hillsong United")
+    assert artist_key(None) == artist_key("") == ""
+
+
+def test_artist_after_the_title_only_when_already_in_the_library():
+    known = {artist_key(a): a for a in ["Passion", "Phil Wickham", "Jesus Culture"]}
+    assert artist_from_title("In Christ Alone (Passion)", known) == ("In Christ Alone", "Passion")
+    assert artist_from_title("This Is Our God (phil wickham)", known) == ("This Is Our God", "Phil Wickham")
+    assert artist_from_title("Holy Spirit – Jesus Culture", known) == ("Holy Spirit", "Jesus Culture")
+    assert artist_from_title("Forever (Sing Praise)", known) is None
+    assert artist_from_title("Your Name (Christmas Version)", known) is None
+    assert artist_from_title("Passion", known) is None
+
+
 def test_scan_with_explicit_key_change():
     r = scan_text(doc(
         ["\tABIDE (E-F#)", "Verse 1:For my waking breath", "Chorus 1:", "You're the Way"],
@@ -33,6 +63,19 @@ def test_scan_with_explicit_key_change():
     assert r.youtube_links == ["https://www.youtube.com/watch?v=JcZS_-Yc170"]
     assert r.lyric_sequence == ["Verse 1", "Chorus 1"]
     assert r.suggested_type == "worship"
+
+
+def test_themes_line():
+    r = scan_text(doc(
+        ["ABOVE ALL (G)", "Verse 1:", "Above all powers"],
+        ["Tempo: 72 bpm", "G Major", "Verse:", "||: G | C | D | G :||"],
+        ["Theme: Easter, Joy & Celebration , Redemption", "Scripture References:  Psalm 35:9"],
+    ))
+    assert r.themes == ["easter", "joy & celebration", "redemption"]
+    assert "Theme" not in r.lyrics
+    assert scan_text(doc(["ABIDE"], ["Themes : Faith & Trust, Peace & Hope,"])).themes == ["faith & trust", "peace & hope"]
+    assert scan_text(doc(["主祷文"], ["主题：祷告、敬拜"])).themes == ["祷告", "敬拜"]
+    assert scan_text(doc(["WAY MAKER"], ["A Major"])).themes == []
 
 
 def test_stale_written_key_is_overridden():
@@ -98,6 +141,13 @@ def test_chinese_title_tags_artist_and_medley():
     assert r.title == "在你没有难成的事"
     r = scan_text(doc(["求主充滿我 （赞美之泉）", "Verse", "主 我来寻求祢的面", "十字架（赞美之泉）", "十字架 十字架"]))
     assert r.title == "求主充滿我 / 十字架" and r.artist == "赞美之泉"
+    r = scan_text(doc(["敬拜的心 Jing Bai De Xin (Matt Redman) (E)", "Verse", "我来到祢面前"]))
+    assert r.title == "敬拜的心 Jing Bai De Xin" and r.artist == "Matt Redman"
+    # Not artists: a live version, and the pinyin of a Chinese subtitle.
+    r = scan_text(doc(["十字架 & 十架为我荣耀 Shi Zi Jia (Tour Live) (F)", "Verse", "十字架"]))
+    assert r.title == "十字架 & 十架为我荣耀 Shi Zi Jia (Tour Live)" and r.artist is None
+    r = scan_text(doc(["祢是配的（圣哉圣哉全地唱） Ni Shi Pei De (Sheng Zai Sheng Zai Quan Di Chang) (G)", "Verse", "圣哉"]))
+    assert r.artist is None and "Sheng Zai" in r.title
 
 
 def test_bilingual_title_and_heading_key_without_chords():

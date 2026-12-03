@@ -47,6 +47,8 @@ export type SongCard = {
   /** Hanyu pinyin of the title's Chinese characters, without tones ("zhu ni shi wo li liang"); "" when none. */
   titlePinyin: string;
   type: SongType | null;
+  /** Themes typed on the song ("grace", "cross"…), shown in the library table. */
+  themes: string[];
   language: Language;
   bpm: number | null;
   keys: string[];
@@ -116,7 +118,7 @@ async function songCards(): Promise<SongCard[]> {
   const { data, error } = await db
     .from("songs")
     .select(
-      "id, title, artist, lyrics, type, language, bpm, reviewed_at, missing_from_drive_at, song_versions(id, preview_pages, key_display, keys, issues, scanned_at, scan_status, scan_error, key_confirmed_at)",
+      "id, title, artist, lyrics, type, themes, language, bpm, reviewed_at, missing_from_drive_at, song_versions(id, preview_pages, key_display, keys, issues, scanned_at, scan_status, scan_error, key_confirmed_at)",
     )
     .order("title");
   if (error) throw error;
@@ -133,6 +135,7 @@ async function songCards(): Promise<SongCard[]> {
       lyrics: (s.lyrics as string | null) ?? "",
       titlePinyin: titlePinyin(s.title as string),
       type: s.type as SongType | null,
+      themes: ((s.themes as string[] | null) ?? []).filter(Boolean),
       language: s.language as Language,
       bpm: s.bpm === null ? null : Number(s.bpm),
       keys,

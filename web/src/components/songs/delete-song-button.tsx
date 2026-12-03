@@ -10,8 +10,9 @@ export function DeleteSongButton({ songId, title }: { songId: string; title: str
   const [pending, start] = useTransition();
 
   return (
-    <section aria-labelledby="delete-song-title" className="space-y-2 rounded-xl border border-red-200 bg-surface p-4 sm:p-5">
-      <h2 id="delete-song-title" className="text-lg font-semibold">
+    // Heading and top padding as the Details and Songsheet cards (2 Dec 2026).
+    <section aria-labelledby="delete-song-title" className="space-y-2 rounded-xl border border-red-200 bg-surface p-4 pt-3 sm:p-5 sm:pt-4">
+      <h2 id="delete-song-title" className="text-base font-semibold">
         Delete song
       </h2>
       <p className="text-sm text-muted">Removes the song, its songsheet, preview and links from the library.</p>

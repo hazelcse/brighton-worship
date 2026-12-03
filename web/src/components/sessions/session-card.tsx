@@ -1,10 +1,11 @@
+import { StartSessionButton } from "@/components/sessions/start-session-button";
 import Link from "next/link";
 import { ROLE_LABEL, ROLE_SHORT, formatDate } from "@/lib/roster";
 import type { SessionDetail } from "@/lib/sessions";
 import { PartCues } from "@/components/sessions/part-cues";
 import { BandName } from "@/components/sessions/band-name";
 import { ROLE_LABEL as CATALOGUE_LABEL } from "@/lib/team-config";
-import { EXTRA_SEAT_LABEL } from "@/lib/session-extras";
+import { EXTRA_SEAT_LABEL, EXTRA_SEAT_SHORT } from "@/lib/session-extras";
 
 /** A part's name: the band's from the roster, media roles (e.g. Wide Angle Cam) from the team catalogue. */
 const role = (r: string) => ROLE_LABEL[r] ?? CATALOGUE_LABEL[r] ?? r;
@@ -56,13 +57,25 @@ function bandByPart(band: SessionDetail["band"]) {
   return [...parts];
 }
 
-/** The band's parts, one line each (two columns, filled top to bottom, once the card is wide enough). */
-function BandList({ band }: { band: SessionDetail["band"] }) {
+/** The band's parts in short (the home page's card): the roster's short forms, but "Vox" for vocalists. */
+const bandShort = (r: string) => (r === "vocalist" ? "Vox" : (ROLE_SHORT[r] ?? role(r)));
+
+/**
+ * The band's parts, one line each (two columns, filled top to bottom, once the card is wide enough).
+ * `short`: parts as WL, Vox, EG, AG… in a narrower column (a media crew keeps its full role names).
+ */
+function BandList({ band, short = false }: { band: SessionDetail["band"]; short?: boolean }) {
   return (
     <dl className="gap-x-6 text-sm @md:columns-2">
       {bandByPart(band).map(([part, members]) => (
         <div key={part} className="flex break-inside-avoid gap-3 py-0.5">
-          <dt className="w-24 shrink-0 text-xs leading-5 text-muted">{role(part)}</dt>
+          {short ? (
+            <dt className="w-12 shrink-0 text-xs leading-5 text-muted" title={role(part)}>
+              {bandShort(part)}
+            </dt>
+          ) : (
+            <dt className="w-24 shrink-0 text-xs leading-5 text-muted">{role(part)}</dt>
+          )}
           <dd className="min-w-0 flex-1">
             {members.map((m, i) => (
               <span key={m.id}>
@@ -82,15 +95,17 @@ function BandList({ band }: { band: SessionDetail["band"] }) {
   );
 }
 
-/** Pre-service or ministry time: who's on each place (from the band), "Nobody" where nobody could be. */
-function ExtraBlock({ x }: { x: SessionDetail["extras"][number] }) {
+/** Pre-service or ministry time: who's on each place (from the band), "Nobody" where nobody could be. Parts always in short (Vox, AG, Keys); `short` only narrows their column to match the band's. */
+function ExtraBlock({ x, short = false }: { x: SessionDetail["extras"][number]; short?: boolean }) {
   return (
     <div>
       <p className={heading}>{x.label}</p>
       <dl className="gap-x-6 text-sm @md:columns-2">
         {x.seats.map((seat, i) => (
           <div key={i} className="flex break-inside-avoid gap-3 py-0.5">
-            <dt className="w-24 shrink-0 text-xs leading-5 text-muted">{EXTRA_SEAT_LABEL[seat.part]}</dt>
+            <dt className={`${short ? "w-12" : "w-24"} shrink-0 text-xs leading-5 text-muted`} title={EXTRA_SEAT_LABEL[seat.part]}>
+              {EXTRA_SEAT_SHORT[seat.part]}
+            </dt>
             <dd className="min-w-0 flex-1">
               {seat.member ? <BandName name={seat.member.name} role={seat.member.role} you={seat.member.you} /> : <span className="text-muted">Nobody</span>}
             </dd>
@@ -147,6 +162,9 @@ export function SessionCard({
   songs = true,
   kicker,
   dated = true,
+  showDate = true,
+  start = false,
+  shortParts = false,
 }: {
   s: SessionDetail;
   /** Where the card links instead of the plan itself (e.g. via a team switch, or a lead's service page). */
@@ -157,10 +175,16 @@ export function SessionCard({
   kicker?: string;
   /** false: no date or session name in the header (a team's card under a service's own heading). */
   dated?: boolean;
+  /** false: the session name without its date (the date is the heading over the card). */
+  showDate?: boolean;
+  /** Its worship leader's, with no plan yet: opening it starts the plan (as on the Sessions page). */
+  start?: boolean;
   /** One more block at the bottom of the card, e.g. root's media crew for the service. */
   extra?: React.ReactNode;
   /** The header's background class instead of the default, e.g. root's per-service tint. */
   headerTint?: string;
+  /** The band's parts in short (WL, Vox, EG, AG…), as on the home page. */
+  shortParts?: boolean;
 }) {
   // A media team's session: its crew (headed "Crew") where the band would be.
   const people = s.crew ? "crew" : "band";
@@ -172,9 +196,11 @@ export function SessionCard({
         {kicker && <p className="text-sm font-semibold">{kicker}</p>}
         {dated && (
           <>
-            <p className="text-xs font-medium uppercase tracking-wider text-muted">
-              {formatDate(s.date, { weekday: "short", day: "numeric", month: "short" })}
-            </p>
+            {showDate && (
+              <p className="text-xs font-medium uppercase tracking-wider text-muted">
+                {formatDate(s.date, { weekday: "short", day: "numeric", month: "short" })}
+              </p>
+            )}
             <p className="font-semibold">{s.name}</p>
           </>
         )}
@@ -200,17 +226,17 @@ export function SessionCard({
         // Youth Worship: pre-service, the main service and ministry time, always all three
         // (whichever of them the viewer is on), a faint line between each.
         <section aria-label="Band" className="flex flex-col divide-y divide-border/50 p-4 [&>*]:py-3 [&>*:first-child]:pt-0 [&>*:last-child]:pb-0">
-          {pre && <ExtraBlock x={pre} />}
+          {pre && <ExtraBlock x={pre} short={shortParts} />}
           <div>
             <p className={heading}>Main service</p>
-            <BandList band={s.band} />
+            <BandList band={s.band} short={shortParts} />
           </div>
-          {ministry && <ExtraBlock x={ministry} />}
+          {ministry && <ExtraBlock x={ministry} short={shortParts} />}
         </section>
       ) : (
         <section aria-label={people === "crew" ? "Crew" : "Band"} className="p-4">
           <p className={heading}>{people === "crew" ? "Crew" : "Band"}</p>
-          <BandList band={s.band} />
+          <BandList band={s.band} short={shortParts && people === "band"} />
         </section>
       )}
       {extra && <div className="p-4">{extra}</div>}
@@ -219,6 +245,13 @@ export function SessionCard({
   // Header, songs and band as three blocks with lines between; @container lets the band go two-column.
   const box = "@container flex flex-col divide-y divide-border overflow-hidden rounded-xl border border-border bg-surface";
   const to = href ?? (s.plan?.canOpen ? `/sessions/${s.plan.id}` : null);
+  if (start) {
+    return (
+      <StartSessionButton rosterSessionId={s.rosterSessionId} className={`${box} w-full items-stretch text-left transition hover:border-accent/50`}>
+        {body}
+      </StartSessionButton>
+    );
+  }
   return to ? (
     <Link href={to} prefetch={href ? false : undefined} className={`${box} transition hover:border-accent/50`}>
       {body}

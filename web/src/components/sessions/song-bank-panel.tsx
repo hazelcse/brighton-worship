@@ -89,6 +89,7 @@ export function SongBankPanel({
   defaultLanguage,
   sheet = null,
   sheetOnly = false,
+  onUpload,
 }: {
   /** Phones: inside the bottom sheet (which draws the frame), with an ✕ that closes it instead of ">". */
   inSheet?: boolean;
@@ -114,6 +115,8 @@ export function SongBankPanel({
   sheet?: PanelSheet;
   /** Projection: just the songsheet (no song bank behind it); × closes it. */
   sheetOnly?: boolean;
+  /** Editing a song: the list's first row, "Upload your own songsheet", opens this. */
+  onUpload?: () => void;
 }) {
   const [type, setType] = useState("");
   const [language, setLanguage] = useState<string>(defaultLanguage);
@@ -301,6 +304,20 @@ export function SongBankPanel({
             {list.length} {list.length === 1 ? "song" : "songs"}
           </p>
           <ul className="flex-1 divide-y divide-border overflow-y-auto">
+            {/* Always first while picking for a song, whatever the search: the worship leader's own sheet. */}
+            {target && onUpload && (
+              <li>
+                <button type="button" onClick={onUpload} className="flex w-full items-center gap-3 px-3 py-2.5 text-left text-sm font-medium text-accent hover:bg-background">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.25" strokeLinecap="round" strokeLinejoin="round" aria-hidden className="shrink-0">
+                    <path d="M12 15V4m0 0-4 4m4-4 4 4M5 15v3a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-3" />
+                  </svg>
+                  <span className="min-w-0">
+                    Upload your own songsheet
+                    <span className="block text-xs font-normal text-muted">PDF or Word, for {target.label}</span>
+                  </span>
+                </button>
+              </li>
+            )}
             {list.slice(0, 300).map((s) => (
               <li key={s.id} className="flex items-center gap-2 px-3 py-2 hover:bg-background">
                 <button type="button" onClick={() => onDetail(s.id)} className="min-w-0 flex-1 text-left">

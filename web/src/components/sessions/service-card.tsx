@@ -45,15 +45,15 @@ export function Crew({ crew }: { crew: CrewMember[] }) {
 /**
  * Each service's header tint: soft, low-saturation colours that sit with the warm off-white
  * background. EM is warm (sage, clay), CM cool (slate blue, lavender), ad hoc a dusty rose,
- * YF Saturday a soft straw yellow.
+ * YF Saturday a soft straw yellow. Dark mode: the same hues, deep, so the light text reads.
  */
 export const SERVICE_TINT: Record<string, string> = {
-  em_sunday: "bg-[#e9ede3]",
-  cm_sunday: "bg-[#e4e9ef]",
-  em_pnp: "bg-[#f1e7dc]",
-  cm_pnp: "bg-[#ebe6ef]",
-  custom: "bg-[#f0e3e3]",
-  saturday: "bg-[#f2ecd6]",
+  em_sunday: "bg-[#e9ede3] dark:bg-[#2d3327]",
+  cm_sunday: "bg-[#e4e9ef] dark:bg-[#272e37]",
+  em_pnp: "bg-[#f1e7dc] dark:bg-[#382d22]",
+  cm_pnp: "bg-[#ebe6ef] dark:bg-[#312b38]",
+  custom: "bg-[#f0e3e3] dark:bg-[#3a2a2a]",
+  saturday: "bg-[#f2ecd6] dark:bg-[#36301c]",
 };
 
 /**
@@ -78,8 +78,11 @@ export function ServiceCard({
   service,
   ownTeam,
   detailBase,
+  showDate = false,
 }: {
   service: Service;
+  /** The date in the card's header: only where the heading above isn't the date (a media team's weeks). */
+  showDate?: boolean;
   /** A team's own Services page; `detailBase` (its lead's): each card opens the service at `${detailBase}/<its session>`. */
   ownTeam?: { id: string; slug: string; opensPlans: boolean; detailBase?: string };
   /**
@@ -95,6 +98,7 @@ export function ServiceCard({
       <SessionCard
         s={{ ...service.session, plan: plan && { ...plan, canOpen: false } }}
         headerTint={SERVICE_TINT[service.session.kind]}
+        showDate={showDate}
         href={sessionId ? `${detailBase}/${sessionId}` : undefined}
         extra={service.crew ? <Crew crew={service.crew} /> : undefined}
       />
@@ -111,6 +115,7 @@ export function ServiceCard({
         s={{ ...service.session, role: ownTeam.detailBase ? null : service.session.role, plan: plan && { ...plan, canOpen: opens } }}
         href={ownTeam.detailBase && own ? `${ownTeam.detailBase}/${own}` : undefined}
         headerTint={SERVICE_TINT[service.session.kind]}
+        showDate={showDate}
         extra={service.crew ? <Crew crew={service.crew} /> : undefined}
       />
     );
@@ -119,6 +124,7 @@ export function ServiceCard({
     <SessionCard
       s={service.session}
       headerTint={SERVICE_TINT[service.session.kind]}
+      showDate={showDate}
       href={plan ? `/sessions/${plan.id}` : undefined}
       extra={service.crew ? <Crew crew={service.crew} /> : undefined}
     />

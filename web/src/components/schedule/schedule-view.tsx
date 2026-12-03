@@ -133,16 +133,16 @@ function serviceDot(s: { kind: string; forSession?: { kind: string } | null }) {
 }
 
 /** One colour per person, so their bars are easy to follow across the month. */
-// Muted, earthy tones; bars are translucent tints with dark text in the same hue.
+// Muted, earthy tones; bars are translucent tints with dark text in the same hue (pale in dark mode).
 const COLOURS = [
-  { bar: "bg-[#6b8fa3]/20 text-[#2f4a5a] border-[#6b8fa3]", dot: "bg-[#6b8fa3]" }, // slate blue
-  { bar: "bg-[#7f9a7a]/20 text-[#3b5237] border-[#7f9a7a]", dot: "bg-[#7f9a7a]" }, // sage
-  { bar: "bg-[#9a86a8]/20 text-[#4e3f5c] border-[#9a86a8]", dot: "bg-[#9a86a8]" }, // lavender
-  { bar: "bg-[#b9857a]/20 text-[#6b3b31] border-[#b9857a]", dot: "bg-[#b9857a]" }, // clay
-  { bar: "bg-[#c2a26a]/25 text-[#6b5223] border-[#c2a26a]", dot: "bg-[#c2a26a]" }, // ochre
-  { bar: "bg-[#6f9c96]/20 text-[#2f5550] border-[#6f9c96]", dot: "bg-[#6f9c96]" }, // teal grey
-  { bar: "bg-[#a87f92]/20 text-[#5c3a4a] border-[#a87f92]", dot: "bg-[#a87f92]" }, // dusty rose
-  { bar: "bg-[#8a8fb5]/20 text-[#3f4468] border-[#8a8fb5]", dot: "bg-[#8a8fb5]" }, // periwinkle
+  { bar: "bg-[#6b8fa3]/20 text-[#2f4a5a] dark:text-[#b9d0dd] border-[#6b8fa3]", dot: "bg-[#6b8fa3]" }, // slate blue
+  { bar: "bg-[#7f9a7a]/20 text-[#3b5237] dark:text-[#bdd3b8] border-[#7f9a7a]", dot: "bg-[#7f9a7a]" }, // sage
+  { bar: "bg-[#9a86a8]/20 text-[#4e3f5c] dark:text-[#d2c3de] border-[#9a86a8]", dot: "bg-[#9a86a8]" }, // lavender
+  { bar: "bg-[#b9857a]/20 text-[#6b3b31] dark:text-[#e6c1b8] border-[#b9857a]", dot: "bg-[#b9857a]" }, // clay
+  { bar: "bg-[#c2a26a]/25 text-[#6b5223] dark:text-[#e6cfa3] border-[#c2a26a]", dot: "bg-[#c2a26a]" }, // ochre
+  { bar: "bg-[#6f9c96]/20 text-[#2f5550] dark:text-[#b2d6d0] border-[#6f9c96]", dot: "bg-[#6f9c96]" }, // teal grey
+  { bar: "bg-[#a87f92]/20 text-[#5c3a4a] dark:text-[#dec0cd] border-[#a87f92]", dot: "bg-[#a87f92]" }, // dusty rose
+  { bar: "bg-[#8a8fb5]/20 text-[#3f4468] dark:text-[#c6caea] border-[#8a8fb5]", dot: "bg-[#8a8fb5]" }, // periwinkle
 ];
 export function colourFor(memberId: string) {
   let h = 0;
@@ -687,8 +687,9 @@ export function ScheduleView({ absences: all, services, today, userId, isLead, r
                 // Just who and when; the reason is on the card that opens when clicked.
                 return (
                   <li key={a.id}>
-                    <button type="button" onClick={() => openAbsence(a)} className="flex w-full items-center gap-3 px-4 py-2.5 text-left hover:bg-background">
-                      <span aria-hidden className={`h-2.5 w-2.5 shrink-0 rounded-full ${colourFor(a.memberId).dot}`} />
+                    <button type="button" onClick={() => openAbsence(a)} className="flex w-full items-stretch gap-3 px-4 py-2.5 text-left hover:bg-background">
+                      {/* A stripe down the left in the person's colour, like a Notion quote block. */}
+                      <span aria-hidden className={`w-[3px] shrink-0 rounded-full ${colourFor(a.memberId).dot}`} />
                       <span className="min-w-0 flex-1 truncate text-sm">
                         <span className="font-medium">{a.memberName}</span>
                         <span className="text-muted"> – {shortDates(a)}</span>
@@ -711,7 +712,7 @@ export function ScheduleView({ absences: all, services, today, userId, isLead, r
           type="button"
           onClick={() => openCreate()}
           aria-label="Create absence"
-          className="fixed bottom-5 right-5 z-20 flex h-14 w-14 items-center justify-center rounded-full bg-ink text-ink-foreground shadow-lg hover:bg-ink/90 md:static md:h-10 md:w-full md:rounded-lg md:shadow-none"
+          className="fixed bottom-[calc(1.25rem+var(--bottom-nav))] right-5 z-20 flex h-14 w-14 items-center justify-center rounded-full bg-ink text-ink-foreground shadow-lg hover:bg-ink/90 md:static md:h-10 md:w-full md:rounded-lg md:shadow-none"
         >
           <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.25" strokeLinecap="round" aria-hidden className="md:hidden">
             <path d="M12 5v14M5 12h14" />
@@ -917,8 +918,9 @@ function DayList({
         <ul className="divide-y divide-border">
           {absences.map((a) => (
             <li key={a.id}>
-              <button type="button" onClick={() => onPick(a)} className="flex w-full items-center gap-2.5 px-5 py-1.5 text-left text-xs hover:bg-background">
-                <span aria-hidden className={`h-2 w-2 shrink-0 rounded-full ${colourFor(a.memberId).dot}`} />
+              <button type="button" onClick={() => onPick(a)} className="flex w-full items-stretch gap-2.5 px-5 py-1.5 text-left text-xs hover:bg-background">
+                {/* A stripe down the left in the person's colour, like a Notion quote block. */}
+                <span aria-hidden className={`w-[3px] shrink-0 rounded-full ${colourFor(a.memberId).dot}`} />
                 <span className="min-w-0 flex-1 truncate">
                   <span className="font-medium">{a.memberName}</span>
                   {a.memberId === userId && <span className="text-muted"> (you)</span>}
@@ -943,7 +945,8 @@ function DayList({
   );
 }
 
-function AbsenceForm({
+/** The new / edit absence form (the calendar's popup; also the Roster page's "+ New absence"). */
+export function AbsenceForm({
   absence,
   defaultStart,
   today,

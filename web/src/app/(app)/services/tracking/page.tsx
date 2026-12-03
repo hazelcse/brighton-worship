@@ -24,8 +24,8 @@ async function Tracking() {
 
   return (
     <div className="space-y-5">
-      {/* As wide as the worship team's Tracking, so every role column fits (see LAYOUT.md). */}
-      <WidePage />
+      {/* The whole window, like the worship team's Tracking (see LAYOUT.md). */}
+      <WidePage full />
       <CrewTrackingView records={records} roles={roles.map((key) => ({ key, label: ROLE_LABEL[key] ?? key }))} />
     </div>
   );

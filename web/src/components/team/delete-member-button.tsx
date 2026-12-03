@@ -1,6 +1,9 @@
 "use client";
 
-import { useRef, useState, useTransition } from "react";
+import { useRef, useState, useSyncExternalStore, useTransition } from "react";
+import { createPortal } from "react-dom";
+
+const noSubscribe = () => () => {};
 import { deleteMember } from "@/app/(app)/team/actions";
 
 /**
@@ -14,6 +17,8 @@ export function DeleteMemberButton({ id, name, team, otherTeams = [] }: { id: st
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
   const matches = typed.trim().toLowerCase() === name.trim().toLowerCase();
+  // False on the server, true in the browser (the portal needs document.body).
+  const mounted = useSyncExternalStore(noSubscribe, () => true, () => false);
 
   return (
     <>
@@ -24,10 +29,12 @@ export function DeleteMemberButton({ id, name, team, otherTeams = [] }: { id: st
           setError(null);
           ref.current?.showModal();
         }}
-        className="rounded-lg border border-red-300 px-3 py-1.5 text-sm font-medium text-danger hover:bg-red-50"
+        className="rounded-lg border border-danger bg-danger px-4 py-2 text-sm font-medium text-white hover:opacity-90"
       >
-        {linked ? `Remove from ${team}` : "Delete member"}
+        Delete
       </button>
+      {/* In a portal: the button sits inside the member form's Save row, and forms can't nest. */}
+      {mounted && createPortal(
       <dialog
         ref={ref}
         aria-labelledby="delete-title"
@@ -37,6 +44,7 @@ export function DeleteMemberButton({ id, name, team, otherTeams = [] }: { id: st
           className="space-y-4 p-6"
           onSubmit={(e) => {
             e.preventDefault();
+            e.stopPropagation(); // React bubbles through the portal to the member form otherwise
             if (!matches || pending) return;
             start(async () => {
               const r = await deleteMember(id);
@@ -79,7 +87,9 @@ export function DeleteMemberButton({ id, name, team, otherTeams = [] }: { id: st
             </button>
           </div>
         </form>
-      </dialog>
+      </dialog>,
+      document.body,
+      )}
     </>
   );
 }

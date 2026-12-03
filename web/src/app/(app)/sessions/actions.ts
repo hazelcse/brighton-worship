@@ -42,13 +42,39 @@ const message = (e: unknown) => (e instanceof Error ? e.message : "Something wen
 async function editablePlan(user: CurrentUser, id: string) {
   const { data: plan } = await createAdminClient()
     .from("worship_sessions")
-    .select("id, roster_session_id, status, locked_by, locked_at")
+    .select("id, roster_session_id, owner_id, status, locked_by, locked_at")
     .eq("id", id)
     .maybeSingle();
   if (!plan) throw new Error("This session doesn't exist any more.");
   const access = await sessionAccess(user, plan);
   if (!access.canEdit) throw new Error("Only this session's confirmed worship leaders can edit it.");
   return plan;
+}
+
+/** A Sessions card's Preview: the plan as the session's page would open it. */
+export type SessionPreview = {
+  /** The saved plan its songsheets come from: published, or the draft before that. */
+  plan: PlanSection[];
+  sheetKeys: Record<string, string[]>;
+  names: Record<string, string>;
+  myRole: string | null;
+};
+
+/** null: it's gone, or they can't see it. */
+export async function previewSession(id: string): Promise<SessionPreview | null> {
+  const user = await signedIn();
+  if (!/^[0-9a-f-]{36}$/i.test(id)) return null;
+  const loaded = await loadWorkbench(id, user.id);
+  if (!loaded) return null;
+  const w = loaded.workbench;
+  const access = await sessionAccess(user, { id, roster_session_id: loaded.rosterSessionId, owner_id: loaded.ownerId, status: w.status });
+  if (!access.canView) return null;
+  return {
+    plan: w.plan,
+    sheetKeys: w.sheetKeys,
+    names: Object.fromEntries(w.band.map((m) => [m.id, m.name])),
+    myRole: w.myRole,
+  };
 }
 
 // ---------------------------------------------------------------------------
@@ -106,7 +132,6 @@ export async function startSession(rosterSessionId: string): Promise<void> {
     await db.from("worship_sessions").update({ roster_session_id: rs.id }).eq("id", plan.id);
   }
   revalidatePath("/sessions");
-  revalidatePath("/sessions/build");
   redirect(`/sessions/${plan.id}`);
 }
 
@@ -191,7 +216,6 @@ export async function releaseLock(id: string): Promise<void> {
   await createAdminClient().from("worship_sessions").update({ locked_by: null, locked_at: null }).eq("id", id).eq("locked_by", user.id);
   after(() => sweepSessionUploads(id));
   revalidatePath(`/sessions/${id}`);
-  revalidatePath("/sessions/build");
 }
 
 // ---------------------------------------------------------------------------
@@ -320,7 +344,6 @@ const sameLinks = (a: PlanLink[], b: PlanLink[]) => canonical(a) === canonical(b
 
 const revalidateSession = (id: string) => {
   revalidatePath("/sessions");
-  revalidatePath("/sessions/build");
   revalidatePath(`/sessions/${id}`);
 };
 
@@ -391,6 +414,7 @@ export async function publishSession(id: string): Promise<SaveResult> {
   try {
     const user = await signedIn();
     const row = await editablePlan(user, id);
+    if (row.owner_id) return { ok: false, lostLock: false, message: "A personal session isn't published." };
     if (!(await takeLock(user.id, id))) return { ok: false, lostLock: false, message: await busyMessage(user.id, id) };
     const db = createAdminClient();
     const now = new Date().toISOString();

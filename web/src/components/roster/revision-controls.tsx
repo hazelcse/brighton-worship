@@ -9,9 +9,30 @@ import { restoreRevisionAssignments } from "@/app/(app)/roster/actions";
 import type { SessionRow } from "@/lib/roster-data";
 
 /** Root, on a published roster: start editing it (in a copy), or carry on with the edit in progress. */
-export function EditPublishedButton({ rosterId, revisionId }: { rosterId: string; revisionId: string | null }) {
+function PencilIcon({ size = 18, pulse = false }: { size?: number; pulse?: boolean }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden className={pulse ? "animate-pulse" : undefined}>
+      <path d="M12 20h9" />
+      <path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z" />
+    </svg>
+  );
+}
+
+/**
+ * `compact` (phones, next to the quarter title): just a small pencil, whether it starts editing or
+ * continues an edit already under way.
+ */
+export function EditPublishedButton({ rosterId, revisionId, compact = false }: { rosterId: string; revisionId: string | null; compact?: boolean }) {
   const [pending, start] = useTransition();
   const [error, setError] = useState<string | null>(null);
+  const small = "inline-flex size-8 shrink-0 items-center justify-center rounded-lg text-muted hover:bg-foreground/5 hover:text-foreground disabled:opacity-50";
+  if (revisionId && compact) {
+    return (
+      <Link href={`/roster/${revisionId}/generated`} aria-label="Continue editing" title="Continue editing" className={small}>
+        <PencilIcon />
+      </Link>
+    );
+  }
   if (revisionId) {
     return (
       <Link
@@ -23,7 +44,7 @@ export function EditPublishedButton({ rosterId, revisionId }: { rosterId: string
     );
   }
   return (
-    <div className="flex flex-col items-end gap-1">
+    <div className={compact ? "contents" : "flex flex-col items-end gap-1"}>
       <button
         type="button"
         disabled={pending}
@@ -37,23 +58,9 @@ export function EditPublishedButton({ rosterId, revisionId }: { rosterId: string
             if (r && !r.ok) setError(r.message ?? "Couldn't start editing.");
           });
         }}
-        className="inline-flex size-10 items-center justify-center rounded-lg border border-ink text-ink hover:bg-ink hover:text-ink-foreground disabled:opacity-50"
+        className={compact ? small : "inline-flex size-10 items-center justify-center rounded-lg border border-ink text-ink hover:bg-ink hover:text-ink-foreground disabled:opacity-50"}
       >
-        <svg
-          width="18"
-          height="18"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="2"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          aria-hidden
-          className={pending ? "animate-pulse" : undefined}
-        >
-          <path d="M12 20h9" />
-          <path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z" />
-        </svg>
+        <PencilIcon pulse={pending} />
       </button>
       {error && (
         <p role="alert" className="text-sm text-danger">

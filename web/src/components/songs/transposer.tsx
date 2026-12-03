@@ -204,7 +204,7 @@ export function Transposer({
   return (
     <div className="space-y-5">
       {canBrowseLibrary && (
-        <div role="tablist" aria-label="Songsheet source" className="inline-flex rounded-lg border border-border bg-surface p-1">
+        <div role="tablist" aria-label="Songsheet source" className="flex w-full rounded-lg sm:inline-flex sm:w-auto border border-border bg-surface p-1">
           {(["library", "upload"] as const).map((m) => (
             <button
               key={m}
@@ -215,7 +215,7 @@ export function Transposer({
                 setMode(m);
                 reset();
               }}
-              className="rounded-md px-4 py-1.5 text-sm font-medium text-muted aria-selected:bg-ink aria-selected:text-ink-foreground"
+              className="flex-1 whitespace-nowrap rounded-md sm:flex-none px-3 py-1.5 text-xs font-medium sm:px-4 sm:text-sm text-muted aria-selected:bg-ink aria-selected:text-ink-foreground"
             >
               {m === "library" ? "From the library" : "Upload a songsheet"}
             </button>

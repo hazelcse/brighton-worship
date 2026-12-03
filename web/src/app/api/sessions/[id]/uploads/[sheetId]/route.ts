@@ -23,7 +23,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
   if (!UUID.test(id) || !UUID.test(sheetId)) return NextResponse.json({ error: "Not found" }, { status: 404 });
 
   const db = createAdminClient();
-  const { data: plan } = await db.from("worship_sessions").select("roster_session_id, status").eq("id", id).maybeSingle();
+  const { data: plan } = await db.from("worship_sessions").select("id, roster_session_id, owner_id, status").eq("id", id).maybeSingle();
   if (!plan) return NextResponse.json({ error: "Not found" }, { status: 404 });
   // Media teams read the plans on their Projection page too.
   const access = await withProjectionAccess(user, id, plan, await sessionAccess(user, plan));

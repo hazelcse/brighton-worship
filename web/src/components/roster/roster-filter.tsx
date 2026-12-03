@@ -105,18 +105,19 @@ function PeopleFilter({ people, value, onChange }: { people: { id: string; name:
         aria-expanded={open}
         aria-label={`People: ${value.length ? value.map(nameOf).join(", ") : "everyone"}`}
         onClick={() => setOpen((v) => !v)}
-        // Phones: the squarer 40px button, like the Filter dropdown beside it. From 640px: a chip like the others.
-        className={`flex h-10 min-w-0 max-w-48 items-center gap-2 rounded-lg border border-border bg-surface px-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ink/20 sm:h-8 sm:gap-1.5 sm:rounded-full sm:font-medium ${
+        // Phones: a 40px square with just the person icon (an orange dot while people are picked), like
+        // the Filter button beside it. From 640px: a chip like the others.
+        className={`relative flex size-10 shrink-0 items-center justify-center rounded-lg border border-border bg-surface text-sm outline-none focus-visible:ring-2 focus-visible:ring-ink/20 sm:h-8 sm:w-auto sm:min-w-0 sm:max-w-48 sm:shrink sm:justify-start sm:gap-1.5 sm:rounded-full sm:px-3 sm:font-medium ${
           value.length ? "sm:border-ink sm:bg-ink sm:text-ink-foreground" : "sm:text-muted sm:hover:border-accent/50"
         }`}
       >
-        {/* Phones: a person icon stands in for the "People" label. */}
-        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden className="shrink-0 text-muted sm:hidden">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden className="shrink-0 text-muted sm:hidden">
           <circle cx="12" cy="8" r="4" />
           <path d="M4 21a8 8 0 0 1 16 0" />
         </svg>
-        <span className="truncate">{summary}</span>
-        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden className={`shrink-0 transition ${open ? "rotate-180" : ""}`}>
+        {value.length > 0 && <span aria-hidden className="absolute right-1.5 top-1.5 size-2 rounded-full bg-accent sm:hidden" />}
+        <span className="hidden truncate sm:inline">{summary}</span>
+        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden className={`hidden shrink-0 transition sm:block ${open ? "rotate-180" : ""}`}>
           <path d="m6 9 6 6 6-6" />
         </svg>
       </button>
@@ -296,16 +297,14 @@ function FilterDropdown({ className, showMinistry = true, ...f }: Filters & { cl
         aria-haspopup="true"
         onClick={() => setOpen((v) => !v)}
         aria-label={off ? "Filters: some sessions hidden" : "Filters: all sessions"}
-        // Looks like the shared FilterMenu button (which only does one choice per group).
-        className="flex h-10 items-center gap-2 rounded-lg border border-border bg-surface px-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ink/20"
+        // Phones only: a 40px square with just the filter icon (no word or arrow), at the owner's
+        // request; an orange dot while some sessions are filtered out.
+        className="relative flex size-10 items-center justify-center rounded-lg border border-border bg-surface outline-none focus-visible:ring-2 focus-visible:ring-ink/20"
       >
-        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden className="shrink-0 text-muted">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden className="shrink-0 text-muted">
           <path d="M3 5h18M6 12h12M10 19h4" />
         </svg>
-        Filter
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden className={`shrink-0 transition ${open ? "rotate-180" : ""}`}>
-          <path d="m6 9 6 6 6-6" />
-        </svg>
+        {off > 0 && <span aria-hidden className="absolute right-1.5 top-1.5 size-2 rounded-full bg-accent" />}
       </button>
       {open && (
         <div className="absolute left-0 top-full z-30 mt-1.5 w-52 space-y-3 rounded-xl border border-border bg-surface p-2 shadow-lg">

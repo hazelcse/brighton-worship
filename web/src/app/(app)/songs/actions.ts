@@ -80,6 +80,23 @@ export async function rescanVersion(songId: string, versionId: string): Promise<
 // Editing
 // ---------------------------------------------------------------------------
 
+/** Same as the worker's title_key: used with the artist to tell songs apart. */
+function titleKey(title: string): string {
+  return title.toLowerCase().replace(/\(.*?\)/g, "").replace(/[^\p{L}\p{N}\s]/gu, "").replace(/\s+/g, " ").trim();
+}
+
+/** Same as the worker's strip_artist: "Hosanna (Hillsong United)" -> "Hosanna" when that's the artist. */
+function stripArtist(title: string, artist: string | null): string {
+  if (!artist) return title;
+  const name = artist.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const out = title
+    .replace(new RegExp(`\\s*[(（\\[【]\\s*${name}\\s*[)）\\]】]`, "giu"), "")
+    .replace(new RegExp(`\\s*[-–—－]\\s*${name}\\s*$`, "iu"), "")
+    .replace(/\s{2,}/g, " ")
+    .replace(/^[\s\-–—－]+|[\s\-–—－]+$/g, "");
+  return out || title;
+}
+
 function jsonList(formData: FormData, name: string): string[] {
   try {
     const v = JSON.parse(String(formData.get(name) ?? "[]"));
@@ -92,7 +109,8 @@ function jsonList(formData: FormData, name: string): string[] {
 export async function updateSongDetails(songId: string, _prev: SaveState, formData: FormData): Promise<SaveState> {
   try {
     const user = await requirePermission("songs.edit");
-    const title = String(formData.get("title") ?? "").trim();
+    const artist = String(formData.get("artist") ?? "").trim() || null;
+    const title = stripArtist(String(formData.get("title") ?? "").trim(), artist);
     if (!title) return { ok: false, message: "The song needs a title." };
 
     const type = String(formData.get("type") ?? "");
@@ -116,8 +134,8 @@ export async function updateSongDetails(songId: string, _prev: SaveState, formDa
       .from("songs")
       .update({
         title,
-        title_key: title.toLowerCase().replace(/\(.*?\)/g, "").replace(/[^\p{L}\p{N}\s]/gu, "").replace(/\s+/g, " ").trim(),
-        artist: String(formData.get("artist") ?? "").trim() || null,
+        title_key: titleKey(title),
+        artist,
         type: ["praise", "worship", "praise_worship"].includes(type) ? type : null,
         type_is_estimate: false,
         bpm,
@@ -135,6 +153,9 @@ export async function updateSongDetails(songId: string, _prev: SaveState, formDa
         updated_at: new Date().toISOString(),
       })
       .eq("id", songId);
+    if (error?.code === "23505") {
+      return { ok: false, message: `Another song is already called "${title}"${artist ? ` by ${artist}` : " with no artist"}.` };
+    }
     if (error) throw error;
 
     await db.from("audit_log").insert({ actor_id: user.id, action: "song.update", target: songId, details: { title } });

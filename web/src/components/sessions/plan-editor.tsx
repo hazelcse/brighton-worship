@@ -1,11 +1,11 @@
 "use client";
 
 import { NotesText } from "@/components/sessions/notes-text";
-import { bulletOnEnter, bulletOnType } from "@/lib/notes";
-import { useEffect, useRef, useState } from "react";
+import { NotesBox } from "@/components/sessions/notes-box";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { BankSongDetail } from "@/app/(app)/sessions/actions";
-import { SequenceBuilder, SequenceView } from "@/components/sessions/sequence-builder";
-import { TypeBadge } from "@/components/sessions/song-bank-panel";
+import { SequenceView } from "@/components/sessions/sequence-builder";
+import { SequenceText } from "@/components/sessions/sequence-text";
 import { SheetUploadDialog } from "@/components/sessions/sheet-upload-dialog";
 import { PdfViewerDialog } from "@/components/songs/pdf-viewer-dialog";
 import { MAJOR_KEYS, SONG_TYPE_LABEL, keyLabel, majorKey, ownSheetKeys, ownSheetShownKey, sheetKeyMismatch, stepsFrom, type PlanItem, type PlanLink, type PlanSection, type SongType } from "@/lib/session-plan";
@@ -15,15 +15,190 @@ const input =
 const label = "mb-1 block text-xs font-medium text-muted";
 const smallBtn = "rounded-md px-2 py-1 text-xs font-medium text-muted hover:bg-background hover:text-foreground disabled:opacity-30";
 
-/** A song number's circle on phones: praise / worship by colour (matching the type badges). */
-const NUMBER_TYPE_BG: Record<SongType, string> = {
-  praise: "bg-orange-600",
-  worship: "bg-sky-600",
-  praise_worship: "bg-violet-600",
+/** A song number: no circle, the number itself coloured by praise / worship (the type badges' colours). */
+const NUMBER_TYPE_TEXT: Record<SongType, string> = {
+  praise: "text-orange-600",
+  worship: "text-sky-600",
+  praise_worship: "text-violet-600",
 };
+
+/** The dustbin in the section and song menus. */
+const TRASH = <path d="M3 6h18M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6M10 11v6M14 11v6" />;
+
+/** How long a finger has to rest on a song or transition (editing) to open its menu. */
+const LONG_PRESS_MS = 500;
+
+/**
+ * Touch, editing: the menu a long press on a song or transition opens, where the finger was (kept
+ * on screen). A song's: "Change song" (opens the song bank), "Unlink from song bank" (a bank song
+ * only), then "Delete song"; a transition's just
+ * "Delete transition". On phones the delete replaces the row's ×, and a hold on
+ * the title itself picks the row up (let go without moving, it opens this menu).
+ */
+function ItemMenu({
+  at,
+  label,
+  onDelete,
+  onClose,
+  onChange,
+  onUnlink,
+}: {
+  at: { x: number; y: number };
+  label: string;
+  onDelete: () => void;
+  onClose: () => void;
+  /** Songs: "Change song" at the top. */
+  onChange?: () => void;
+  /** A song from the song bank: "Unlink from song bank" under it (keeps its details, drops the link). */
+  onUnlink?: () => void;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const close = (e: Event) => ref.current && !ref.current.contains(e.target as Node) && onClose();
+    const esc = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    document.addEventListener("pointerdown", close);
+    document.addEventListener("keydown", esc);
+    window.addEventListener("scroll", onClose, true);
+    ref.current?.querySelector("button")?.focus();
+    return () => {
+      document.removeEventListener("pointerdown", close);
+      document.removeEventListener("keydown", esc);
+      window.removeEventListener("scroll", onClose, true);
+    };
+  }, [onClose]);
+  const width = 192;
+  const left = Math.max(8, Math.min(at.x - width / 2, window.innerWidth - width - 8));
+  const top = Math.min(at.y + 12, window.innerHeight - 20 - 44 * (1 + Number(Boolean(onChange)) + Number(Boolean(onUnlink))));
+  return (
+    <div ref={ref} role="menu" style={{ left, top, width }} className="fixed z-50 overflow-hidden rounded-xl border border-border bg-surface py-1 shadow-lg">
+      {onChange && (
+        <button
+          type="button"
+          role="menuitem"
+          onClick={() => {
+            onClose();
+            onChange();
+          }}
+          className="flex w-full items-center gap-3 px-4 py-2.5 text-left text-sm hover:bg-background"
+        >
+          {/* Two arrows swapping */}
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden className="shrink-0">
+            <path d="M4 8h14l-3-3M20 16H6l3 3" />
+          </svg>
+          Change song
+        </button>
+      )}
+      {onUnlink && (
+        <button
+          type="button"
+          role="menuitem"
+          onClick={() => {
+            onClose();
+            onUnlink();
+          }}
+          className="flex w-full items-center gap-3 px-4 py-2.5 text-left text-sm hover:bg-background"
+        >
+          {/* A chain link, broken */}
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden className="shrink-0">
+            <path d="M9 17H7a5 5 0 0 1 0-10h2M15 7h2a5 5 0 0 1 4 8M8 12h3M3 3l18 18" />
+          </svg>
+          Unlink from song bank
+        </button>
+      )}
+      <button
+        type="button"
+        role="menuitem"
+        onClick={() => {
+          onClose();
+          onDelete();
+        }}
+        className="flex w-full items-center gap-3 px-4 py-2.5 text-left text-sm text-danger hover:bg-background"
+      >
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden className="shrink-0">
+          {TRASH}
+        </svg>
+        {label}
+      </button>
+    </div>
+  );
+}
+
+/**
+ * Phones, editing: a section's move up / move down / delete in a ⋮ menu at the right of its name
+ * (from 640px they're buttons in the row). A move that can't happen is greyed out.
+ */
+function SectionMenu({ name, first, last, onMove, onDelete }: { name: string; first: boolean; last: boolean; onMove: (dir: -1 | 1) => void; onDelete: () => void }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const close = (e: PointerEvent) => ref.current && !ref.current.contains(e.target as Node) && setOpen(false);
+    const esc = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
+    document.addEventListener("pointerdown", close);
+    document.addEventListener("keydown", esc);
+    return () => {
+      document.removeEventListener("pointerdown", close);
+      document.removeEventListener("keydown", esc);
+    };
+  }, [open]);
+  const item = (text: string, icon: React.ReactNode, onClick: () => void, disabled = false, danger = false) => (
+    <button
+      type="button"
+      role="menuitem"
+      disabled={disabled}
+      onClick={() => {
+        setOpen(false);
+        onClick();
+      }}
+      className={`flex w-full items-center gap-3 px-4 py-2.5 text-left text-sm enabled:hover:bg-background disabled:opacity-35 ${danger ? "text-danger" : ""}`}
+    >
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden className="shrink-0">
+        {icon}
+      </svg>
+      {text}
+    </button>
+  );
+  return (
+    <div ref={ref} className="relative sm:hidden">
+      <button
+        type="button"
+        aria-label={`${name}: move or delete`}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        onClick={() => setOpen((o) => !o)}
+        className="-mr-1 flex size-8 items-center justify-center rounded-md text-muted hover:text-foreground"
+      >
+        {/* Vertical three dots */}
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden>
+          <circle cx="12" cy="5" r="1.8" />
+          <circle cx="12" cy="12" r="1.8" />
+          <circle cx="12" cy="19" r="1.8" />
+        </svg>
+      </button>
+      {open && (
+        <div role="menu" className="absolute right-0 top-full z-30 mt-1 w-48 overflow-hidden rounded-xl border border-border bg-surface py-1 shadow-lg">
+          {item("Move up", <path d="M12 19V5M5 12l7-7 7 7" />, () => onMove(-1), first)}
+          {item("Move down", <path d="M12 5v14M19 12l-7 7-7-7" />, () => onMove(1), last)}
+          <div className="border-t border-border" />
+          {item(
+            "Delete section",
+            TRASH,
+            onDelete,
+            false,
+            true,
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
 
 /** How long a dragged song has to wait over another section before it moves there. */
 const HOLD_MS = 700;
+/** Phones: how long a finger rests on a title before it picks the song or transition up. */
+const PICK_UP_MS = 350;
+/** Phones: dragging this close to the top or bottom of the screen scrolls the page. */
+const SCROLL_EDGE = 110;
 
 export type Singer = { id: string; name: string; role: string };
 
@@ -47,6 +222,9 @@ export type EditorApi = {
   addItem: (kind: PlanItem["kind"], sectionId: string) => void;
   /** Open the song bank to search for this slot. */
   pickFromBank: (item: PlanItem) => void;
+  /** The song whose "Upload your own songsheet" dialog is open (picked from the song bank's top row). */
+  uploadFor: string | null;
+  setUploadFor: (id: string | null) => void;
   details: Record<string, BankSongDetail | null | undefined>;
   /** Number of each song across the whole session (transitions aren't numbered). */
   numbers: Record<string, number>;
@@ -123,10 +301,21 @@ function useDrag(plan: PlanSection[], api: EditorApi) {
     return null;
   };
 
+  /** How this drag started (phones: from a held title), and whether it has gone anywhere yet. */
+  const start = useRef<{ x: number; y: number; moved: boolean; onStill?: () => void } | null>(null);
+
   const onPointerDown = (e: React.PointerEvent, id: string) => {
     if (e.button !== 0) return;
     e.preventDefault();
     lastY.current = e.clientY;
+    start.current = null;
+    setDrag({ id, holdSection: null });
+  };
+
+  /** Pick an item up by its title. `onStill`: it was let go without being moved. */
+  const pickUp = (id: string, x: number, y: number, onStill: () => void) => {
+    lastY.current = y;
+    start.current = { x, y, moved: false, onStill };
     setDrag({ id, holdSection: null });
   };
 
@@ -142,10 +331,20 @@ function useDrag(plan: PlanSection[], api: EditorApi) {
       holdShown = section;
       setDrag((d) => (d ? { ...d, holdSection: section } : d));
     };
+    let at: { x: number; y: number } | null = null;
     const onMove = (e: PointerEvent) => {
-      lastY.current = e.clientY;
+      const st = start.current;
+      if (st && !st.moved) {
+        if (Math.hypot(e.clientX - st.x, e.clientY - st.y) < 8) return;
+        st.moved = true;
+      }
+      at = { x: e.clientX, y: e.clientY };
+      follow(e.clientX, e.clientY);
+    };
+    const follow = (x: number, y: number) => {
+      lastY.current = y;
       const home = planRef.current.find((s) => s.items.some((i) => i.id === id));
-      const over = sectionUnder(e.clientX, e.clientY);
+      const over = sectionUnder(x, y);
       if (!home || !over) {
         clearHold();
         showHold(null);
@@ -154,7 +353,7 @@ function useDrag(plan: PlanSection[], api: EditorApi) {
       if (over === home.id) {
         clearHold();
         showHold(null);
-        const to = indexAt(home.id, id, e.clientY);
+        const to = indexAt(home.id, id, y);
         if (to !== home.items.findIndex((i) => i.id === id)) apiRef.current.moveTo(id, home.id, to);
         return;
       }
@@ -171,14 +370,32 @@ function useDrag(plan: PlanSection[], api: EditorApi) {
       };
       showHold(over);
     };
-    const onUp = () => {
+    const onUp = (e: PointerEvent) => {
+      const st = start.current;
+      start.current = null;
       clearHold();
       setDrag(null);
+      if (st && !st.moved && e.type === "pointerup") st.onStill?.();
     };
+    // Phones: the finger can't scroll while it's dragging, so the page scrolls at the screen's edges.
+    let frame = 0;
+    const scroll = () => {
+      if (at && start.current?.moved && window.innerWidth < 640) {
+        const up = SCROLL_EDGE - at.y;
+        const down = at.y - (window.innerHeight - SCROLL_EDGE);
+        const by = up > 0 ? -up : down > 0 ? down : 0;
+        const before = window.scrollY;
+        if (by) window.scrollBy(0, by / 8);
+        if (window.scrollY !== before) follow(at.x, at.y);
+      }
+      frame = requestAnimationFrame(scroll);
+    };
+    frame = requestAnimationFrame(scroll);
     window.addEventListener("pointermove", onMove);
     window.addEventListener("pointerup", onUp);
     window.addEventListener("pointercancel", onUp);
     return () => {
+      cancelAnimationFrame(frame);
       clearHold();
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerup", onUp);
@@ -186,7 +403,7 @@ function useDrag(plan: PlanSection[], api: EditorApi) {
     };
   }, [dragId]);
 
-  return { drag, items, sections, onPointerDown };
+  return { drag, items, sections, onPointerDown, pickUp };
 }
 
 type Drag = ReturnType<typeof useDrag>;
@@ -206,7 +423,7 @@ function Grip({ item, drag, api }: { item: PlanItem; drag: Drag; api: EditorApi 
           api.moveItem(item.id, e.key === "ArrowUp" ? -1 : 1);
         }
       }}
-      className={`flex h-8 w-6 shrink-0 touch-none items-center justify-center rounded text-muted hover:bg-background hover:text-foreground ${
+      className={`flex h-8 w-6 shrink-0 max-sm:hidden touch-none items-center justify-center rounded text-muted hover:bg-background hover:text-foreground ${
         drag.drag?.id === item.id ? "cursor-grabbing" : "cursor-grab"
       }`}
     >
@@ -339,20 +556,28 @@ function LinksField({ item, detail, api }: { item: PlanItem; detail: BankSongDet
       {links.length > 0 && (
         <LinkList links={links} onEdit={(i) => setEditing(i)} onRemove={(i) => set(links.filter((_, j) => j !== i))} />
       )}
-      <div className="flex flex-wrap gap-2">
+      {/* One row of small pills, like the sequence's: "Use song's links" (amber, like an element),
+          then a dashed "+" for a new link. */}
+      <div className="flex flex-wrap items-center gap-1.5">
         {!links.length && (
           <button
             type="button"
             disabled={!fromSheet.length}
             title={fromSheet.length ? undefined : item.song_id ? "This song has no links" : "Pick a song from the song bank first"}
             onClick={() => set(fromSheet.map((l) => ({ ...l })))}
-            className="rounded-lg border border-border px-3 py-1.5 text-sm hover:border-accent disabled:opacity-40"
+            className="rounded-full border border-orange-300/80 bg-amber-50 px-2.5 py-0.5 text-xs text-amber-900 enabled:hover:border-orange-400 enabled:hover:bg-amber-100 disabled:opacity-40"
           >
             Use song&apos;s links{fromSheet.length ? ` (${fromSheet.length})` : ""}
           </button>
         )}
-        <button type="button" onClick={() => setEditing("new")} className="rounded-lg border border-border px-3 py-1.5 text-sm hover:border-accent">
-          + New link
+        <button
+          type="button"
+          onClick={() => setEditing("new")}
+          aria-label="New link"
+          title="New link"
+          className="rounded-full border border-dashed border-border px-2.5 py-0.5 text-xs font-medium text-muted hover:border-accent hover:text-accent"
+        >
+          +
         </button>
       </div>
       {editing !== null && (
@@ -387,57 +612,59 @@ function KeySelect({ id, value, onChange, className, label }: { id?: string; val
  * The song's key, and a Transpose button for a song that changes key partway (e.g. E -> G): it
  * adds a second key, and the song shows as "E→G" with songsheets in both keys.
  */
-function KeyField({ item, api }: { item: PlanItem; api: EditorApi }) {
+function KeyField({ item, api, className }: { item: PlanItem; api: EditorApi; className: string }) {
   // Open while choosing the second key, before one is picked.
   const [adding, setAdding] = useState(false);
   const transposing = adding || item.transpose_to !== null;
-  const small = "h-10 min-w-0 flex-1 rounded-lg border border-border bg-surface px-2 text-sm outline-none focus:border-accent focus:ring-2 focus:ring-accent/20";
+  // In the song details menu: the key box(es), then an orange + (no background) at the right edge that
+  // adds the key change, or − to take it off. The boxes share the row with no gaps.
   return (
-    <div className="space-y-1.5">
+    <div className="flex h-full items-stretch">
       {transposing ? (
-        <div className="flex items-center gap-1">
+        <>
           <KeySelect
             id={`key-${item.id}`}
             label="From key"
             value={item.key}
             onChange={(key) => api.updateItem(item.id, { key, ...(key && majorKey(key) === majorKey(item.transpose_to) ? { transpose_to: null } : {}) })}
-            className={small}
+            className={`${className} flex-1 rounded-none`}
           />
-          <span aria-hidden className="text-muted">
+          <span aria-hidden className="flex items-center border-l border-border px-1 text-muted">
             →
           </span>
           <KeySelect
             label="To key"
             value={item.transpose_to}
             onChange={(to) => api.updateItem(item.id, { transpose_to: to && majorKey(to) !== majorKey(item.key) ? to : null })}
-            className={small}
+            className={`${className} flex-1 rounded-none`}
           />
-        </div>
+        </>
       ) : (
-        <KeySelect id={`key-${item.id}`} value={item.key} onChange={(key) => api.updateItem(item.id, { key })} className={input} />
+        <KeySelect id={`key-${item.id}`} value={item.key} onChange={(key) => api.updateItem(item.id, { key })} className={`${className} flex-1 rounded-none`} />
       )}
       <button
         type="button"
         disabled={!item.key && !transposing}
-        title={item.key ? undefined : "Choose the key first"}
+        aria-label={transposing ? "Remove the key change" : "Add a key change (transpose partway)"}
+        title={transposing ? "Remove the key change" : item.key ? "Add a key change" : "Choose the key first"}
         onClick={() => {
           if (transposing) {
             setAdding(false);
             api.updateItem(item.id, { transpose_to: null });
           } else setAdding(true);
         }}
-        className="text-xs font-medium text-accent hover:underline disabled:text-muted disabled:no-underline"
+        className="flex w-10 shrink-0 items-center justify-center border-l border-border text-xl font-semibold leading-none text-accent hover:bg-accent/10 disabled:text-muted disabled:opacity-50"
       >
-        {transposing ? "Remove key change" : "+ Transpose"}
+        {transposing ? "−" : "+"}
       </button>
     </div>
   );
 }
 
-function LeadSelect({ item, api, id }: { item: PlanItem; api: EditorApi; id: string }) {
+function LeadSelect({ item, api, id, className = input }: { item: PlanItem; api: EditorApi; id: string; className?: string }) {
   const known = !item.lead_id || api.singers.some((s) => s.id === item.lead_id);
   return (
-    <select id={id} value={item.lead_id ?? ""} onChange={(e) => api.updateItem(item.id, { lead_id: e.target.value || null })} className={input}>
+    <select id={id} value={item.lead_id ?? ""} onChange={(e) => api.updateItem(item.id, { lead_id: e.target.value || null })} className={className}>
       <option value="">—</option>
       {api.singers.map((s) => (
         <option key={s.id} value={s.id}>
@@ -447,6 +674,153 @@ function LeadSelect({ item, api, id }: { item: PlanItem; api: EditorApi; id: str
       ))}
       {!known && <option value={item.lead_id!}>Not on this session any more</option>}
     </select>
+  );
+}
+
+/** Icons for the song details menu's rows (24 grid, stroked). */
+const DETAIL_ICONS = {
+  // Microphone
+  lead: (
+    <>
+      <rect x="9" y="3" width="6" height="11" rx="3" />
+      <path d="M5 11a7 7 0 0 0 14 0M12 18v3" />
+    </>
+  ),
+  // Raised hand (praise / worship)
+  type: <path d="M8 13V5.5a1.5 1.5 0 0 1 3 0V12M11 11.5v-7a1.5 1.5 0 0 1 3 0V12M14 10.5a1.5 1.5 0 0 1 3 0V12M17 11.5a1.5 1.5 0 0 1 3 0V16a6 6 0 0 1-6 6h-2a6 6 0 0 1-5-2.7L4.3 15a1.6 1.6 0 0 1 2.6-1.9L8 14.5" />,
+  // Music note
+  key: (
+    <>
+      <path d="M9 18V5l12-2v13" />
+      <circle cx="6" cy="18" r="3" />
+      <circle cx="18" cy="16" r="3" />
+    </>
+  ),
+  // Metronome
+  bpm: <path d="M9 3h6l4 18H5L9 3ZM6.5 15h11M12 15l5-9" />,
+  // Person
+  artist: (
+    <>
+      <circle cx="12" cy="8" r="4" />
+      <path d="M4 21a8 8 0 0 1 16 0" />
+    </>
+  ),
+};
+
+/**
+ * Editing: a small ⋯ pill beside a song's title and key. It opens the song's lead, type, key and BPM,
+ * one row each (icon and name left, its box right), filled in from the song bank or songsheet like
+ * the rest of the song. Fixed to the window, so the song's card can't clip it.
+ */
+function SongDetailsMenu({ item, api }: { item: PlanItem; api: EditorApi }) {
+  const [at, setAt] = useState<{ top: number; left: number } | null>(null);
+  const pill = useRef<HTMLButtonElement>(null);
+  const menu = useRef<HTMLDivElement>(null);
+  const width = 288;
+  const place = useCallback(() => {
+    const r = pill.current?.getBoundingClientRect();
+    if (r) setAt({ top: r.bottom + 6, left: Math.max(8, Math.min(r.left, window.innerWidth - width - 8)) });
+  }, []);
+  const open = at !== null;
+  useEffect(() => {
+    if (!open) return;
+    const close = (e: PointerEvent) => {
+      const t = e.target as Node;
+      if (!menu.current?.contains(t) && !pill.current?.contains(t)) setAt(null);
+    };
+    const esc = (e: KeyboardEvent) => e.key === "Escape" && setAt(null);
+    document.addEventListener("pointerdown", close);
+    document.addEventListener("keydown", esc);
+    // Follows the pill as the page scrolls or the phone's keyboard opens.
+    window.addEventListener("scroll", place, true);
+    window.addEventListener("resize", place);
+    return () => {
+      document.removeEventListener("pointerdown", close);
+      document.removeEventListener("keydown", esc);
+      window.removeEventListener("scroll", place, true);
+      window.removeEventListener("resize", place);
+    };
+  }, [open, place]);
+  // Each box fills its row to the card's right edge, top to bottom: square on the left (a line between it and
+  // the name), the card's own rounding at the outer right corners.
+  const box = "h-11 w-full min-w-0 rounded-none border-0 border-l border-border bg-surface px-2 text-sm outline-none focus:bg-accent/5 focus:ring-2 focus:ring-inset focus:ring-accent/30";
+  // Dropdowns: our own ▾ (globals.css .select-arrow), 12px in from the right, not the browser's at the edge.
+  const pick = `${box} select-arrow`;
+  const row = (icon: React.ReactNode, name: string, htmlFor: string, field: React.ReactNode) => (
+    <div className="flex items-stretch gap-3 pl-3">
+      <label htmlFor={htmlFor} className="flex w-20 shrink-0 items-center gap-2 text-sm text-muted">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden className="shrink-0">
+          {icon}
+        </svg>
+        {name}
+      </label>
+      <div className="min-w-0 flex-1">{field}</div>
+    </div>
+  );
+  return (
+    <>
+      <button
+        ref={pill}
+        type="button"
+        aria-label={`${item.title || "Song"}: lead, type, key, BPM and artist`}
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        onClick={() => (open ? setAt(null) : place())}
+        className={`ml-1 inline-flex h-5 shrink-0 items-center rounded-full px-1.5 text-muted hover:text-foreground ${open ? "bg-foreground/15 text-foreground" : "bg-foreground/[0.07]"}`}
+      >
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden>
+          <circle cx="5" cy="12" r="2" />
+          <circle cx="12" cy="12" r="2" />
+          <circle cx="19" cy="12" r="2" />
+        </svg>
+      </button>
+      {at && (
+        <div
+          ref={menu}
+          role="dialog"
+          aria-label={`${item.title || "Song"} details`}
+          style={{ top: at.top, left: at.left, width }}
+          className="fixed z-50 divide-y divide-border overflow-hidden rounded-xl border border-border bg-surface shadow-lg"
+        >
+          {row(DETAIL_ICONS.lead, "Lead", `lead-${item.id}`, <LeadSelect item={item} api={api} id={`lead-${item.id}`} className={pick} />)}
+          {row(
+            DETAIL_ICONS.type,
+            "Type",
+            `type-${item.id}`,
+            <select id={`type-${item.id}`} value={item.type ?? ""} onChange={(e) => api.updateItem(item.id, { type: (e.target.value || null) as SongType | null })} className={pick}>
+              <option value="">—</option>
+              {(Object.keys(SONG_TYPE_LABEL) as SongType[]).map((t) => (
+                <option key={t} value={t}>
+                  {SONG_TYPE_LABEL[t]}
+                </option>
+              ))}
+            </select>,
+          )}
+          {row(DETAIL_ICONS.key, "Key", `key-${item.id}`, <KeyField item={item} api={api} className={pick} />)}
+          {row(
+            DETAIL_ICONS.bpm,
+            "BPM",
+            `bpm-${item.id}`,
+            <input
+              id={`bpm-${item.id}`}
+              type="number"
+              inputMode="decimal"
+              min={1}
+              max={399}
+              value={item.bpm ?? ""}
+              onChange={(e) => api.updateItem(item.id, { bpm: e.target.value === "" ? null : Number(e.target.value) })}
+              className={box}
+            />,
+          )}
+          {row(
+            DETAIL_ICONS.artist,
+            "Artist",
+            `artist-${item.id}`,
+            <input id={`artist-${item.id}`} value={item.artist ?? ""} onChange={(e) => api.updateItem(item.id, { artist: e.target.value || null })} className={box} />,
+          )}
+        </div>
+      )}
+    </>
   );
 }
 
@@ -462,13 +836,6 @@ export function uploadSrc(sessionId: string, item: PlanItem, key: string | null 
   return `${base}?key=${encodeURIComponent(key)}&from=${encodeURIComponent(sheet.key)}`;
 }
 
-function UploadIcon() {
-  return (
-    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.25" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-      <path d="M12 15V4m0 0-4 4m4-4 4 4M5 15v3a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-3" />
-    </svg>
-  );
-}
 
 /**
  * The key a worship leader's own songsheet shows as (a Word sheet: the song's key, as it's
@@ -556,54 +923,15 @@ function AttachedSheet({ item, api, onReplace }: { item: PlanItem; api: EditorAp
 
 function SongEditor({ item, api }: { item: PlanItem; api: EditorApi }) {
   const detail = item.song_id ? api.details[item.song_id] : null;
-  const n = api.numbers[item.id];
-  const [uploading, setUploading] = useState(false);
+  const uploading = api.uploadFor === item.id;
+  const setUploading = (on: boolean) => api.setUploadFor(on ? item.id : null);
   /** What the last .docx filled in, to say so under the song. */
   const [filled, setFilled] = useState<string[]>([]);
   const sheetSteps = item.sheet?.sequence?.length ? stepsFrom(item.sheet.sequence) : [];
   return (
-    <div className="space-y-4 border-t border-border bg-background/60 p-4">
-      <div className="max-w-xs">
-        <label className={label} htmlFor={`lead-${item.id}`}>
-          Lead
-        </label>
-        <LeadSelect item={item} api={api} id={`lead-${item.id}`} />
-      </div>
-      <div>
-        <label className={label} htmlFor={`title-${item.id}`}>
-          Song
-        </label>
-        <div className="flex gap-2">
-          <input id={`title-${item.id}`} value={item.title} onChange={(e) => api.updateItem(item.id, { title: e.target.value })} placeholder="Song title" className={input} />
-          <button
-            type="button"
-            onClick={() => api.pickFromBank(item)}
-            aria-label={item.song_id ? undefined : "Search song bank"}
-            title={item.song_id ? undefined : "Search song bank"}
-            className={`flex shrink-0 items-center justify-center rounded-lg bg-ink text-sm font-medium text-ink-foreground hover:bg-ink/90 ${item.song_id ? "px-3" : "w-10"}`}
-          >
-            {item.song_id ? (
-              "Change"
-            ) : (
-              // Just a magnifying glass; the label is for screen readers and the hover tooltip.
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-                <circle cx="11" cy="11" r="7" />
-                <path d="m20 20-3.5-3.5" />
-              </svg>
-            )}
-          </button>
-          {/* Not in the song bank: the worship leader's own songsheet (PDF or .docx). */}
-          <button
-            type="button"
-            onClick={() => setUploading(true)}
-            aria-label="Upload your own songsheet"
-            title="Upload your own songsheet (PDF or Word)"
-            className="flex w-10 shrink-0 items-center justify-center rounded-lg border border-border bg-surface text-foreground hover:border-accent hover:text-accent"
-          >
-            <UploadIcon />
-          </button>
-        </div>
-      </div>
+    // The title is typed in the song's row, and "Change song" (hold the row) opens the song bank; lead,
+    // type, key, BPM and artist are in the row's ⋯ menu (SongDetailsMenu). None of them are here.
+    <div className="space-y-4 border-t border-border bg-background/60 p-4 max-sm:border-t-0 max-sm:bg-transparent max-sm:px-1.5 max-sm:pt-1">
       {uploading && (
         <SheetUploadDialog
           sessionId={api.sessionId}
@@ -616,71 +944,18 @@ function SongEditor({ item, api }: { item: PlanItem; api: EditorApi }) {
         />
       )}
       {item.sheet && (
-        <div className="-mt-2 space-y-1">
+        <div className="space-y-1">
           <AttachedSheet item={item} api={api} onReplace={() => setUploading(true)} />
           <SheetKeyNote item={item} />
-          {filled.length > 0 && <p className="text-xs text-muted">Filled in from the songsheet: {filled.join(", ")}. Check them below.</p>}
+          {filled.length > 0 && <p className="text-xs text-muted">Filled in from the songsheet: {filled.join(", ")}. Check them in the song&apos;s ⋯ menu and below.</p>}
         </div>
       )}
-      <p className="-mt-2 text-xs text-muted">
-        {item.sheet ? (
-          "Your own songsheet: the band sees this file, as it is, once the session is published."
-        ) : item.song_id ? (
-          <>
-            From the song bank. Change any detail below for this session.{" "}
-            <button type="button" onClick={() => api.updateItem(item.id, { song_id: null })} className="underline underline-offset-2">
-              Unlink
-            </button>
-          </>
-        ) : (
-          `Search the song bank to fill in song ${n ?? ""}'s details, upload your own songsheet, or type them in.`
-        )}
-      </p>
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <div>
-          <label className={label} htmlFor={`type-${item.id}`}>
-            Type
-          </label>
-          <select id={`type-${item.id}`} value={item.type ?? ""} onChange={(e) => api.updateItem(item.id, { type: (e.target.value || null) as SongType | null })} className={input}>
-            <option value="">—</option>
-            {(Object.keys(SONG_TYPE_LABEL) as SongType[]).map((t) => (
-              <option key={t} value={t}>
-                {SONG_TYPE_LABEL[t]}
-              </option>
-            ))}
-          </select>
-        </div>
-        <div>
-          <label className={label} htmlFor={`key-${item.id}`}>
-            Key
-          </label>
-          <KeyField item={item} api={api} />
-        </div>
-        <div>
-          <label className={label} htmlFor={`bpm-${item.id}`}>
-            BPM
-          </label>
-          <input
-            id={`bpm-${item.id}`}
-            type="number"
-            inputMode="decimal"
-            min={1}
-            max={399}
-            value={item.bpm ?? ""}
-            onChange={(e) => api.updateItem(item.id, { bpm: e.target.value === "" ? null : Number(e.target.value) })}
-            className={input}
-          />
-        </div>
-        <div>
-          <label className={label} htmlFor={`artist-${item.id}`}>
-            Artist
-          </label>
-          <input id={`artist-${item.id}`} value={item.artist ?? ""} onChange={(e) => api.updateItem(item.id, { artist: e.target.value || null })} className={input} />
-        </div>
-      </div>
+      {/* Only your own songsheet gets a note here. */}
+      {item.sheet && <p className="-mt-2 text-xs text-muted">Your own songsheet: the band sees this file, as it is, once the session is published.</p>}
       <div>
         <span className={label}>Sequence</span>
-        <SequenceBuilder
+        {/* Plain text for now; the step builder (instrument links, tags) is kept for later. */}
+        <SequenceText
           key={item.id}
           steps={item.sequence ?? []}
           onChange={(sequence) => api.updateItem(item.id, { sequence })}
@@ -688,8 +963,6 @@ function SongEditor({ item, api }: { item: PlanItem; api: EditorApi }) {
           presets={[{ label: item.sheet ? "Use songsheet's sequence" : "Use song's sequence", steps: detail?.steps ?? sheetSteps }]}
           custom={item.custom_elements}
           onCustom={(custom_elements) => api.updateItem(item.id, { custom_elements })}
-          // This song's own tags only (its sequence here and its standard one), not other songs'.
-          tagSuggestions={[...new Set([...(item.sequence ?? []), ...(detail?.steps ?? [])].flatMap((s) => s.tags))]}
         />
       </div>
       {/* More room above Links (24px): the sequence builder ends in its own row of buttons. */}
@@ -701,25 +974,7 @@ function SongEditor({ item, api }: { item: PlanItem; api: EditorApi }) {
         <label className={label} htmlFor={`notes-${item.id}`}>
           Notes
         </label>
-        <textarea
-          id={`notes-${item.id}`}
-          rows={2}
-          value={item.notes}
-          onChange={(e) => {
-            // "- " at the start of a line becomes a bullet point.
-            bulletOnType(e.currentTarget);
-            api.updateItem(item.id, { notes: e.currentTarget.value });
-          }}
-          onKeyDown={(e) => {
-            if (e.key !== "Enter" || e.shiftKey || e.nativeEvent.isComposing) return;
-            const el = e.currentTarget;
-            if (!bulletOnEnter(el)) return;
-            e.preventDefault();
-            api.updateItem(item.id, { notes: el.value });
-          }}
-          placeholder="e.g. Start with keys only, drums in at the chorus. Start a line with - for a bullet point."
-          className={`${input} h-auto py-2`}
-        />
+        <NotesBox id={`notes-${item.id}`} value={item.notes} onChange={(notes) => api.updateItem(item.id, { notes })} />
       </div>
     </div>
   );
@@ -761,6 +1016,30 @@ function SongDetails({ item, api }: { item: PlanItem; api: EditorApi }) {
 // Rows
 // ---------------------------------------------------------------------------
 
+/**
+ * An open song while editing. On phones it unfolds and folds away like a long sheet of paper
+ * (globals.css .fold); wider, it just appears. It stays mounted until it has folded.
+ */
+function Fold({ open, children }: { open: boolean; children: React.ReactNode }) {
+  const [gone, setGone] = useState(!open);
+  if (open && gone) setGone(false);
+  if (!open && gone) return null;
+  return (
+    <div
+      inert={!open}
+      className={`fold ${open ? "fold-open" : "fold-close"}`}
+      onAnimationEnd={(e) => {
+        if (e.target === e.currentTarget && !open) setGone(true);
+      }}
+    >
+      <div className="min-h-0 overflow-hidden">{children}</div>
+    </div>
+  );
+}
+
+/** Phones, editing: a row is a thin line across the page instead of a box. */
+const PHONE_LINE = "max-sm:rounded-none max-sm:border-x-0 max-sm:border-t-0 max-sm:border-solid max-sm:border-border";
+
 function ItemRow({ item, api, drag }: { item: PlanItem; api: EditorApi; drag: Drag }) {
   const open = api.isOpen(item.id);
   const dragging = drag.drag?.id === item.id;
@@ -770,22 +1049,155 @@ function ItemRow({ item, api, drag }: { item: PlanItem; api: EditorApi; drag: Dr
   };
   const lift = dragging ? "relative z-10 shadow-lg ring-2 ring-accent/40" : "";
 
+  // Touch, editing: holding a finger on a song opens its menu (Delete song) instead of opening the song.
+  const [menuAt, setMenuAt] = useState<{ x: number; y: number } | null>(null);
+  const press = useRef<{ timer: number; x: number; y: number } | null>(null);
+  const pressed = useRef(false);
+  /** Nothing in this song yet: no title, bank song or songsheet. */
+  const isEmpty = item.kind === "song" && !item.title.trim() && !item.song_id && !item.sheet;
+  /** The song bank has already been opened for this empty song from its title (once is enough). */
+  const bankOffered = useRef(false);
+  const endPress = () => {
+    if (press.current) window.clearTimeout(press.current.timer);
+    press.current = null;
+  };
+  useEffect(() => endPress, []);
+  const closeMenu = useCallback(() => setMenuAt(null), []);
+  const holdProps = api.editing
+    ? {
+        onPointerDown: (e: React.PointerEvent) => {
+          if (e.pointerType === "mouse") return;
+          pressed.current = false;
+          endPress();
+          const { clientX: x, clientY: y } = e;
+          press.current = {
+            x,
+            y,
+            timer: window.setTimeout(() => {
+              press.current = null;
+              pressed.current = true;
+              navigator.vibrate?.(10);
+              setMenuAt({ x, y });
+            }, LONG_PRESS_MS),
+          };
+        },
+        onPointerMove: (e: React.PointerEvent) => {
+          // A scroll or a slide isn't a hold.
+          if (press.current && Math.hypot(e.clientX - press.current.x, e.clientY - press.current.y) > 10) endPress();
+        },
+        onPointerUp: endPress,
+        onPointerCancel: endPress,
+        onContextMenu: (e: React.MouseEvent) => {
+          const type = (e.nativeEvent as PointerEvent).pointerType;
+          if (type === "touch" || type === "pen") return e.preventDefault();
+          // A mouse's right-click opens the same menu (touch opens it by holding, above), except in a
+          // text box (the transition's), which keeps the browser's own menu for copy and paste.
+          if (e.target instanceof HTMLInputElement) return;
+          e.preventDefault();
+          setMenuAt({ x: e.clientX, y: e.clientY });
+        },
+      }
+    : {};
+
+  // Phones, editing: holding the title (or the transition's text) and dragging moves it; held and let
+  // go without moving, it opens the menu. The box itself ignores the finger until it's being typed in
+  // (.title-box below), so while typing, and from 640px, presses land on the box and none of this runs.
+  const titleInput = useRef<HTMLInputElement>(null);
+  const titleProps = api.editing
+    ? {
+        onPointerDown: (e: React.PointerEvent) => {
+          if (e.target instanceof HTMLInputElement || e.button !== 0) return;
+          pressed.current = false;
+          endPress();
+          const { clientX: x, clientY: y, pointerType } = e;
+          const el = e.target as HTMLElement;
+          const pickUp = () => {
+            endPress();
+            pressed.current = true;
+            titleInput.current?.blur();
+            drag.pickUp(item.id, x, y, () => setMenuAt({ x, y }));
+          };
+          if (pointerType === "mouse") {
+            const move = (m: PointerEvent) => {
+              if (Math.hypot(m.clientX - x, m.clientY - y) < 6) return;
+              stop();
+              pickUp();
+            };
+            const stop = () => {
+              window.removeEventListener("pointermove", move);
+              window.removeEventListener("pointerup", stop);
+            };
+            window.addEventListener("pointermove", move);
+            window.addEventListener("pointerup", stop);
+            return;
+          }
+          press.current = {
+            x,
+            y,
+            timer: window.setTimeout(() => {
+              navigator.vibrate?.(10);
+              pickUp();
+            }, PICK_UP_MS),
+          };
+          // Once it's picked up the page mustn't scroll under the finger. On the touched element itself,
+          // which keeps getting the touch even when the row moves to another section.
+          // (A moved row is a new element, so from then on the touch is passed on to the drag from here.)
+          const passOn = (type: string, t: TouchEvent) => {
+            const p = t.changedTouches[0];
+            if (!el.isConnected && p) window.dispatchEvent(new PointerEvent(type, { clientX: p.clientX, clientY: p.clientY }));
+          };
+          const block = (t: TouchEvent) => {
+            if (!pressed.current) return;
+            if (t.cancelable) t.preventDefault();
+            passOn("pointermove", t);
+          };
+          const done = (t: TouchEvent) => {
+            passOn(t.type === "touchend" ? "pointerup" : "pointercancel", t);
+            el.removeEventListener("touchmove", block);
+            el.removeEventListener("touchend", done);
+            el.removeEventListener("touchcancel", done);
+          };
+          el.addEventListener("touchmove", block, { passive: false });
+          el.addEventListener("touchend", done);
+          el.addEventListener("touchcancel", done);
+        },
+        onPointerMove: holdProps.onPointerMove,
+        onPointerUp: endPress,
+        onPointerCancel: endPress,
+        onContextMenu: (e: React.MouseEvent) => {
+          if (!(e.target instanceof HTMLInputElement)) holdProps.onContextMenu?.(e);
+        },
+      }
+    : {};
+
   if (item.kind === "transition") {
     return (
-      <li ref={ref} className={`rounded-lg border border-dashed border-border bg-surface ${lift}`}>
+      <li ref={ref} className={`rounded-lg border border-dashed border-border bg-surface ${api.editing ? PHONE_LINE : ""} ${lift}`}>
         <div className="flex items-center gap-2 px-2 py-1.5">
           {api.editing ? <Grip item={item} drag={drag} api={api} /> : <span aria-hidden className="w-6 text-center text-muted">↓</span>}
           {api.editing ? (
             <>
+              <span
+                {...titleProps}
+                onClick={(e) => {
+                  if (e.target instanceof HTMLInputElement) return;
+                  if (pressed.current) pressed.current = false;
+                  else titleInput.current?.focus();
+                }}
+                className="flex min-w-0 flex-1 select-none [-webkit-touch-callout:none]"
+              >
               <input
+                ref={titleInput}
                 value={item.notes}
                 onChange={(e) => api.updateItem(item.id, { notes: e.target.value })}
                 onFocus={() => api.onSelect(item)}
                 placeholder="Transition, e.g. Pad holds in D while WL prays"
                 aria-label="Transition"
-                className="h-8 min-w-0 flex-1 bg-transparent text-sm italic outline-none"
+                className="title-box h-8 min-w-0 flex-1 select-text bg-transparent text-sm italic outline-none"
               />
-              <button type="button" aria-label="Remove transition" onClick={() => api.removeItem(item.id)} className={`${smallBtn} hover:text-danger`}>
+              </span>
+              {/* From 640px; on phones a long press on the transition opens Delete transition instead. */}
+              <button type="button" aria-label="Remove transition" onClick={() => api.removeItem(item.id)} className={`${smallBtn} hover:text-danger max-sm:hidden`}>
                 ✕
               </button>
             </>
@@ -795,56 +1207,153 @@ function ItemRow({ item, api, drag }: { item: PlanItem; api: EditorApi; drag: Dr
             </p>
           )}
         </div>
+        {menuAt && api.editing && <ItemMenu at={menuAt} label="Delete transition" onDelete={() => api.removeItem(item.id)} onClose={closeMenu} />}
       </li>
     );
   }
 
   const lead = item.lead_id ? api.singers.find((s) => s.id === item.lead_id)?.name : null;
+  const toggle = () => {
+    // The finger lifting after a hold isn't a tap.
+    if (pressed.current) {
+      pressed.current = false;
+      return;
+    }
+    const opening = !open;
+    api.toggleOpen(item);
+    // Editing, opening a song with nothing in it yet: straight to the song bank (whose first row
+    // uploads your own songsheet).
+    if (api.editing && opening && isEmpty) {
+      bankOffered.current = true;
+      api.pickFromBank(item);
+    }
+  };
   const sheetOff = sheetKeyMismatch(item);
   const selected = api.selectedId === item.id;
+  const n = api.numbers[item.id];
+  // Just the number, no circle, coloured by praise / worship (there's no type badge, at any width).
+  const number = (
+    <span
+      title={item.type ? SONG_TYPE_LABEL[item.type] : undefined}
+      className={`flex h-7 w-4 shrink-0 items-center justify-center text-sm font-bold sm:w-5 sm:text-base ${item.type ? NUMBER_TYPE_TEXT[item.type] : "text-foreground"}`}
+    >
+      {n}
+      {item.type && <span className="sr-only"> ({SONG_TYPE_LABEL[item.type]})</span>}
+    </span>
+  );
+  const sheetOffBadge = sheetOff && (
+    <span title={`The songsheet is in ${sheetOff}`} className="ml-1.5 shrink-0 rounded bg-amber-100 px-1 text-xs font-medium text-amber-900">
+      sheet in {sheetOff}
+    </span>
+  );
+  const keyText = item.key && ` (${keyLabel(item.key, item.transpose_to)})`;
   return (
-    <li ref={ref} className={`overflow-hidden rounded-lg border bg-surface transition-shadow ${selected && api.editing ? "border-accent" : "border-border"} ${lift}`}>
-      <div className="flex items-center gap-2 px-2 py-1.5">
+    <li ref={ref} className={`overflow-hidden rounded-lg border bg-surface transition-shadow ${selected && api.editing ? "border-accent" : "border-border"} ${api.editing ? PHONE_LINE : ""} ${lift}`}>
+      <div className={`flex items-center gap-2 px-2 py-1.5 max-sm:gap-0.5 max-sm:pl-1.5 ${api.editing ? "max-sm:py-2" : ""}`}>
         {api.editing && <Grip item={item} drag={drag} api={api} />}
-        <button
-          type="button"
-          aria-expanded={open}
-          onClick={() => api.toggleOpen(item)}
-          className={`flex min-w-0 flex-1 items-center gap-3 rounded-md py-1 text-left ${api.editing ? "" : "pl-1"}`}
-        >
-          {/* On phones the number's circle shows praise / worship by colour, in place of the badge. */}
-          <span
-            title={item.type ? SONG_TYPE_LABEL[item.type] : undefined}
-            className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-semibold text-ink-foreground sm:bg-ink ${item.type ? NUMBER_TYPE_BG[item.type] : "bg-ink"}`}
-          >
-            {api.numbers[item.id]}
-            {item.type && <span className="sr-only sm:hidden"> ({SONG_TYPE_LABEL[item.type]})</span>}
-          </span>
-          <span className="min-w-0 flex-1 truncate">
-            <span className={`font-medium ${item.title ? "" : "text-muted"}`}>{item.title || (api.editing ? "Choose a song" : "Song to be chosen")}</span>
-            {item.key && <span className="font-medium"> ({keyLabel(item.key, item.transpose_to)})</span>}
-            {sheetOff && (
-              <span title={`The songsheet is in ${sheetOff}`} className="ml-1.5 rounded bg-amber-100 px-1 text-xs font-medium text-amber-900">
-                sheet in {sheetOff}
+        {api.editing ? (
+          // Editing: the number opens the song; the title is a box to type in, as wide as what's in it
+          // (cut off only when the row runs out of room), and the key follows it; then the ⋯ pill; the
+          // blank rest of the row opens and closes the song.
+          <>
+            <button
+              type="button"
+              aria-expanded={open}
+              aria-label={`Song ${n ?? ""}: ${open ? "close" : "open"}`}
+              {...holdProps}
+              onClick={toggle}
+              className="shrink-0 select-none rounded-md py-1 [-webkit-touch-callout:none]"
+            >
+              {number}
+            </button>
+            {/* The box lies over a hidden copy of the title, so it's exactly the title's width (Chinese
+                letters are wider than 1ch) plus room for the cursor, and the key sits right after it. */}
+            <span
+              {...titleProps}
+              // Phones: a tap on a closed song's title opens it, like the rest of its line; on an open
+              // song's, it types in it.
+              onClick={(e) => {
+                if (e.target instanceof HTMLInputElement) return;
+                if (!open || pressed.current) toggle();
+                else titleInput.current?.focus();
+              }}
+              className="relative ml-1.5 min-w-0 shrink select-none overflow-hidden [-webkit-touch-callout:none] sm:ml-1"
+            >
+              <span aria-hidden className="invisible block whitespace-pre py-1 pr-0.5 font-medium max-sm:text-sm">
+                {item.title || "Song title"}
+              </span>
+              <input
+                ref={titleInput}
+                id={`row-title-${item.id}`}
+                value={item.title}
+                onChange={(e) => api.updateItem(item.id, { title: e.target.value })}
+                onFocus={() => {
+                  // The first tap on an empty song's title opens the song bank (upload your own songsheet
+                  // first) instead; tapping the title again after that types in it.
+                  if (isEmpty && !bankOffered.current) {
+                    bankOffered.current = true;
+                    api.pickFromBank(item);
+                  } else api.onSelect(item);
+                }}
+                placeholder="Song title"
+                aria-label={`Song ${n ?? ""} title`}
+                className="title-box absolute inset-0 w-full select-text rounded px-0 py-1 font-medium outline-none placeholder:font-normal placeholder:text-muted max-sm:text-sm"
+              />
+            </span>
+            {(keyText || sheetOffBadge) && (
+              <span onClick={toggle} className="ml-1 flex shrink-0 select-none items-center font-medium max-sm:text-sm">
+                {/* 4px after the title (a flex item drops a leading space). */}
+                {keyText?.trim()}
+                {sheetOffBadge}
               </span>
             )}
-            {lead && <span className="hidden text-muted sm:inline"> - {lead}</span>}
-          </span>
-          {lead && <span className="max-w-[35%] shrink-0 truncate text-xs text-muted sm:hidden">{lead}</span>}
-          <span className="hidden sm:contents">
-            <TypeBadge type={item.type} />
-          </span>
-          <span className="shrink-0 text-muted">
+          </>
+        ) : (
+          <button type="button" aria-expanded={open} onClick={toggle} className="flex min-w-0 items-center gap-3 rounded-md py-1 pl-1 text-left max-sm:gap-1.5">
+            {number}
+            <span className="min-w-0 truncate max-sm:text-sm">
+              <span className={`font-medium ${item.title ? "" : "text-muted"}`}>{item.title || "Song to be chosen"}</span>
+              {keyText && <span className="font-medium">{keyText}</span>}
+              {sheetOffBadge}
+            </span>
+          </button>
+        )}
+        {api.editing && <SongDetailsMenu item={item} api={api} />}
+        {/* The rest of the row, never narrower than the lead and chevron (the title gives way): opens and closes the song (announced by the number's button). */}
+        <button
+          type="button"
+          tabIndex={-1}
+          aria-hidden
+          {...holdProps}
+          onClick={toggle}
+          className={`flex shrink-0 grow items-center justify-end gap-3 self-stretch rounded-md text-left max-sm:gap-1.5 ${api.editing ? "select-none max-sm:min-w-6 [-webkit-touch-callout:none]" : ""}`}
+        >
+          {lead && <span className="max-w-40 truncate text-xs text-muted max-sm:max-w-24 sm:text-sm">{lead}</span>}
+          <span className={`shrink-0 text-muted ${api.editing ? "max-sm:hidden" : ""}`}>
             <ChevronIcon open={open} />
           </span>
         </button>
+        {/* From 640px; on phones a long press on the song opens Delete song instead. */}
         {api.editing && (
-          <button type="button" aria-label="Remove song" onClick={() => api.removeItem(item.id)} className={`${smallBtn} hover:text-danger`}>
+          <button type="button" aria-label="Remove song" onClick={() => api.removeItem(item.id)} className={`${smallBtn} hover:text-danger max-sm:hidden`}>
             ✕
           </button>
         )}
       </div>
-      {open && (api.editing ? <SongEditor item={item} api={api} /> : <SongDetails item={item} api={api} />)}
+      {menuAt && api.editing && (
+        <ItemMenu
+          at={menuAt}
+          label="Delete song"
+          onChange={() => api.pickFromBank(item)}
+          onUnlink={item.song_id ? () => api.updateItem(item.id, { song_id: null }) : undefined} onDelete={() => api.removeItem(item.id)} onClose={closeMenu} />
+      )}
+      {api.editing ? (
+        <Fold open={open}>
+          <SongEditor item={item} api={api} />
+        </Fold>
+      ) : (
+        open && <SongDetails item={item} api={api} />
+      )}
     </li>
   );
 }
@@ -873,25 +1382,10 @@ export function sessionSheetSrc(sessionId: string, { item, key, to }: SessionShe
       `/api/sessions/${sessionId}/songsheets/${item.id}?key=${encodeURIComponent(key ?? "")}${to ? "&to=1" : ""}`;
 }
 
-export function SectionSongsheets({
-  sessionId,
-  items,
-  sheetKeys,
-  onOpen,
-  className = "mt-3 border-t border-border pt-3",
-}: {
-  sessionId: string;
-  items: PlanItem[];
-  sheetKeys: Record<string, string[]>;
-  /** Open the sheet somewhere else (the workbench's right-hand panel) instead of in a popup. */
-  onOpen?: (sheet: SessionSheet) => void;
-  className?: string;
-}) {
-  type Sheet = SessionSheet;
-  const [open, setOpen] = useState<Sheet | null>(null);
+/** The songsheets of these items, in order: one per song with a sheet, or two for one that changes key (unless one covers both). */
+export function sessionSheets(items: PlanItem[], sheetKeys: Record<string, string[]>): SessionSheet[] {
   const songs = items.filter((i) => i.kind === "song" && (i.song_id || i.sheet));
-  if (!songs.length) return null;
-  const sheets: Sheet[] = songs.flatMap((i) => {
+  return songs.flatMap((i) => {
     // The worship leader's own songsheet: a PDF as it is, labelled with the key it's written in; a
     // Word sheet in the song's key, plus a second copy in the key it changes to (C→E), like a bank song's.
     if (!i.song_id) {
@@ -908,6 +1402,25 @@ export function SectionSongsheets({
       { item: i, key: i.transpose_to, label: i.transpose_to, to: true },
     ];
   });
+}
+
+export function SectionSongsheets({
+  sessionId,
+  items,
+  sheetKeys,
+  onOpen,
+  className = "mt-3 border-t border-border pt-3",
+}: {
+  sessionId: string;
+  items: PlanItem[];
+  sheetKeys: Record<string, string[]>;
+  /** Open the sheet somewhere else (the workbench's right-hand panel) instead of in a popup. */
+  onOpen?: (sheet: SessionSheet) => void;
+  className?: string;
+}) {
+  const [open, setOpen] = useState<SessionSheet | null>(null);
+  const sheets = sessionSheets(items, sheetKeys);
+  if (!sheets.length) return null;
   return (
     <div className={className}>
       <p className="mb-1.5 px-1 text-xs font-semibold uppercase tracking-wider text-muted">Songsheets</p>
@@ -938,6 +1451,9 @@ export function SectionSongsheets({
 
 export function PlanEditor({ plan, api }: { plan: PlanSection[]; api: EditorApi }) {
   const drag = useDrag(plan, api);
+  const deleteSection = (s: PlanSection) => {
+    if (!s.items.length || confirm(`Delete "${s.name}" and everything in it?`)) api.removeSection(s.id);
+  };
   if (!plan.length) {
     return (
       <p className="rounded-xl border border-dashed border-border bg-surface p-6 text-sm text-muted">
@@ -946,7 +1462,7 @@ export function PlanEditor({ plan, api }: { plan: PlanSection[]; api: EditorApi 
     );
   }
   return (
-    <div className={`space-y-4 ${drag.drag ? "select-none" : ""}`}>
+    <div className={`${drag.drag ? "select-none" : ""}`}>
       {plan.map((s, si) => {
         const holding = drag.drag?.holdSection === s.id;
         return (
@@ -957,7 +1473,8 @@ export function PlanEditor({ plan, api }: { plan: PlanSection[]; api: EditorApi 
               else drag.sections.current.delete(s.id);
             }}
             aria-label={s.name}
-            className={`relative overflow-hidden rounded-xl border p-3 transition-colors sm:p-4 ${holding ? "border-accent bg-accent/5" : "border-border bg-surface/60"}`}
+            // No box (no border, background or side padding), so a section runs the column's full width.
+            className={`relative py-3 transition-colors first:pt-0 ${holding ? "bg-accent/5" : ""}`}
           >
             {holding && <span aria-hidden className="absolute inset-x-0 top-0 h-1 origin-left animate-[hold_700ms_linear_forwards] bg-accent" />}
             <div className="mb-2 flex items-center gap-2">
@@ -968,30 +1485,32 @@ export function PlanEditor({ plan, api }: { plan: PlanSection[]; api: EditorApi 
                     onChange={(e) => api.renameSection(s.id, e.target.value)}
                     aria-label="Section name"
                     data-section-name={s.id}
-                    className="h-8 min-w-0 flex-1 rounded-md border border-transparent bg-transparent px-1 text-sm font-semibold uppercase tracking-wider outline-none hover:border-border focus:border-accent"
+                    className="h-8 min-w-0 flex-1 rounded-md border border-transparent bg-transparent px-1 text-sm font-semibold uppercase tracking-wider outline-none hover:border-border focus:border-transparent"
                   />
-                  <button type="button" aria-label="Move section up" disabled={si === 0} onClick={() => api.moveSection(s.id, -1)} className={smallBtn}>
+                  {/* From 640px: ↑ ↓ Delete in the row; on phones they're in the ⋮ menu. */}
+                  <button type="button" aria-label="Move section up" disabled={si === 0} onClick={() => api.moveSection(s.id, -1)} className={`${smallBtn} max-sm:hidden`}>
                     ↑
                   </button>
-                  <button type="button" aria-label="Move section down" disabled={si === plan.length - 1} onClick={() => api.moveSection(s.id, 1)} className={smallBtn}>
+                  <button type="button" aria-label="Move section down" disabled={si === plan.length - 1} onClick={() => api.moveSection(s.id, 1)} className={`${smallBtn} max-sm:hidden`}>
                     ↓
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (!s.items.length || confirm(`Delete "${s.name}" and everything in it?`)) api.removeSection(s.id);
-                    }}
-                    className={`${smallBtn} hover:text-danger`}
-                  >
+                  <button type="button" onClick={() => deleteSection(s)} className={`${smallBtn} hover:text-danger max-sm:hidden`}>
                     Delete
                   </button>
+                  <SectionMenu
+                    name={s.name}
+                    first={si === 0}
+                    last={si === plan.length - 1}
+                    onMove={(dir) => api.moveSection(s.id, dir)}
+                    onDelete={() => deleteSection(s)}
+                  />
                 </>
               ) : (
                 <h2 className="px-1 text-sm font-semibold uppercase tracking-wider text-muted">{s.name}</h2>
               )}
             </div>
             {s.items.length ? (
-              <ol className="space-y-2">
+              <ol className={`space-y-2 ${api.editing ? "max-sm:space-y-0 max-sm:border-t max-sm:border-border" : ""}`}>
                 {s.items.map((item) => (
                   <ItemRow key={item.id} item={item} api={api} drag={drag} />
                 ))}

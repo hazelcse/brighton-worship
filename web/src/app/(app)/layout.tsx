@@ -1,5 +1,6 @@
 import { Suspense } from "react";
-import { TEAM_HOME, hasDeveloperAccess, requireUser, usesTeamPages, viewingTeam } from "@/lib/auth";
+import { hasDeveloperAccess, requireUser, viewingTeam } from "@/lib/auth";
+import { navMediaFor } from "@/lib/nav-server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { AppNav, AppNavSkeleton } from "@/components/app-nav";
 import { KIND_TITLE, ROOT_TITLE } from "@/lib/teams";
@@ -8,6 +9,8 @@ import { countUnseenSongUpdates, updateKindsFor } from "@/lib/song-updates";
 import { loadUpdates } from "@/lib/serving";
 import { loadNewlyPublished, loadPublishDue } from "@/lib/sessions";
 import { loadNewlyPublishedForCrew } from "@/lib/projection";
+import { asFont, asTextSize, asTheme } from "@/lib/prefs";
+import { PrefsSync } from "@/components/settings/prefs-sync";
 
 /** Reads the session, so it sits behind Suspense (required with Cache Components). */
 async function SignedInNav() {
@@ -18,7 +21,7 @@ async function SignedInNav() {
     ? await Promise.all([devViewPeople(), devObserverSettings(), devViewTeams()])
     : [[], undefined, undefined];
   const mediaTeam = user.team?.kind === "media" && !user.isRoot && !user.isObserver ? user.team : null;
-  const [songUpdates, inbox, published, publishDue, memberOf, projection] = await Promise.all([
+  const [songUpdates, inbox, published, publishDue, memberOf, projection, prefs] = await Promise.all([
     countUnseenSongUpdates(user.id, updateKindsFor(user)),
     // Roster updates live in the nav's inbox (with its own unread count), not on the Roster page.
     // An observer is on no roster, so has none.
@@ -41,17 +44,29 @@ async function SignedInNav() {
           ),
     // A media team: plans the worship team published (or changed) for services they're linked to.
     mediaTeam ? loadNewlyPublishedForCrew({ id: user.id, isLead: user.isLead }, mediaTeam) : Promise.resolve([]),
+    // Settings: the pages they chose for the phone's bottom bar, and their display settings.
+    db
+      .from("profiles")
+      .select("bottom_nav, theme, text_size, font")
+      .eq("id", user.id)
+      .maybeSingle()
+      .then(({ data }) => ({
+        bottomNav: (data?.bottom_nav as string[] | null) ?? null,
+        theme: asTheme(data?.theme),
+        textSize: asTextSize(data?.text_size),
+        font: asFont(data?.font),
+      })),
   ]);
   // Plans published for them to see, plus their own plans due to be published within two weeks.
   const sessionBadge = published.length + publishDue.length;
   return (
     <>
+      <PrefsSync theme={prefs.theme} textSize={prefs.textSize} font={prefs.font} />
       <AppNav
         user={{
           name: user.viewingAsPerson?.realName ?? (user.fullName || user.email),
           email: user.viewingAsPerson ? "" : user.email,
           isLead: user.isLead,
-          canAdmin: user.isLead,
           isRoot: user.isRoot,
           isObserver: user.isObserver,
           observerSeesAbsences: user.observerSeesAbsences,
@@ -63,10 +78,8 @@ async function SignedInNav() {
           brandTag: !user.isRoot && user.team?.group === "youth" ? "YF" : undefined,
           isDeveloper: user.isDeveloper,
           // A media team member: the bar leads to /media, and holds only the team pages their team uses.
-          media:
-            user.team?.kind === "media" && !user.isRoot && !user.isObserver
-              ? { home: TEAM_HOME.media, teamPages: usesTeamPages(user.team) }
-              : undefined,
+          media: navMediaFor(user),
+          bottomNav: prefs.bottomNav,
           memberOf,
           currentTeam: user.team?.slug,
           // An observer in a team it opened: which one (the bar leads back to Brighton Serving). Root is
@@ -101,8 +114,10 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
       </Suspense>
       {/* A page showing <WidePage /> (the roster editor, Tracking, the session workbench) is wider than the nav: its edges sit
           halfway between the nav's edges and the window's, i.e. max (100vw + 992px) / 2. WidePage drops
-          its data-wide-page marker while its page is hidden, so other pages stay 992px. See LAYOUT.md. */}
-      <main className="mx-auto w-full max-w-page flex-1 px-4 py-6 sm:px-6 has-[[data-wide-page]]:max-w-[calc(50vw+31rem)]">
+          its data-wide-page marker while its page is hidden, so other pages stay 992px. <WidePage full />
+          (the song library) spans the whole window. See LAYOUT.md. On phones the bottom padding also
+          clears the bottom bar (--bottom-nav, 0 from 768px). */}
+      <main className="mx-auto w-full max-w-page flex-1 px-4 pt-6 pb-[calc(1.5rem+var(--bottom-nav))] sm:px-6 has-[[data-wide-page]]:max-w-[calc(50vw+31rem)] has-[[data-full-page]]:max-w-none">
         <Suspense fallback={<p className="text-sm text-muted">Loading…</p>}>{children}</Suspense>
       </main>
     </div>

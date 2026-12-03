@@ -11,23 +11,19 @@ import { ViewAsMenu, type ViewTeam } from "@/components/view-as";
 import { Inbox } from "@/components/inbox";
 import type { UpdateItem } from "@/lib/serving";
 import type { TeamGroup, TeamKind } from "@/lib/team-config";
+import { bottomNavPages, navItemsFor, navPages, type NavItem, type NavMedia } from "@/lib/nav";
+import { BottomNav, MobileTopBar } from "@/components/bottom-nav";
+import { PlusIcon } from "@/components/nav-icons";
+import dynamic from "next/dynamic";
 
-type NavLink = { href: string; label: string };
-type NavItem = NavLink & { children?: readonly NavLink[] };
-
-const NAV_ITEMS: readonly NavItem[] = [
-  {
-    href: "/roster",
-    label: "Schedule",
-    children: [
-      { href: "/roster", label: "Roster" },
-      { href: "/roster/absences", label: "Absences" },
-    ],
-  },
-  { href: "/team", label: "Team" },
-  { href: "/sessions", label: "Sessions" },
-  { href: "/songs", label: "Songs" },
-];
+/** The phone top bar's + menu, loaded on the landing page only (it brings the roster's forms with it). */
+const NewMenu = dynamic(() => import("@/components/roster/new-menu").then((m) => m.NewMenu), {
+  loading: () => (
+    <span className="-ml-2 flex h-10 w-10 items-center justify-center">
+      <PlusIcon />
+    </span>
+  ),
+});
 
 type NavUser = {
   name: string;
@@ -39,7 +35,6 @@ type NavUser = {
   isObserver?: boolean;
   /** An observer that sees absences; one that doesn't (e.g. Main's) gets "Calendar" for Absences. */
   observerSeesAbsences?: boolean;
-  canAdmin: boolean;
   /** Root and developers: the Manage teams page (create teams, set their maximum permissions). */
   canManageTeams?: boolean;
   /** The name at the left of the bar: "Brighton Worship", "Brighton Media", or root's "Brighton Serving". */
@@ -75,65 +70,30 @@ type NavUser = {
    * Someone signed into a media team: the bar's name leads to their home (/media), and the bar holds
    * Schedule and Team only when their team uses those pages (Main Media), otherwise nothing.
    */
-  media?: { home: string; teamPages: boolean };
+  media?: NavMedia;
+  /** The pages they chose for the phone's bottom bar (Settings); null: the defaults. */
+  bottomNav?: string[] | null;
   /** Roster updates for the inbox; undefined: no inbox (they can't see the roster). */
   inbox?: UpdateItem[];
 };
 
-/**
- * The lead also gets Services (the team's services) and Tracking (past sessions) under Sessions. Root (on no team) gets no Songs, and
- * Team lists every team instead of one team's members.
- */
-function navItemsFor(isLead: boolean, isRoot: boolean, isObserver = false, seesAbsences = false, media?: NavUser["media"]): readonly NavItem[] {
-  // A media team: Schedule (Roster, Absences) and Team, if their team uses them, Services (the
-  // services they serve at, with the band and session) and Projection (the worship team's published
-  // plans); no Sessions or Songs. The lead's Services is a dropdown holding Projection.
-  if (media) {
-    const teamPages = media.teamPages ? NAV_ITEMS.filter((item) => item.href === "/roster" || item.href === "/team") : [];
-    if (!isLead) return [...teamPages, { href: "/services", label: "Services" }, { href: "/projection", label: "Projection" }];
-    return [
-      ...teamPages,
-      {
-        href: "/services",
-        label: "Services",
-        children: [
-          { href: "/services", label: "Services" },
-          { href: "/projection", label: "Projection" },
-          { href: "/services/tracking", label: "Tracking" },
-        ],
-      },
-    ];
-  }
-  // An observer: no Songs, and Services (its group's sessions, bands and media crews) for Sessions.
-  // One that can't see absences gets "Calendar" for Absences (its page shows only the services).
-  if (isObserver)
-    return NAV_ITEMS.filter((item) => item.href !== "/songs").map((item) =>
-      item.href === "/sessions"
-        ? { ...item, label: "Services" }
-        : item.children && !seesAbsences
-          ? { ...item, children: item.children.map((c) => (c.href === "/roster/absences" ? { ...c, label: "Calendar" } : c)) }
-          : item,
-    );
-  if (!isLead) return NAV_ITEMS;
-  // Root: no Songs, and Team is one link to the Teams overview (each team's page opens its members).
-  const items = isRoot
-    ? NAV_ITEMS.filter((item) => item.href !== "/songs").map((item) => (item.href === "/team" ? { href: "/teams", label: "Team" } : item))
-    : NAV_ITEMS;
-  // Root sees services (every team's: session, band, media crew), not one team's sessions.
-  const sessionsLabel = isRoot ? "Services" : "Sessions";
-  return items.map((item) =>
-    item.href === "/sessions"
-      ? {
-          ...item,
-          label: sessionsLabel,
-          // A team's lead also gets Services: the team's services with the other teams serving at them.
-          children: [
-            { href: "/sessions", label: sessionsLabel },
-            ...(isRoot ? [] : [{ href: "/sessions/services", label: "Services" }]),
-            { href: "/sessions/tracking", label: "Tracking" },
-          ],
-        }
-      : item,
+/** Profile menu icons (16px, grey, like the text beside them). */
+function GearIcon() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden className="shrink-0 text-muted">
+      <path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z" />
+      <circle cx="12" cy="12" r="3" />
+    </svg>
+  );
+}
+
+function LogOutIcon() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden className="shrink-0 text-muted">
+      <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+      <path d="m16 17 5-5-5-5" />
+      <path d="M21 12H9" />
+    </svg>
   );
 }
 
@@ -183,22 +143,6 @@ function ChevronIcon({ className = "" }: { className?: string }) {
   );
 }
 
-function MenuIcon() {
-  return (
-    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden>
-      <path d="M4 6h16M4 12h16M4 18h16" />
-    </svg>
-  );
-}
-
-function CloseIcon() {
-  return (
-    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden>
-      <path d="M18 6 6 18M6 6l12 12" />
-    </svg>
-  );
-}
-
 /** The developer tools in the Develop menu. */
 function DevelopItems({ onPopulate, onReset }: { onPopulate: () => void; onReset: () => void }) {
   return (
@@ -221,12 +165,16 @@ function DevelopItems({ onPopulate, onReset }: { onPopulate: () => void; onReset
 /** Shown while the signed-in user is loading. */
 export function AppNavSkeleton() {
   return (
-    <header className="sticky top-0 z-30 bg-ink text-ink-foreground">
-      <div className="mx-auto flex h-14 max-w-page items-center px-4 sm:px-6">
-        <span className="font-display text-xl font-medium tracking-tight">Brighton Worship</span>
-        <span className="ml-auto h-9 w-9 rounded-full bg-white/10" />
-      </div>
-    </header>
+    <>
+      <header className="sticky top-0 z-30 hidden bg-ink text-ink-foreground md:block dark:bg-[#110f0d]">
+        <div className="flex h-14 items-center px-4 sm:px-6">
+          <span className="-ml-3 px-3 py-2 text-sm font-medium">Brighton Worship</span>
+          <span className="ml-auto h-9 w-9 rounded-full bg-white/10" />
+        </div>
+      </header>
+      {/* Phones: the bottom bar's outline. */}
+      <div className="fixed inset-x-0 bottom-0 z-30 h-[var(--bottom-nav)] bg-ink md:hidden" />
+    </>
   );
 }
 
@@ -245,21 +193,19 @@ export function AppNav({ user: given }: { user: NavUser }) {
   const user = { ...given, badges: Object.fromEntries(Object.entries(given.badges ?? {}).filter(([href]) => !seen.includes(href))) };
   const navItems = navItemsFor(user.isLead, Boolean(user.isRoot), Boolean(user.isObserver), Boolean(user.observerSeesAbsences), user.media);
   const home = user.openTeam ? "/serving" : (user.media?.home ?? "/home");
+  const pages = navPages(navItems, home);
   const brand = user.brand ?? "Brighton Worship";
-  const [sidebarOpen, setSidebarOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [resetOpen, setResetOpen] = useState(false);
   const [devOpen, setDevOpen] = useState(false);
   const [populateOpen, setPopulateOpen] = useState(false);
   const devRef = useRef<HTMLLIElement>(null);
-  const [openGroup, setOpenGroup] = useState<string | null>(null);
   const [lastPath, setLastPath] = useState(pathname);
   const menuRef = useRef<HTMLDivElement>(null);
 
   // Close menus after navigating.
   if (pathname !== lastPath) {
     setLastPath(pathname);
-    setSidebarOpen(false);
     setMenuOpen(false);
     setDevOpen(false);
   }
@@ -268,7 +214,6 @@ export function AppNav({ user: given }: { user: NavUser }) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
-        setSidebarOpen(false);
         setMenuOpen(false);
         setDevOpen(false);
       }
@@ -285,13 +230,6 @@ export function AppNav({ user: given }: { user: NavUser }) {
     };
   }, []);
 
-  // Stop the page scrolling behind the open sidebar.
-  useEffect(() => {
-    document.body.style.overflow = sidebarOpen ? "hidden" : "";
-    return () => {
-      document.body.style.overflow = "";
-    };
-  }, [sidebarOpen]);
 
   const initials = user.name
     .split(/[\s@.]+/)
@@ -300,26 +238,77 @@ export function AppNav({ user: given }: { user: NavUser }) {
     .map((s) => s[0]!.toUpperCase())
     .join("");
 
+  // The account menu: the profile button's dropdown from 768px, the profile sheet on phones.
+  const accountMenu = (
+    <>
+      <div className="border-b border-border px-4 py-3">
+        <p className="truncate text-sm font-medium">{user.name}</p>
+        <p className="truncate text-xs text-muted">
+          {user.email || "developer"}
+          {user.email && (user.isDeveloper ? " · developer" : user.isRoot ? " · root" : user.isObserver ? " · observer" : user.isLead && " · lead")}
+        </p>
+        {user.memberOf?.length === 1 && <p className="mt-1 text-xs text-muted">{user.memberOf[0].name}</p>}
+        {user.openTeam && !user.isObserver && (
+          <p className="mt-1 text-xs text-muted">
+            In {user.openTeam} ·{" "}
+            <a href="/serving" className="font-medium text-accent hover:underline">
+              Back to Brighton Serving
+            </a>
+          </p>
+        )}
+        {user.memberOf && user.memberOf.length > 1 && (
+          <TeamSwitcher teams={user.memberOf} current={user.currentTeam ?? user.memberOf[0].slug} className="mt-2" />
+        )}
+      </div>
+      {user.isDeveloper && user.viewTeam && user.realObserverPerms && user.viewTeams && (
+        <ViewAsMenu viewAs={user.viewAsKey ?? null} people={user.people ?? []} team={user.viewTeam} teams={user.viewTeams} observerPerms={user.observerPerms} realObserverPerms={user.realObserverPerms} onPicked={() => setMenuOpen(false)} />
+      )}
+      {/* Phones (the profile sheet): the links a little closer together, with more room above and below
+          the group, between the lines (2 Dec 2026). */}
+      <div className="max-md:py-1.5">
+        {user.profileId && (
+          <Link href={`/team/${user.profileId}`} className="block px-4 py-1.5 max-md:py-[5px] text-sm hover:bg-background">
+            My profile
+          </Link>
+        )}
+        {/* Settings: the phone's bottom bar, and (on a worship and a media team) which one opens at login. */}
+        <Link href="/settings" onClick={() => setMenuOpen(false)} className="flex items-center gap-2.5 px-4 py-1.5 max-md:py-[5px] text-sm hover:bg-background">
+          <GearIcon />
+          Settings
+        </Link>
+        {user.canManageTeams && (
+          <Link href="/teams" className="block px-4 py-1.5 max-md:py-[5px] text-sm hover:bg-background">
+            Manage teams
+          </Link>
+        )}
+        <form action={signOut}>
+          <button type="submit" className="flex w-full items-center gap-2.5 px-4 py-1.5 max-md:py-[5px] text-left text-sm hover:bg-background">
+            <LogOutIcon />
+            Log out
+          </button>
+        </form>
+      </div>
+    </>
+  );
+
   return (
     <>
-      <header className="sticky top-0 z-30 bg-ink text-ink-foreground">
-        <nav className="mx-auto flex h-14 max-w-page items-center gap-2 px-4 sm:px-6" aria-label="Main">
-          <button
-            type="button"
-            aria-label="Open menu"
-            aria-expanded={sidebarOpen}
-            aria-controls="mobile-sidebar"
-            onClick={() => setSidebarOpen(true)}
-            className="-ml-2 rounded-md p-2 hover:bg-white/10 md:hidden"
-          >
-            <MenuIcon />
-          </button>
-
+      {/* From 768px; phones get MobileTopBar and BottomNav (below) instead. */}
+      <header className="sticky top-0 z-30 hidden bg-ink text-ink-foreground md:block dark:bg-[#110f0d]">
+        {/* The whole window wide: brand on the left, the pages centred, inbox and profile on the right. */}
+        <nav className="grid h-14 grid-cols-[1fr_auto_1fr] items-center gap-2 px-4 sm:px-6" aria-label="Main">
+          <div className="flex min-w-0 items-center gap-2 justify-self-start">
           {/* A plain link while in a team root or an observer opened: it leaves the team for Brighton Serving. */}
-          <Link href={home} prefetch={!user.openTeam} className="mr-4 font-display text-xl font-medium tracking-tight">
+          {/* Styled like the page links beside it, but medium weight and full white. */}
+          <Link
+            href={home}
+            prefetch={!user.openTeam}
+            className="whitespace-nowrap rounded-md px-3 py-2 text-sm font-medium text-ink-foreground transition hover:bg-white/10 -ml-3"
+          >
             {brand}
             {user.brandTag && <BrandTag tag={user.brandTag} />}
           </Link>
+          </div>
 
           <ul className="hidden items-center gap-1 md:flex">
             {navItems.map((item) =>
@@ -396,7 +385,7 @@ export function AppNav({ user: given }: { user: NavUser }) {
             )}
           </ul>
 
-          <div className="ml-auto flex items-center gap-2">
+          <div className="col-start-3 flex items-center gap-2 justify-self-end">
             {user.inbox && <Inbox updates={user.inbox} />}
             <div ref={menuRef} className="relative flex items-center gap-2">
               <button
@@ -434,54 +423,7 @@ export function AppNav({ user: given }: { user: NavUser }) {
               )}
               {menuOpen && (
                 <div className="absolute right-0 top-full z-40 mt-2 w-60 overflow-hidden rounded-xl border border-border bg-surface text-foreground shadow-lg">
-                  <div className="border-b border-border px-4 py-3">
-                    <p className="truncate text-sm font-medium">{user.name}</p>
-                    <p className="truncate text-xs text-muted">
-                      {user.email || "developer"}
-                      {user.email && (user.isDeveloper ? " · developer" : user.isRoot ? " · root" : user.isObserver ? " · observer" : user.isLead && " · lead")}
-                    </p>
-                    {user.memberOf?.length === 1 && <p className="mt-1 text-xs text-muted">{user.memberOf[0].name}</p>}
-                    {user.openTeam && !user.isObserver && (
-                      <p className="mt-1 text-xs text-muted">
-                        In {user.openTeam} ·{" "}
-                        <a href="/serving" className="font-medium text-accent hover:underline">
-                          Back to Brighton Serving
-                        </a>
-                      </p>
-                    )}
-                    {user.memberOf && user.memberOf.length > 1 && (
-                      <TeamSwitcher teams={user.memberOf} current={user.currentTeam ?? user.memberOf[0].slug} className="mt-2" />
-                    )}
-                  </div>
-                  {user.isDeveloper && user.viewTeam && user.realObserverPerms && user.viewTeams && (
-                    <ViewAsMenu viewAs={user.viewAsKey ?? null} people={user.people ?? []} team={user.viewTeam} teams={user.viewTeams} observerPerms={user.observerPerms} realObserverPerms={user.realObserverPerms} onPicked={() => setMenuOpen(false)} />
-                  )}
-                  {user.profileId && (
-                    <Link href={`/team/${user.profileId}`} className="block px-4 py-2.5 text-sm hover:bg-background">
-                      My profile
-                    </Link>
-                  )}
-                  {/* On a worship team and a media team: Settings chooses which one opens at login. */}
-                  {user.memberOf?.some((t) => t.kind === "worship") && user.memberOf.some((t) => t.kind === "media") && (
-                    <Link href="/settings" onClick={() => setMenuOpen(false)} className="block px-4 py-2.5 text-sm hover:bg-background">
-                      Settings
-                    </Link>
-                  )}
-                  {user.canAdmin && (
-                    <Link href="/team/permissions" className="block px-4 py-2.5 text-sm hover:bg-background">
-                      Manage permissions
-                    </Link>
-                  )}
-                  {user.canManageTeams && (
-                    <Link href="/teams" className="block px-4 py-2.5 text-sm hover:bg-background">
-                      Manage teams
-                    </Link>
-                  )}
-                  <form action={signOut}>
-                    <button type="submit" className="w-full px-4 py-2.5 text-left text-sm hover:bg-background">
-                      Log out
-                    </button>
-                  </form>
+                  {accountMenu}
                 </div>
               )}
             </div>
@@ -492,130 +434,49 @@ export function AppNav({ user: given }: { user: NavUser }) {
       {user.isDeveloper && <ResetAppDataDialog open={resetOpen} onClose={() => setResetOpen(false)} />}
       {user.isDeveloper && <PopulateDialog open={populateOpen} onClose={() => setPopulateOpen(false)} />}
 
-      {/* Mobile sidebar */}
-      <div
-        aria-hidden
-        onClick={() => setSidebarOpen(false)}
-        className={`fixed inset-0 z-40 bg-black/50 transition-opacity md:hidden ${
-          sidebarOpen ? "opacity-100" : "pointer-events-none opacity-0"
-        }`}
+      {/* Phones: a light top bar on the landing page only, and the black bottom bar. */}
+      {pathname === home && (
+        <MobileTopBar
+          // Root and observers are on no roster: nothing to add. Without the roster, just absences.
+          menu={!user.isRoot && !user.isObserver && <NewMenu isLead={false} forMember bar canSwap={Boolean(user.inbox)} />}
+          brand={
+            <Link href={home} prefetch={!user.openTeam}>
+              {brand}
+              {user.brandTag && <BrandTag tag={user.brandTag} />}
+            </Link>
+          }
+          inbox={user.inbox && <Inbox updates={user.inbox} tone="light" />}
+        />
+      )}
+      <BottomNav
+        pages={bottomNavPages(pages, user.bottomNav, user.isLead)}
+        allPages={pages}
+        badges={user.badges}
+        pathname={pathname}
+        profile={
+          <>
+            {/* Developers, root and observers: the pill that sits by the profile button from 768px. */}
+            {(user.isDeveloper || user.isRoot || user.isObserver) && (
+              <div className="px-4 pt-3">
+                <span className="rounded-full border border-accent/70 bg-accent/10 px-2 py-0.5 text-xs font-semibold text-accent">
+                  {user.isDeveloper
+                    ? (user.viewAs ? `${user.viewAsKey?.startsWith("person:") ? "Acting as" : "Viewing as"} ${user.viewAs}` : "Dev")
+                    : user.isRoot
+                      ? `Root${user.openTeam ? ` · ${user.openTeam}` : ""}`
+                      : "Observer"}
+                </span>
+              </div>
+            )}
+            {accountMenu}
+            {user.isDeveloper && (
+              <div className="border-t border-border">
+                <p className="px-4 pb-1 pt-2 text-xs uppercase tracking-wider text-muted">Develop</p>
+                <DevelopItems onPopulate={() => setPopulateOpen(true)} onReset={() => setResetOpen(true)} />
+              </div>
+            )}
+          </>
+        }
       />
-      <aside
-        id="mobile-sidebar"
-        aria-label="Main menu"
-        inert={!sidebarOpen}
-        className={`fixed inset-y-0 left-0 z-50 flex w-72 max-w-[85vw] flex-col bg-ink text-ink-foreground transition-transform duration-200 md:hidden ${
-          sidebarOpen ? "translate-x-0 shadow-2xl" : "-translate-x-full"
-        }`}
-      >
-        <div className="flex h-14 items-center justify-between px-4">
-          <Link href={home} prefetch={!user.openTeam} onClick={() => setSidebarOpen(false)} className="font-display text-xl font-medium">
-            {brand}
-            {user.brandTag && <BrandTag tag={user.brandTag} />}
-          </Link>
-          <button
-            type="button"
-            aria-label="Close menu"
-            onClick={() => setSidebarOpen(false)}
-            className="-mr-2 rounded-md p-2 hover:bg-white/10"
-          >
-            <CloseIcon />
-          </button>
-        </div>
-        <ul className="flex flex-col gap-1 px-2 py-2">
-          {navItems.map((item) =>
-            item.children ? (
-              <li key={item.href}>
-                <button
-                  type="button"
-                  aria-expanded={openGroup === item.href}
-                  aria-controls={`mobile-group-${item.label}`}
-                  onClick={() => setOpenGroup((g) => (g === item.href ? null : item.href))}
-                  className={`flex w-full items-center justify-between rounded-md px-3 py-3 text-left text-base hover:bg-white/10 ${
-                    itemActive(pathname, item) ? "text-ink-foreground" : "text-ink-foreground/75"
-                  }`}
-                >
-                  <span>
-                    {item.label}
-                    <Badge n={itemBadge(user.badges, item)} />
-                  </span>
-                  <ChevronIcon className={`transition ${openGroup === item.href ? "rotate-180" : ""}`} />
-                </button>
-                {openGroup === item.href && (
-                  <ul id={`mobile-group-${item.label}`} className="ml-4 mt-1 flex flex-col gap-1 border-l border-white/15 pl-2">
-                    {item.children.map((c) => (
-                      <li key={c.href}>
-                        <Link
-                          href={c.href}
-                          aria-current={activeChild(pathname, item) === c.href ? "page" : undefined}
-                          className="block rounded-md px-3 py-2.5 text-base text-ink-foreground/75 hover:bg-white/10 aria-[current=page]:bg-white/10 aria-[current=page]:text-ink-foreground"
-                        >
-                          {c.label}
-                          <Badge n={user.badges?.[c.href]} />
-                        </Link>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </li>
-            ) : (
-              <li key={item.href}>
-                <Link
-                  href={item.href}
-                  aria-current={isActive(pathname, item.href) ? "page" : undefined}
-                  className="block rounded-md px-3 py-3 text-base text-ink-foreground/75 hover:bg-white/10 aria-[current=page]:bg-white/10 aria-[current=page]:text-ink-foreground"
-                >
-                  {item.label}
-                  <Badge n={user.badges?.[item.href]} />
-                </Link>
-              </li>
-            ),
-          )}
-          {user.isDeveloper && (
-            <li>
-              <button
-                type="button"
-                aria-expanded={openGroup === "develop"}
-                aria-controls="mobile-group-develop"
-                onClick={() => setOpenGroup((g) => (g === "develop" ? null : "develop"))}
-                className="flex w-full items-center justify-between rounded-md px-3 py-3 text-left text-base text-ink-foreground/75 hover:bg-white/10"
-              >
-                <span>Develop</span>
-                <ChevronIcon className={`transition ${openGroup === "develop" ? "rotate-180" : ""}`} />
-              </button>
-              {/* Same sub-list as Roster and Sessions above; Reset app data stays red. */}
-              {openGroup === "develop" && (
-                <ul id="mobile-group-develop" className="ml-4 mt-1 flex flex-col gap-1 border-l border-white/15 pl-2">
-                  <li>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setSidebarOpen(false);
-                        setResetOpen(true);
-                      }}
-                      className="block w-full rounded-md px-3 py-2.5 text-left text-base text-red-300 hover:bg-white/10"
-                    >
-                      Reset app data
-                    </button>
-                  </li>
-                  <li>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setSidebarOpen(false);
-                        setPopulateOpen(true);
-                      }}
-                      className="block w-full rounded-md px-3 py-2.5 text-left text-base text-ink-foreground/75 hover:bg-white/10"
-                    >
-                      Populate…
-                    </button>
-                  </li>
-                </ul>
-              )}
-            </li>
-          )}
-        </ul>
-      </aside>
     </>
   );
 }

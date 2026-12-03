@@ -16,7 +16,7 @@ async function WorkbenchView({ params }: { params: Promise<{ id: string }> }) {
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
   const loaded = await loadWorkbench(id, user.id, { withRevision: true });
   if (!loaded) notFound();
-  const access = await sessionAccess(user, { roster_session_id: loaded.rosterSessionId, status: loaded.workbench.status });
+  const access = await sessionAccess(user, { id, roster_session_id: loaded.rosterSessionId, owner_id: loaded.ownerId, status: loaded.workbench.status });
   if (!access.canView) notFound();
   // The unpublished revision is only for the worship leaders who edit it.
   if (!access.canEdit) loaded.workbench.revision = null;

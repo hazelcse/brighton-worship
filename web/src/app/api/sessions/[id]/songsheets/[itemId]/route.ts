@@ -20,7 +20,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
 
   const db = createAdminClient();
   const [{ data: plan }, { data: item }] = await Promise.all([
-    db.from("worship_sessions").select("roster_session_id, status").eq("id", id).maybeSingle(),
+    db.from("worship_sessions").select("id, roster_session_id, owner_id, status").eq("id", id).maybeSingle(),
     db
       .from("worship_session_items")
       .select("id, kind, song_id, key, transpose_to, worship_session_sections!inner(session_id)")

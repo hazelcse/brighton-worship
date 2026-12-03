@@ -207,6 +207,7 @@ export function RecordForm({
   onCancel,
   onSaved,
   onDelete,
+  boxed = true,
 }: {
   /** The roster session's kind (em_sunday, ...): Sunday services get a closing song. */
   kind: string;
@@ -222,6 +223,8 @@ export function RecordForm({
   /** Pending sessions: a Delete button beside the save button (asks once more before deleting). */
   onDelete?: () => Promise<TrackingResult>;
   onSaved?: () => void;
+  /** In a tinted box of its own; false where it's already in one (an opened pending session). */
+  boxed?: boolean;
 }) {
   const id = useId();
   const [names, setNames] = useState<Record<BandKey, string>>(
@@ -293,7 +296,7 @@ export function RecordForm({
 
   return (
     // A faint wash of the accent, so the white boxes to fill in stand out.
-    <form onSubmit={submit} className="space-y-5 rounded-xl border border-accent/15 bg-accent/[0.04] p-4 sm:p-5">
+    <form onSubmit={submit} className={`space-y-5 ${boxed ? "rounded-xl border border-accent/15 bg-accent/[0.04] p-4 sm:p-5" : ""}`}>
       <fieldset className="space-y-2">
         <legend className="text-sm font-semibold">Band</legend>
         <p className="text-xs text-muted">Separate several people with commas.</p>

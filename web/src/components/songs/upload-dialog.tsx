@@ -193,7 +193,7 @@ export function UploadDialog({
                     <p className="mt-1 text-danger">✕ {r.error}</p>
                   ) : r.status === "duplicate" || r.status === "exists" ? (
                     <p className="mt-1">
-                      {r.status === "duplicate" ? "This exact file is already in the library" : `"${r.title}" is already in the library`}
+                      {r.status === "duplicate" ? "This exact file is already in the library" : `"${r.title}"${r.artist ? ` by ${r.artist}` : ""} is already in the library`}
                       {r.song_id && (
                         <>
                           {" "}

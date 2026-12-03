@@ -7,17 +7,19 @@ type Props = {
   action: (prev: ActionResult, formData: FormData) => Promise<ActionResult>;
   submitLabel: string;
   className?: string;
+  /** "end": the button on the right, its message to its left. "end-phone": like that below 640px only. */
+  align?: "start" | "end" | "end-phone";
   children: React.ReactNode;
 };
 
 /** A form wired to a server action that shows the action's success/error message. */
-export function ActionForm({ action, submitLabel, className, children }: Props) {
+export function ActionForm({ action, submitLabel, className, align = "start", children }: Props) {
   const [state, formAction, pending] = useActionState(action, { ok: false, message: null });
 
   return (
     <form action={formAction} className={className}>
       {children}
-      <div className="flex flex-wrap items-center gap-3 pt-2">
+      <div className={`flex flex-wrap items-center gap-3 pt-2 ${align === "end" ? "flex-row-reverse" : align === "end-phone" ? "flex-row-reverse sm:flex-row" : ""}`}>
         <button
           type="submit"
           disabled={pending}

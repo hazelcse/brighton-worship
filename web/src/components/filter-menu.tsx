@@ -184,11 +184,26 @@ export function MultiFilterMenu({
   groups,
   className = "",
   iconOnlyOnMobile = false,
+  inField = false,
+  onClearAll,
+  allLabel = "All songs",
 }: {
   groups: MultiFilterGroup[];
   className?: string;
   /** Below 768px the button shows only its icon and arrow. */
   iconOnlyOnMobile?: boolean;
+  /**
+   * Just the filter icon, small and borderless, to sit inside the right end of a search box. It
+   * turns the accent orange while any filter is ticked; the menu opens right-aligned under it.
+   */
+  inField?: boolean;
+  /**
+   * Given: the menu's "Clear filters" shows whenever this is set (not only while a box is ticked)
+   * and calls it, so the page can clear its other filters (search…) too.
+   */
+  onClearAll?: () => void;
+  /** What it says with nothing ticked ("All songs", "Everyone"). */
+  allLabel?: string;
 }) {
   const [open, setOpen] = useState(false);
   const [section, setSection] = useState<string | null>(null);
@@ -208,18 +223,39 @@ export function MultiFilterMenu({
 
   const labelOf = (g: MultiFilterGroup, v: string) => g.options.find((o) => o.value === v)?.label ?? v;
   const picked = groups.flatMap((g) => g.values.map((v) => labelOf(g, v)));
-  const summary = picked.length === 0 ? "All songs" : picked.length <= 2 ? picked.join(" · ") : `${picked.length} filters`;
+  const summary = picked.length === 0 ? allLabel : picked.length <= 2 ? picked.join(" · ") : `${picked.length} filters`;
   // What a group shows beside its name: its choice, "N picked", or "All".
   const groupSummary = (g: MultiFilterGroup) =>
     g.values.length === 0 ? "All" : g.values.length === 1 ? labelOf(g, g.values[0]) : `${g.values.length} picked`;
 
   return (
-    <div ref={ref} className={`relative ${className}`}>
+    // In a field the caller positions it (absolute), which still anchors the menu.
+    <div ref={ref} className={`${inField ? "" : "relative"} ${className}`}>
+      {inField ? (
+        <button
+          type="button"
+          aria-haspopup="menu"
+          aria-expanded={open}
+          aria-label={`Filters: ${picked.length ? picked.join(", ") : allLabel}`}
+          title={picked.length ? `Filters: ${picked.join(", ")}` : "Filters"}
+          onClick={() => {
+            setOpen((o) => !o);
+            setSection(null);
+          }}
+          className={`flex h-8 w-8 items-center justify-center rounded-md outline-none transition hover:bg-background focus-visible:ring-2 focus-visible:ring-accent/30 ${
+            picked.length ? "text-accent" : "text-muted hover:text-foreground"
+          } ${open ? "bg-background" : ""}`}
+        >
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+            <path d="M3 5h18M6 12h12M10 19h4" />
+          </svg>
+        </button>
+      ) : (
       <button
         type="button"
         aria-haspopup="menu"
         aria-expanded={open}
-        aria-label={`Filters: ${picked.length ? picked.join(", ") : "All songs"}`}
+        aria-label={`Filters: ${picked.length ? picked.join(", ") : allLabel}`}
         onClick={() => {
           setOpen((o) => !o);
           setSection(null);
@@ -236,11 +272,12 @@ export function MultiFilterMenu({
         </span>
         <Chevron open={open} />
       </button>
+      )}
       {open && (
         <div
           role="menu"
-          className={`absolute top-full z-30 mt-1.5 w-60 overflow-hidden rounded-xl border border-border bg-surface py-1 shadow-lg ${
-            iconOnlyOnMobile ? "right-0 md:left-0 md:right-auto" : "left-0"
+          className={`absolute top-full z-30 w-60 overflow-hidden rounded-xl border border-border bg-surface py-1 shadow-lg ${
+            inField ? "-right-1 mt-2.5" : iconOnlyOnMobile ? "right-0 mt-1.5 md:left-0 md:right-auto" : "left-0 mt-1.5"
           }`}
         >
           {groups.map((g) => {
@@ -283,12 +320,13 @@ export function MultiFilterMenu({
               </div>
             );
           })}
-          {picked.length > 0 && (
+          {(onClearAll || picked.length > 0) && (
             <button
               type="button"
               role="menuitem"
               onClick={() => {
-                for (const g of groups) g.onChange([]);
+                if (onClearAll) onClearAll();
+                else for (const g of groups) g.onChange([]);
                 setOpen(false);
               }}
               className="w-full border-t border-border px-3 py-2.5 text-left text-sm text-muted hover:bg-background hover:text-foreground"

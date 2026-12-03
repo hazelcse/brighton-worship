@@ -3,14 +3,13 @@
 import { Fragment } from "react";
 import { FreeText, SlantWords } from "@/components/sessions/slant";
 import { NotesText } from "@/components/sessions/notes-text";
-import { useCopyOnClick } from "@/components/sessions/copy-on-click";
-import type { PlanCopy } from "@/components/sessions/plan-text";
 import { SectionSongsheets, type SessionSheet } from "@/components/sessions/plan-editor";
 import { isLongComment, keyLabel, looseParts, partInfo, partsPlayedBy, partTint, type PlanItem, type PlanSection, type SeqStep } from "@/lib/session-plan";
 import { label, lines } from "@/lib/seq-lines";
 
 /** Comments: Gmail's grey, as in the copied email (slanted rather than italic, see FONTS.md). */
-const NOTE = "text-[#666666]";
+// Dark mode: Gmail's grey is unreadable on the dark card, so comments use the dark muted grey.
+const NOTE = "text-[#666666] dark:text-[#a39d94]";
 
 /**
  * One line of a sequence: || Intro x2 | V1 | C |, with the viewer's instrument picked out. Each step
@@ -107,10 +106,26 @@ function SeqLine({
   );
 }
 
+/** A song's whole sequence, in lines. */
+export function SequenceLines({ steps: all, highlight }: { steps: SeqStep[]; highlight: string | null }) {
+  const { head, body: steps, tail } = looseParts(all);
+  const ls = lines(steps);
+  return ls.map((l, i) => (
+    <SeqLine
+      key={l[0]?.id ?? i}
+      steps={l}
+      first={i === 0}
+      last={i === ls.length - 1}
+      highlight={highlight}
+      head={i === 0 ? head?.name : undefined}
+      tail={i === ls.length - 1 ? tail?.name : undefined}
+    />
+  ));
+}
+
 function SongBlock({ item, n, lead, highlight }: { item: PlanItem; n: number; lead: string | null; highlight: string | null }) {
   const key = keyLabel(item.key, item.transpose_to);
-  const { head, body: steps, tail } = looseParts(item.sequence ?? []);
-  const ls = lines(steps);
+  const { body: steps } = looseParts(item.sequence ?? []);
   // The links set for this song in the session (as in the full view), under its title and above its sequence.
   const links = (item.links ?? []).filter((l) => l.url);
   return (
@@ -123,11 +138,11 @@ function SongBlock({ item, n, lead, highlight }: { item: PlanItem; n: number; le
       </p>
       {links.length > 0 && (
         // "Live version: https://…", one per line. A link with no name is just its address.
-        <ul className="pl-6">
+        <ul className="pl-3">
           {links.map((l, i) => (
             <li key={i}>
               {l.label && `${l.label}: `}
-              <a href={l.url} target="_blank" rel="noopener noreferrer" className="break-all text-[#1155cc] underline">
+              <a href={l.url} target="_blank" rel="noopener noreferrer" className="break-all text-[#1155cc] underline dark:text-[#8ab4f8]">
                 {l.url}
               </a>
             </li>
@@ -136,24 +151,14 @@ function SongBlock({ item, n, lead, highlight }: { item: PlanItem; n: number; le
       )}
       {/* A little room (8px) between the sequence and the links above it and the notes under it. */}
       {steps.length > 0 && (
-        <div className={`pl-6 ${links.length ? "mt-2" : ""}`}>
-          {ls.map((l, i) => (
-            <SeqLine
-              key={l[0]?.id ?? i}
-              steps={l}
-              first={i === 0}
-              last={i === ls.length - 1}
-              highlight={highlight}
-              head={i === 0 ? head?.name : undefined}
-              tail={i === ls.length - 1 ? tail?.name : undefined}
-            />
-          ))}
+        <div className={`pl-3 ${links.length ? "mt-2" : ""}`}>
+          <SequenceLines steps={item.sequence ?? []} highlight={highlight} />
         </div>
       )}
       {/* The song's notes under its sequence: a bold "Notes:", then the notes on the lines under it, as
           written ("• " lines as a dot list), the elements' size. */}
       {item.notes.trim() && (
-        <div className={`pl-6 ${steps.length ? "mt-2" : ""}`}>
+        <div className={`pl-3 ${steps.length ? "mt-2" : ""}`}>
           <p className="font-bold">Notes:</p>
           <NotesText notes={item.notes} />
         </div>
@@ -163,8 +168,8 @@ function SongBlock({ item, n, lead, highlight }: { item: PlanItem; n: number; le
 }
 
 /**
- * Styled like the copied email in Gmail (see plan-text): arial (14px, a touch bigger than Gmail's 13px Normal; #222),
- * section names bold and underlined, song lines bold, links / sequence / notes indented 24px, a
+ * Laid out like the copied email in Gmail (see plan-text), but in the app's font, Spline Sans Mono (14px, a touch bigger than Gmail's 13px Normal; #222),
+ * section names bold and underlined, song lines bold, links / sequence / notes indented 12px, a
  * blank line's space between blocks. The whole set as one block of text, like a printed run sheet: each section's songs numbered,
  * with key, tempo and lead, and the sequence written out with short names (V1, C).
  * Transitions sit in their place between the songs, unnumbered, as in the full view.
@@ -176,7 +181,6 @@ export function SimplePlan({
   sheetsFor = null,
   sheetKeys = {},
   onOpenSheet,
-  copy,
 }: {
   plan: PlanSection[];
   leadName: (id: string | null) => string | null;
@@ -186,25 +190,19 @@ export function SimplePlan({
   sheetKeys?: Record<string, string[]>;
   /** Open a songsheet in the right-hand panel instead of a popup. */
   onOpenSheet?: (sheet: SessionSheet) => void;
-  /** Worship leaders, once published: clicking the box copies this (see useCopyOnClick). */
-  copy?: () => PlanCopy;
 }) {
-  const copier = useCopyOnClick(copy, "the simplified version");
   const sections = plan.filter((s) => s.items.length > 0);
   if (!sections.length) return <p className="rounded-xl border border-dashed border-border bg-surface p-6 text-sm text-muted">Nothing planned yet.</p>;
   const sheets = sheetsFor && (
-    // Every song's songsheet in one place under the run sheet, in the app's own font (not the run sheet's Arial).
+    // Every song's songsheet in one place under the run sheet,
     <SectionSongsheets sessionId={sheetsFor} items={sections.flatMap((s) => s.items)} sheetKeys={sheetKeys} onOpen={onOpenSheet} className="rounded-xl border border-border bg-surface p-3 sm:p-4" />
   );
   return (
     <>
     <article
       aria-label="Simplified set"
-      className={`space-y-[1.15em] rounded-xl border border-border bg-surface px-5 py-4 text-[13px] leading-[1.4] text-[#222222] [overflow-wrap:anywhere] sm:p-5 sm:text-[14px] ${copier.className}`}
-      style={{ fontFamily: "Arial, Helvetica, sans-serif" }}
-      {...copier.props}
+      className="space-y-[1.15em] py-1 text-[13px] leading-[1.4] text-[#222222] dark:text-[#c9c4bc] [overflow-wrap:anywhere] sm:text-[14px]"
     >
-      {copier.badge}
       {sections.map((s) => (
         <section key={s.id} className="space-y-[1.15em]">
           <h2 className="font-bold underline">{s.name}</h2>
@@ -229,7 +227,6 @@ export function SimplePlan({
         </section>
       ))}
     </article>
-    {copier.hint}
     {sheets}
     </>
   );

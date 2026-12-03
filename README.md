@@ -366,8 +366,10 @@ OR-Tools CP-SAT. One yes/no variable per person × session × role they can do.
 - Built-in soft: space out each person's services (permanent "Space out services" rule; root sets
   the weight, 0 switches it off). Any extra service inside a 1-, 2- or 3-week window costs, so
   back-to-back weeks cost the most. The generated page reports back-to-back and 2-week pairs.
-- Each member serves at Sunday services and P&P by default; root can set "Sunday services only"
-  or "P&P only" on the member's page (profiles.serves). The roster only uses them there.
+- Each member serves at Sunday services and P&P by default; root can untick either on the
+  member's page (profiles.serves). The roster only uses them there.
+- On the member's page, instrument pills that aren't orange are ones they play but shouldn't be
+  rostered for (team_members.no_roster_roles); the generator leaves them off those parts.
 - "Serve less": on the "Share the load fairly" rule, root can give members a share below 1
   (params.reduced). Their squared load costs 1/share^2 as much, so 0.5 is about half as often.
 - Team → member page shows admins the roster rules that single that member out (personal,

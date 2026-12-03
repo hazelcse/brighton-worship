@@ -94,7 +94,7 @@ export async function createUser(_prev: ActionResult, formData: FormData): Promi
     return fail(e);
   }
   revalidatePath("/team/permissions");
-  redirect(`/team/permissions/users/${newId}`);
+  redirect(`/team/permissions?open=${newId}`);
 }
 
 export async function updateUserAccess(
@@ -134,9 +134,19 @@ export async function updateUserAccess(
       return { ok: true, message: "Saved." };
     }
 
+    // The access page no longer has the name / "Account active" fields (removed 1 Dec 2026): when the
+    // form doesn't send them, the name and active state stay as they are.
+    const sendsProfile = formData.has("full_name");
     const fullName = String(formData.get("full_name") ?? "").trim();
     const isActive = formData.get("is_active") === "on";
-    const groupIds = await teamGroupIds(actor.team.id, formData.getAll("group_ids").map(String));
+    // Groups too only when the form has them ("groups_field"); the access dropdown leaves them to the
+    // groups pill. Otherwise their current groups count for the grant check and stay as they are.
+    const sendsGroups = formData.has("groups_field");
+    const { data: allTeamGroups } = await admin.from("groups").select("id").eq("team_id", actor.team.id);
+    const teamGroupIdList = (allTeamGroups ?? []).map((g) => g.id as string);
+    const groupIds = sendsGroups
+      ? await teamGroupIds(actor.team.id, formData.getAll("group_ids").map(String))
+      : ((await admin.from("user_groups").select("group_id").eq("user_id", userId).in("group_id", teamGroupIdList)).data ?? []).map((g) => g.group_id as string);
     const overrides: { permission_key: Permission; effect: "allow" | "deny" }[] = [];
     for (const p of PERMISSIONS) {
       const v = formData.get(`override:${p}`);
@@ -148,16 +158,17 @@ export async function updateUserAccess(
       ...overrides.filter((o) => o.effect === "allow").map((o) => o.permission_key),
     ]);
 
-    // Replace this team's group memberships and overrides (other teams' stay as they are).
-    const { data: allTeamGroups } = await admin.from("groups").select("id").eq("team_id", actor.team.id);
+    // Replace this team's overrides (and group memberships, when sent); other teams' stay as they are.
     const steps = await Promise.all([
-      admin.from("profiles").update({ full_name: fullName, is_active: isActive, updated_at: new Date().toISOString() }).eq("id", userId),
-      admin.from("user_groups").delete().eq("user_id", userId).in("group_id", (allTeamGroups ?? []).map((g) => g.id as string)),
+      sendsProfile
+        ? admin.from("profiles").update({ full_name: fullName, is_active: isActive, updated_at: new Date().toISOString() }).eq("id", userId)
+        : admin.from("profiles").update({ updated_at: new Date().toISOString() }).eq("id", userId),
+      sendsGroups ? admin.from("user_groups").delete().eq("user_id", userId).in("group_id", teamGroupIdList) : Promise.resolve({ error: null }),
       admin.from("user_permission_overrides").delete().eq("user_id", userId).eq("team_id", actor.team.id),
     ]);
     for (const s of steps) if (s.error) throw s.error;
 
-    if (groupIds.length) {
+    if (sendsGroups && groupIds.length) {
       const { error } = await admin
         .from("user_groups")
         .insert(groupIds.map((group_id) => ({ user_id: userId, group_id })));
@@ -171,14 +182,94 @@ export async function updateUserAccess(
     }
 
     // Deactivated users are blocked from signing in again.
-    await admin.auth.admin.updateUserById(userId, { ban_duration: isActive ? "none" : "876000h" });
+    if (sendsProfile) await admin.auth.admin.updateUserById(userId, { ban_duration: isActive ? "none" : "876000h" });
 
-    await audit(actor, "user.update_access", userId, { isActive, groupIds, overrides });
+    await audit(actor, "user.update_access", userId, { ...(sendsProfile ? { isActive } : {}), groupIds, overrides });
   } catch (e) {
     return fail(e);
   }
   revalidatePath("/team/permissions", "layout");
   return { ok: true, message: "Saved." };
+}
+
+/**
+ * Set which of this team's permission groups someone is in (the group pill's dropdown on the Team
+ * and Manage permissions tables). Only their groups change: name, active and overrides stay.
+ * The same checks as updateUserAccess: not root, developers or the lead, and only groups whose
+ * permissions the actor may hand out.
+ */
+export async function setUserGroups(userId: string, groupIdsIn: string[]): Promise<ActionResult> {
+  try {
+    const actor = await requirePermissionsManager();
+    if (userId === actor.id && !actor.isLead && !actor.observerManagesPermissions) {
+      return { ok: false, message: "You can't change your own access. Ask another admin." };
+    }
+    const admin = createAdminClient();
+    const { data: target } = await admin.from("profiles").select("is_root, is_developer").eq("id", userId).single();
+    const place = await membership(actor.team.id, userId);
+    if (!target || !place) return { ok: false, message: "User not found." };
+    if (target.is_root || target.is_developer) return { ok: false, message: "This account's access can't be changed here." };
+    if (place.isLead) return { ok: false, message: "The team lead has every permission; their groups can't be changed." };
+
+    const groupIds = await teamGroupIds(actor.team.id, groupIdsIn);
+    assertCanGrant(actor, await groupPermissions(groupIds));
+
+    // Replace this team's group memberships (other teams' stay as they are).
+    const { data: allTeamGroups } = await admin.from("groups").select("id").eq("team_id", actor.team.id);
+    const { error: dErr } = await admin
+      .from("user_groups")
+      .delete()
+      .eq("user_id", userId)
+      .in("group_id", (allTeamGroups ?? []).map((g) => g.id as string));
+    if (dErr) throw dErr;
+    if (groupIds.length) {
+      const { error } = await admin.from("user_groups").insert(groupIds.map((group_id) => ({ user_id: userId, group_id })));
+      if (error) throw error;
+    }
+    await audit(actor, "user.set_groups", userId, { groupIds });
+  } catch (e) {
+    return fail(e);
+  }
+  revalidatePath("/team", "layout");
+  return { ok: true, message: "Saved." };
+}
+
+/**
+ * Put one person in or take them out of one of this team's groups (the Members tick boxes on a
+ * group's view in Manage permissions). Their other groups stay; the checks are setUserGroups'.
+ */
+export async function setGroupMember(groupId: string, userId: string, inGroup: boolean): Promise<ActionResult> {
+  let current: string[];
+  try {
+    const actor = await requirePermissionsManager();
+    const { data: teamGroups } = await createAdminClient().from("groups").select("id").eq("team_id", actor.team.id);
+    const teamGroupIds = new Set((teamGroups ?? []).map((g) => g.id as string));
+    if (!teamGroupIds.has(groupId)) return { ok: false, message: "That permission group doesn't exist." };
+    const { data: mine } = await createAdminClient().from("user_groups").select("group_id").eq("user_id", userId);
+    current = (mine ?? []).map((m) => m.group_id as string).filter((id) => teamGroupIds.has(id));
+  } catch (e) {
+    return fail(e);
+  }
+  const next = inGroup ? [...new Set([...current, groupId])] : current.filter((id) => id !== groupId);
+  return setUserGroups(userId, next);
+}
+
+/**
+ * Add several people to one group (the Members box's + dropdown). One by one with setGroupMember's
+ * checks; returns the ids that were added, and the first refusal's message if any weren't.
+ */
+export async function addGroupMembers(
+  groupId: string,
+  userIds: string[],
+): Promise<ActionResult & { added: string[] }> {
+  const added: string[] = [];
+  let message: string | null = null;
+  for (const id of userIds) {
+    const res = await setGroupMember(groupId, id, true);
+    if (res.ok) added.push(id);
+    else message ??= res.message;
+  }
+  return { ok: message === null, message, added };
 }
 
 // ---------------------------------------------------------------------------
@@ -207,7 +298,7 @@ export async function createGroup(_prev: ActionResult, formData: FormData): Prom
     return fail(e);
   }
   revalidatePath("/team/permissions");
-  redirect(`/team/permissions/groups/${id}`);
+  redirect(`/team/permissions?group=${id}`);
 }
 
 export async function updateGroup(

@@ -1,26 +1,135 @@
 "use client";
 
-import { startTransition, useActionState, useRef, useState } from "react";
+import { startTransition, useActionState, useEffect, useRef, useState, type ReactNode } from "react";
 import type { MemberFormState } from "@/app/(app)/team/actions";
 import { rolesNoun, teamRoles, type TeamConfig } from "@/lib/team-config";
 
 const input =
-  "w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm outline-none focus:border-accent focus:ring-2 focus:ring-accent/20";
+  "w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm font-normal outline-none focus:border-accent focus:ring-2 focus:ring-accent/20";
 
 export type MemberDefaults = {
   name: string;
   email: string;
   instruments: string[];
+  /** Instruments they play but shouldn't be rostered for (teams with personal rules). */
+  noRosterRoles?: string[];
   emPercent: number | null;
   gender: "male" | "female" | null;
   serves: "both" | "sunday" | "pnp";
+  /** Edit only: whether they can sign in and get rostered / emailed. */
+  isActive?: boolean;
 };
 
 const SERVES = [
-  ["both", "Sunday services and P&P"],
-  ["sunday", "Sunday services only"],
-  ["pnp", "P&P only"],
+  ["sunday", "Sunday services"],
+  ["pnp", "P&P"],
 ] as const;
+
+const pill = "rounded-full border px-3 py-1.5 text-sm transition";
+const pillOn = "border-accent bg-accent/10 text-accent";
+const pillOff = "border-border";
+
+/**
+ * What they play: only their own instruments (or roles) show, as pills. "+" picks which those are.
+ * With personal rules, clicking a pill turns it orange or plain: orange = rostered for it; plain =
+ * they can play it (and can be put there by hand) but the roster generator leaves them off it.
+ */
+function InstrumentsField({
+  roles,
+  noun,
+  defaults,
+  rules,
+}: {
+  roles: { value: string; label: string }[];
+  noun: string;
+  defaults?: { instruments: string[]; noRosterRoles?: string[] };
+  rules: boolean;
+}) {
+  const [plays, setPlays] = useState<string[]>(defaults?.instruments ?? []);
+  const [off, setOff] = useState<string[]>(defaults?.noRosterRoles ?? []);
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const away = (e: PointerEvent) => !ref.current?.contains(e.target as Node) && setOpen(false);
+    const esc = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
+    document.addEventListener("pointerdown", away);
+    document.addEventListener("keydown", esc);
+    return () => {
+      document.removeEventListener("pointerdown", away);
+      document.removeEventListener("keydown", esc);
+    };
+  }, [open]);
+  const shown = roles.filter((r) => plays.includes(r.value));
+  const togglePlays = (v: string) => {
+    // Newly added parts start orange (rostered); removed ones drop out of the "not rostered" list.
+    setPlays((p) => (p.includes(v) ? p.filter((x) => x !== v) : [...p, v]));
+    setOff((o) => o.filter((x) => x !== v));
+  };
+
+  return (
+    <fieldset className="space-y-2">
+      <legend className="text-sm font-medium">{noun}</legend>
+      {plays.map((v) => (
+        <input key={v} type="hidden" name="instruments" value={v} />
+      ))}
+      {rules && (
+        <>
+          <input type="hidden" name="no_roster_field" value="1" />
+          {off.filter((v) => plays.includes(v)).map((v) => (
+            <input key={v} type="hidden" name="no_roster" value={v} />
+          ))}
+        </>
+      )}
+      <div className="flex flex-wrap items-center gap-2">
+        {shown.map(({ value, label }) => {
+          const on = !off.includes(value);
+          return rules ? (
+            <button
+              key={value}
+              type="button"
+              aria-pressed={on}
+              title={on ? "Rostered for this. Click to stop rostering them for it." : "Can play this, but not rostered for it. Click to roster them for it."}
+              onClick={() => setOff((o) => (on ? [...o, value] : o.filter((x) => x !== value)))}
+              className={`${pill} ${on ? pillOn : `${pillOff} hover:bg-background`} outline-none focus-visible:ring-2 focus-visible:ring-accent/30`}
+            >
+              {label}
+            </button>
+          ) : (
+            <span key={value} className={`${pill} ${pillOn}`}>
+              {label}
+            </span>
+          );
+        })}
+        <div ref={ref} className="relative">
+          <button
+            type="button"
+            aria-haspopup="true"
+            aria-expanded={open}
+            aria-label={`Change ${noun.toLowerCase()}`}
+            onClick={() => setOpen((v) => !v)}
+            className="grid size-8 place-items-center rounded-full border border-border text-muted outline-none hover:bg-background hover:text-foreground focus-visible:ring-2 focus-visible:ring-accent/30"
+          >
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" aria-hidden>
+              <path d="M12 5v14M5 12h14" />
+            </svg>
+          </button>
+          {open && (
+            <div role="group" aria-label={noun} className="absolute left-0 top-full z-30 mt-1.5 max-h-72 w-56 overflow-y-auto rounded-xl border border-border bg-surface py-1 shadow-lg">
+              {roles.map(({ value, label }) => (
+                <label key={value} className="flex cursor-pointer items-center gap-2.5 px-3 py-2 text-sm hover:bg-background">
+                  <input type="checkbox" checked={plays.includes(value)} onChange={() => togglePlays(value)} className="size-4 accent-ink" />
+                  {label}
+                </label>
+              ))}
+            </div>
+          )}
+        </div>
+        {shown.length === 0 && <span className="text-sm text-muted">None yet</span>}
+      </div>
+    </fieldset>
+  );
+}
 
 /** Create or edit a member (root only). */
 export function MemberForm({
@@ -29,8 +138,11 @@ export function MemberForm({
   mode,
   groups = [],
   teamConfig,
+  end,
 }: {
   action: (prev: MemberFormState, formData: FormData) => Promise<MemberFormState>;
+  /** Shown at the right end of the Save row (the member page's Delete button). */
+  end?: ReactNode;
   defaults?: MemberDefaults;
   mode: "create" | "edit";
   groups?: string[];
@@ -71,24 +183,16 @@ export function MemberForm({
           <input name="email" type="email" required defaultValue={defaults?.email} className={input} />
         </label>
         {mode === "create" && (
-          <>
-            <div className="space-y-1 text-sm">
-              <p className="font-medium">Password</p>
-              <p className="text-xs text-muted">
-                They start on the team&apos;s default password and must choose their own the first time they log in.
-              </p>
-            </div>
-            <label className="space-y-1 text-sm font-medium">
-              Permission group
-              <select name="group" defaultValue="member" className={`${input} capitalize`}>
-                {groups.map((g) => (
-                  <option key={g} value={g}>
-                    {g}
-                  </option>
-                ))}
-              </select>
-            </label>
-          </>
+          <label className="space-y-1 text-sm font-medium">
+            Permission group
+            <select name="group" defaultValue="member" className={`${input} capitalize`}>
+              {groups.map((g) => (
+                <option key={g} value={g}>
+                  {g}
+                </option>
+              ))}
+            </select>
+          </label>
         )}
       </div>
 
@@ -107,20 +211,7 @@ export function MemberForm({
         </div>
       </fieldset>
 
-      <fieldset className="space-y-2">
-        <legend className="text-sm font-medium">{rolesNoun(teamConfig)}</legend>
-        <div className="flex flex-wrap gap-2">
-          {roles.map(({ value, label }) => (
-            <label
-              key={value}
-              className="cursor-pointer rounded-full border border-border px-3 py-1.5 text-sm transition has-[:checked]:border-accent has-[:checked]:bg-accent/10 has-[:checked]:text-accent has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-accent/30"
-            >
-              <input type="checkbox" name="instruments" value={value} defaultChecked={defaults?.instruments.includes(value)} className="sr-only" />
-              {label}
-            </label>
-          ))}
-        </div>
-      </fieldset>
+      <InstrumentsField roles={roles} noun={rolesNoun(teamConfig)} defaults={defaults} rules={fields.rules} />
 
       {fields.ministry && (
       <fieldset className="space-y-2">
@@ -148,19 +239,34 @@ export function MemberForm({
       {fields.serves && (
       <fieldset className="space-y-2">
         <legend className="text-sm font-medium">Serves at</legend>
+        {/* Tick either or both ("serves_field" tells the save this form has them). */}
+        <input type="hidden" name="serves_field" value="1" />
         <div className="flex flex-wrap gap-2">
           {SERVES.map(([value, label]) => (
             <label
               key={value}
               className="cursor-pointer rounded-full border border-border px-3 py-1.5 text-sm transition has-[:checked]:border-accent has-[:checked]:bg-accent/10 has-[:checked]:text-accent has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-accent/30"
             >
-              <input type="radio" name="serves" value={value} defaultChecked={(defaults?.serves ?? "both") === value} className="sr-only" />
+              <input type="checkbox" name="serves" value={value} defaultChecked={(defaults?.serves ?? "both") === "both" || defaults?.serves === value} className="sr-only" />
               {label}
             </label>
           ))}
         </div>
-        <p className="text-xs text-muted">Everyone serves at both by default. The roster only puts them on the sessions picked here.</p>
       </fieldset>
+      )}
+
+      {mode === "edit" && (
+        // Moved here from Manage permissions (1 Dec 2026). "active_field" tells the save this form has the switch.
+        <fieldset className="space-y-1">
+          <input type="hidden" name="active_field" value="1" />
+          <label className="flex items-center gap-2 text-sm font-medium">
+            <input type="checkbox" name="is_active" defaultChecked={defaults?.isActive ?? true} className="accent-accent" />
+            Active
+          </label>
+          <p className="text-xs text-muted">
+            Inactive members can&apos;t sign in, aren&apos;t rostered and don&apos;t get team emails. Their history stays.
+          </p>
+        </fieldset>
       )}
 
       {state.link && dismissed !== state && (
@@ -189,7 +295,8 @@ export function MemberForm({
         </div>
       )}
 
-      <div className="flex flex-wrap items-center gap-3 border-t border-border pt-4">
+      {/* Creating: "Create user" at the right (any message to its left). */}
+      <div className={`flex flex-wrap items-center gap-3 border-t border-border pt-4 ${mode === "create" ? "flex-row-reverse" : ""}`}>
         <button
           type="submit"
           disabled={pending}
@@ -202,6 +309,7 @@ export function MemberForm({
             {state.message}
           </p>
         )}
+        {end && <div className="ml-auto">{end}</div>}
       </div>
     </form>
   );

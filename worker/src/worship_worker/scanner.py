@@ -13,7 +13,7 @@ from collections import Counter
 
 from .music import NOTE_TO_PC, Chord, chords_in_line, estimate_key, key_scores, parse_key_name, spell_key
 
-SCANNER_VERSION = 2  # 2: Chinese sheets (Key: lines, full-width punctuation, Sequence boxes, bilingual titles)
+SCANNER_VERSION = 3  # 2: Chinese sheets (Key: lines, full-width punctuation, Sequence boxes, bilingual titles); 3: themes
 
 # ---------------------------------------------------------------------------
 # Line patterns
@@ -49,7 +49,9 @@ TIME_SIG_RE = re.compile(r"time\s*sig(?:nature)?\s*[:=]?\s*(\d{1,2}\s*/\s*\d{1,2
 ORIGINAL_KEY_RE = re.compile(r"original\s*key\s*[:=]?\s*(.+)", re.IGNORECASE)
 ARTIST_RE = re.compile(r"^\s*(?:artist|by)\s*[:=]\s*(.+)", re.IGNORECASE)
 YOUTUBE_RE = re.compile(r"https?://(?:www\.|m\.)?(?:youtube\.com/[^\s<>\"']+|youtu\.be/[^\s<>\"']+)", re.IGNORECASE)
-METADATA_RE = re.compile(r"^\s*(tempo|time\s*sig|original\s*key|artist|youtube|link\s*:|bpm)", re.IGNORECASE)
+METADATA_RE = re.compile(r"^\s*(tempo|time\s*sig|original\s*key|artist|youtube|link\s*:|bpm|themes?\s*:|主[题題]\s*:)", re.IGNORECASE)
+# "Theme: Adoration & Praise, Commitment & Dedication" (also "Themes:", "主题:"), usually in a text box.
+THEME_RE = re.compile(r"^\s*(?:themes?|主[题題])\s*:\s*(.+)", re.IGNORECASE)
 KEY_IN_TITLE_RE = re.compile(
     r"\s*\(\s*(?:key\s*(?:of)?\s*:?\s*)?(?:[A-Ga-g][#b]?m?(?:\s*[-–—,/→>]+\s*[A-Ga-g][#b]?m?)*|nns)\s*\)",
     re.IGNORECASE,
@@ -116,6 +118,7 @@ class ScanResult:
     confidence: float
     issues: list[Issue] = field(default_factory=list)
     lyrics: str = ""  # the lyric lines as plain text, one per line (for searching the library)
+    themes: list[str] = field(default_factory=list)  # from a "Theme:" line, e.g. ["Adoration & Praise", "Easter"]
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -225,6 +228,23 @@ def clean_title(raw: str) -> tuple[str, str | None]:
     return _title_case(text), key_text
 
 
+def strip_artist(title: str | None, artist: str | None) -> str | None:
+    """Take the artist's name out of a title: "Hosanna (Hillsong United)" or "Holy Spirit – Jesus Culture".
+
+    A song is told apart by its title and artist together, so the artist doesn't belong in the
+    title too. Only the exact artist is removed, in brackets anywhere or after a dash at the end;
+    a title that is nothing but the artist's name is kept as it is.
+    """
+    a = (artist or "").strip()
+    if not title or not a:
+        return title
+    name = re.escape(a)
+    out = re.sub(rf"\s*[(（\[【]\s*{name}\s*[)）\]】]", "", title, flags=re.IGNORECASE)
+    out = re.sub(rf"\s*[-–—－]\s*{name}\s*$", "", out, flags=re.IGNORECASE)
+    out = re.sub(r"\s{2,}", " ", out).strip(" -–—－")
+    return out or title
+
+
 # ---------------------------------------------------------------------------
 # Main scan
 # ---------------------------------------------------------------------------
@@ -276,6 +296,7 @@ def scan_text(doc: DocText) -> ScanResult:
              f"The sheet lists more than one tempo ({', '.join(t.removesuffix('.0') for t in tempos)} bpm). Using the first.")
     time_sig = next((re.sub(r"\s", "", m[1]) for l in lines_all if (m := TIME_SIG_RE.search(l))), None) or meta_time_sig
     original_key = next((m[1].strip() for l in lines_all if (m := ORIGINAL_KEY_RE.search(l))), None)
+    themes = _themes(lines_all)
     artist = next((m[1].strip().rstrip(",;&") .strip() for l in lines_all if (m := ARTIST_RE.match(l))), None) or meta_artist
     found_links = _dedupe(
         [u.rstrip(".,)") for u in YOUTUBE_RE.findall(text_all)] + [h for h in doc.hyperlinks if YOUTUBE_RE.match(h)]
@@ -417,7 +438,11 @@ def scan_text(doc: DocText) -> ScanResult:
     if title_raw:
         title, title_key_text = clean_title(TITLE_TAG_RE.sub("", title_raw))
     # Chinese sheets put the artist after the title: "求主充滿我 (赞美之泉)".
-    if title and CJK_RE.search(title) and (tm := re.fullmatch(r"(.+?)\s*\(([^()]+)\)", title)):
+    # Not an artist: a version ("(Tour Live)"), or the pinyin of a bracketed Chinese subtitle earlier
+    # in the title: "祢是配的（圣哉圣哉全地唱） Ni Shi Pei De (Sheng Zai Sheng Zai Quan Di Chang)".
+    if (title and CJK_RE.search(title) and (tm := re.fullmatch(r"(.+?)\s*\(([^()]+)\)", title))
+            and not re.search(r"(?i)\blive\b", tm[2])
+            and not (not CJK_RE.search(tm[2]) and re.search(r"\([^()]*" + CJK_RE.pattern, tm[1]))):
         title, from_title = tm[1].strip(), tm[2].strip()
         artist = artist or from_title
         # A medley names its next song the same way further down: "十字架 (赞美之泉)".
@@ -432,6 +457,7 @@ def scan_text(doc: DocText) -> ScanResult:
         if other:
             zh, en = (title, other) if CJK_RE.search(title) else (other, title)
             title = f"{zh} - {_title_case(en.lower())}"
+    title = strip_artist(title, artist)
     if not title:
         flag("no_title", "error", "Couldn't find the song title.")
     if not artist:
@@ -515,7 +541,18 @@ def scan_text(doc: DocText) -> ScanResult:
         confidence=round(max(0.0, score), 2),
         issues=issues,
         lyrics="\n".join(lyric_text),
+        themes=themes,
     )
+
+
+def _themes(lines: list[str]) -> list[str]:
+    """The themes from the sheet's first "Theme:" line, split on commas, in lowercase (how the app shows them)."""
+    for line in lines:
+        if m := THEME_RE.match(line):
+            parts = re.split(r"\s*[,，、;]\s*", m[1])
+            # Curly apostrophes as straight ones, so "God’s Attributes" and "God's Attributes" match.
+            return _dedupe([re.sub(r"\s+", " ", p).replace("’", "'").strip(" .").lower() for p in parts if p.strip(" .")])
+    return []
 
 
 def _normalise(line: str) -> str:

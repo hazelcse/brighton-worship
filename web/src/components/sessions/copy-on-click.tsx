@@ -11,8 +11,8 @@ export async function copyPlan({ text, html }: PlanCopy): Promise<void> {
 }
 
 /**
- * A run sheet box that copies itself when clicked or tapped (worship leaders, once published): the
- * simplified view copies the run sheet, Show changes the run sheet with what's new in red. Clicks on
+ * A run sheet box that copies itself when clicked or tapped (worship leaders, once published): Show
+ * changes copies the run sheet with what's new in red (the simplified view's is in ShareMenu). Clicks on
  * a link, or that end a text selection, don't copy. `copy`: what to copy (none: the box is just text).
  * Gives the box's props, a "Copied" badge to put inside it, and a one-line hint to put under it.
  */
@@ -48,16 +48,15 @@ export function useCopyOnClick(copy: (() => PlanCopy) | undefined, what: string)
       void run();
     },
   };
-  // In the app's own font, not the run sheet's Arial.
+  // The "Copied" badge, in the app's font like the run sheet around it.
   const badge: ReactNode = state && (
     <span
       role="status"
-      style={{ fontFamily: "var(--font-geist-sans), system-ui, sans-serif" }}
       className={`pointer-events-none absolute right-3 top-3 rounded-full px-2.5 py-0.5 text-xs font-medium shadow-sm ${state === "copied" ? "bg-ink text-ink-foreground" : "bg-red-50 text-danger"}`}
     >
       {state === "copied" ? "Copied" : "Couldn't copy"}
     </span>
   );
-  const hint: ReactNode = <p className="-mt-2 text-xs text-muted">Tap or click the box to copy {what}.</p>;
+  const hint: ReactNode = <p className="-mt-2 text-xs text-muted">Tap or click it to copy {what}.</p>;
   return { props, className: "relative cursor-pointer transition-colors hover:border-accent/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/30", badge, hint };
 }

@@ -4,7 +4,8 @@ import { useActionState, useEffect, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { saveLinks, updateSongDetails, type SaveState } from "@/app/(app)/songs/actions";
 import { LinkRows, type SongLink } from "@/components/songs/song-links";
-import { SequenceBuilder } from "@/components/sessions/sequence-builder";
+import { SequenceText } from "@/components/sessions/sequence-text";
+import { NotesBox } from "@/components/sessions/notes-box";
 import { songSteps, type SeqStep } from "@/lib/session-plan";
 
 type Song = {
@@ -86,7 +87,8 @@ export function SongDetailsForm({
     setNewSection("");
   }
   function addTheme() {
-    const parts = newTheme.split(",").map((t) => t.trim()).filter(Boolean);
+    // Themes are kept and shown in lowercase, like the ones the scanner reads.
+    const parts = newTheme.split(",").map((t) => t.trim().toLowerCase()).filter(Boolean);
     setThemes([...new Set([...themes, ...parts])]);
     setNewTheme("");
   }
@@ -195,18 +197,14 @@ export function SongDetailsForm({
           {/* Standard sequence */}
           <fieldset className="space-y-2">
             <legend className="text-sm font-medium">Standard sequence</legend>
-            <p className="text-xs text-muted">
-              Click sections to build the sequence. Click a step to repeat it, tag it (High, Half-time or your own) or link the instruments to bring out
-              there. Tap the sequence to type in it: | starts a new step, and text on its own between bars is free text. Session plans start from this sequence.
-            </p>
-            <SequenceBuilder
+            {/* Plain text for now, as in the session editor; the step builder (instrument links, tags) is kept for later. */}
+            <SequenceText
               steps={sequence}
               onChange={setSequence}
               scanned={sections}
               presets={[]}
               custom={[]}
               onCustom={(added) => setSections([...new Set([...sections, ...added])])}
-              tagSuggestions={[...new Set(sequence.flatMap((x) => x.tags))]}
             />
           </fieldset>
 
@@ -217,7 +215,7 @@ export function SongDetailsForm({
               {themes.length === 0 && <span className="text-sm text-muted">None yet.</span>}
               {themes.map((t) => (
                 <span key={t} className={`${chip} border-border bg-background`}>
-                  {t}
+                  {t.toLowerCase()}
                   <button type="button" aria-label={`Remove ${t}`} onClick={() => setThemes(themes.filter((x) => x !== t))} className="text-muted hover:text-danger">
                     ×
                   </button>
@@ -247,7 +245,7 @@ export function SongDetailsForm({
 
       {canEditLinks && (
         <fieldset className="space-y-2">
-          <legend className="text-sm font-medium">Reference links</legend>
+          <legend className="text-sm font-medium">Links</legend>
           <input type="hidden" name="links" value={JSON.stringify(linkRows)} />
           {linkRows.length === 0 && <p className="text-sm text-muted">None yet.</p>}
           <LinkRows rows={linkRows} onChange={setLinkRows} />
@@ -257,14 +255,8 @@ export function SongDetailsForm({
       {canEditDetails && (
         <label className="block space-y-1 text-sm font-medium">
           Additional notes
-          <textarea
-            name="notes"
-            defaultValue={song.notes}
-            rows={4}
-            maxLength={4000}
-            placeholder="Anything the team should know, e.g. arrangement tips, who usually leads it, tricky transitions"
-            className={`${input} resize-y font-normal`}
-          />
+          {/* Written like the sequence: no box, 12px, "- " for bullet points. */}
+          <NotesBox name="notes" defaultValue={song.notes} maxLength={4000} />
         </label>
       )}
 

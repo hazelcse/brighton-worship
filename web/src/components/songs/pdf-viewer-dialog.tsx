@@ -32,7 +32,7 @@ export function PdfViewerDialog({ src, title, fileName, onClose }: { src: string
     >
       <div className="flex h-full flex-col">
         <div className="flex items-center gap-3 border-b border-border px-4 py-3">
-          <h2 className="min-w-0 flex-1 truncate font-display text-2xl font-semibold">{title}</h2>
+          <h2 className="min-w-0 flex-1 truncate font-display text-base font-semibold sm:text-2xl">{title}</h2>
           {file && (
             <>
               <a href={file.url} target="_blank" rel="noopener noreferrer" className="hidden shrink-0 text-sm text-accent underline-offset-2 hover:underline sm:inline">
@@ -76,6 +76,21 @@ export function PdfSheetPreview({ src, title, fileName }: { src: string; title: 
       {open && <PdfViewerDialog src={file.url} title={title} fileName={file.name} onClose={() => setOpen(false)} />}
     </div>
   );
+}
+
+/** A PDF songsheet's pages, stacked inline, with nothing to tap. `onSettled`: fetched, or it couldn't be. */
+export function PdfSheet({ src, title, onSettled }: { src: string; title: string; onSettled: () => void }) {
+  const { file, error } = usePdfFile(src, title);
+  const settled = Boolean(file || error);
+  const tell = useRef(onSettled);
+  useEffect(() => {
+    tell.current = onSettled;
+  });
+  useEffect(() => {
+    if (settled) tell.current();
+  }, [settled]);
+  if (error) return <p className="rounded-lg bg-surface p-4 text-sm text-muted">{title}: {error}</p>;
+  return file ? <PdfPages data={file.blob} title={title} inline /> : <InlineLoading />;
 }
 
 function InlineLoading() {

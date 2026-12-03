@@ -4,8 +4,8 @@ import { useMemo, useRef, useState, useTransition, type TouchEvent } from "react
 import { useRouter } from "next/navigation";
 import { loadRehearsalPlanner, rehearsalSubOptions, saveRehearsal, type RehearsalPlanner } from "@/app/(app)/sessions/rehearsal-actions";
 import { Arrow, colourFor, layoutWeek, monthStart, shiftMonth, shortDates, weekStart, type Absence } from "@/components/schedule/schedule-view";
-import { CandidateOptions, WithPlaceNote } from "@/components/roster/requests-board";
-import { ROLE_LABEL, addDays, defaultRehearsalTime, formatDate, formatTime, parseYmd } from "@/lib/roster";
+import { CandidateOptions } from "@/components/roster/requests-board";
+import { ROLE_LABEL, ROLE_SHORT, addDays, defaultRehearsalTime, formatDate, formatTime, parseYmd } from "@/lib/roster";
 import type { CoverCandidate } from "@/lib/serving";
 
 /*
@@ -22,6 +22,7 @@ const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 const long = (d: string) => formatDate(d, { weekday: "long", day: "numeric", month: "long", year: "numeric" });
 const short = (d: string) => formatDate(d, { weekday: "short", day: "numeric", month: "short" });
 const part = (role: string) => ROLE_LABEL[role] ?? role;
+const shortPart = (role: string) => ROLE_SHORT[role] ?? role;
 
 /** The boxes on the calendar, as on the schedule's swap view: the service orange, the rehearsal blue. */
 const MARK = {
@@ -72,7 +73,7 @@ export function RehearsalDates({ planId, date, startTime, rehearsal, rehearsalTi
       <button
         type="button"
         onClick={open}
-        className={`group block text-left text-sm font-medium text-muted outline-none ${className}`}
+        className={`group block text-left text-xs font-medium sm:text-sm text-muted outline-none ${className}`}
       >
         {/*
          * The underline grows out from the middle on hover (and focus) and shrinks back to it after:
@@ -81,8 +82,7 @@ export function RehearsalDates({ planId, date, startTime, rehearsal, rehearsalTi
          * line wraps and each line gets its own underline (box-decoration-break: clone).
          */}
         <span className="bg-[linear-gradient(currentColor,currentColor)] bg-[length:0%_1.5px] bg-[position:50%_100%] bg-no-repeat pb-[3px] transition-[background-size] duration-300 ease-out [box-decoration-break:clone] group-hover:bg-[length:100%_1.5px] group-focus-visible:bg-[length:100%_1.5px] motion-reduce:transition-none">
-          <span className="hidden sm:inline">{formatDate(date, { weekday: "long", day: "numeric", month: "long", year: "numeric" })}</span>
-          <span className="sm:hidden">{formatDate(date, { weekday: "short", day: "numeric", month: "short", year: "numeric" })}</span>
+          <FullDate date={date} />
           {rehearsal && <> · Rehearsal {formatDate(rehearsal, { weekday: "short", day: "numeric", month: "short" })}</>}
         </span>
       </button>
@@ -98,16 +98,19 @@ export function RehearsalDates({ planId, date, startTime, rehearsal, rehearsalTi
       >
         {mode === "info" ? (
           <div className="max-h-[85vh] overflow-y-auto p-6">
-            <h2 id="rehearsal-dates-title" className="font-display text-2xl font-semibold">
-              Dates
-            </h2>
+            <div className="flex items-center justify-between gap-3">
+              <h2 id="rehearsal-dates-title" className="font-display text-2xl font-semibold">
+                Dates
+              </h2>
+              <CloseX onClick={() => dialogRef.current?.close()} />
+            </div>
             <dl className="mt-4 divide-y divide-border overflow-hidden rounded-xl border border-border">
               <DateRow label="Service" swatch={MARK.service} date={date} time={startTime} />
               {rehearsal ? (
                 <DateRow label="Rehearsal" swatch={MARK.rehearsal} date={rehearsal} time={rehearsalTime} />
               ) : (
                 <div className="flex gap-3 px-4 py-3 text-sm">
-                  <dt className="w-20 shrink-0 text-muted">Rehearsal</dt>
+                  <dt className="w-28 shrink-0 text-muted">Rehearsal</dt>
                   <dd className="text-muted">No rehearsal</dd>
                 </div>
               )}
@@ -117,16 +120,11 @@ export function RehearsalDates({ planId, date, startTime, rehearsal, rehearsalTi
                 {notice}
               </p>
             )}
-            <div className="mt-5 flex flex-wrap justify-end gap-2">
-              <button type="button" onClick={() => dialogRef.current?.close()} className={secondary}>
-                Close
+            {canChange && (
+              <button type="button" onClick={startChange} className={`mt-5 w-full text-center ${primary}`}>
+                {rehearsal ? "Change rehearsal date" : "Add rehearsal"}
               </button>
-              {canChange && (
-                <button type="button" onClick={startChange} className={primary}>
-                  {rehearsal ? "Change rehearsal date" : "Add rehearsal"}
-                </button>
-              )}
-            </div>
+            )}
           </div>
         ) : planner ? (
           <ChangeRehearsal
@@ -134,6 +132,7 @@ export function RehearsalDates({ planId, date, startTime, rehearsal, rehearsalTi
             planId={planId}
             planner={planner}
             onBack={() => setMode("info")}
+            onClose={() => dialogRef.current?.close()}
             onSaved={(message) => {
               setNotice(message);
               setMode("info");
@@ -142,7 +141,7 @@ export function RehearsalDates({ planId, date, startTime, rehearsal, rehearsalTi
           />
         ) : (
           <div className="p-6">
-            <h2 id="rehearsal-dates-title" className="font-display text-2xl font-semibold">
+            <h2 id="rehearsal-dates-title" className="font-display whitespace-nowrap text-base font-semibold sm:text-2xl">
               {rehearsal ? "Change rehearsal date" : "Add rehearsal"}
             </h2>
             <p role={loadError ? "alert" : "status"} className={`mt-4 text-sm ${loadError ? "text-danger" : "text-muted"}`}>
@@ -160,15 +159,42 @@ export function RehearsalDates({ planId, date, startTime, rehearsal, rehearsalTi
   );
 }
 
+/** The × at a popup's top right, pulled right so the × itself lines up with the box's edge. */
+function CloseX({ onClick, disabled, className = "" }: { onClick: () => void; disabled?: boolean; className?: string }) {
+  return (
+    <button
+      type="button"
+      aria-label="Close"
+      onClick={onClick}
+      disabled={disabled}
+      className={`-mr-2.5 inline-flex size-9 shrink-0 items-center justify-center rounded-lg text-muted hover:text-foreground disabled:opacity-50 ${className}`}
+    >
+      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden>
+        <path d="M18 6 6 18M6 6l12 12" />
+      </svg>
+    </button>
+  );
+}
+
+/** "Sunday 27 December 2026"; phones "Sun, 27 Dec 2026". */
+function FullDate({ date }: { date: string }) {
+  return (
+    <>
+      <span className="max-sm:hidden">{long(date)}</span>
+      <span className="sm:hidden">{formatDate(date, { weekday: "short", day: "numeric", month: "short", year: "numeric" })}</span>
+    </>
+  );
+}
+
 function DateRow({ label, swatch, date, time }: { label: string; swatch: string; date: string; time: string | null }) {
   return (
     <div className="flex items-start gap-3 px-4 py-3 text-sm">
-      <dt className="flex w-20 shrink-0 items-center gap-2 text-muted">
+      <dt className="flex w-28 shrink-0 items-center gap-2 text-muted">
         <span aria-hidden className={`h-3 w-3 shrink-0 rounded-sm ${swatch}`} />
         {label}
       </dt>
       <dd className="min-w-0">
-        <span className="font-medium">{long(date)}</span>
+        <span className="font-medium"><FullDate date={date} /></span>
         {time && <span className="block text-muted">{formatTime(time)}</span>}
       </dd>
     </div>
@@ -189,11 +215,14 @@ function ChangeRehearsal({
   planId,
   planner,
   onBack,
+  onClose,
   onSaved,
 }: {
   planId: string;
   planner: RehearsalPlanner;
   onBack: () => void;
+  /** Close the whole popup. */
+  onClose: () => void;
   onSaved: (message: string) => void;
 }) {
   const { today, date: service } = planner;
@@ -330,13 +359,12 @@ function ChangeRehearsal({
         <button type="button" onClick={onBack} aria-label="Back to the dates" className="-ml-2 rounded-lg p-2 text-muted hover:bg-background hover:text-foreground">
           <Arrow dir="left" />
         </button>
-        <h2 id="rehearsal-dates-title" className="font-display text-2xl font-semibold">
+        <h2 id="rehearsal-dates-title" className="font-display whitespace-nowrap text-base font-semibold sm:text-2xl">
           {current ? "Change rehearsal date" : "Add rehearsal"}
         </h2>
+        {/* Phones: in place of Cancel (the arrow goes back to the dates). */}
+        <CloseX onClick={onClose} disabled={pending} className="ml-auto sm:hidden" />
       </div>
-      <p className="mt-1 text-sm text-muted">
-        Pick a day between today and the service on {short(service)}. The band&apos;s absences show as thin bars.
-      </p>
 
       {/* Calendar: this month to the service's month */}
       <section aria-label="Calendar" className="mt-4 overflow-hidden rounded-xl border border-border">
@@ -455,7 +483,7 @@ function ChangeRehearsal({
           <div className="flex flex-wrap items-end gap-3">
             <p className="mr-auto text-sm">
               <span className="block text-muted">{!current ? "Rehearsal" : moved ? "New rehearsal" : "Rehearsal"}</span>
-              <span className="font-medium">{long(picked)}</span>
+              <span className="font-medium"><FullDate date={picked} /></span>
             </p>
             <label className="text-sm">
               <span className="block text-muted">Time</span>
@@ -509,7 +537,9 @@ function ChangeRehearsal({
                           <span className="font-medium">{a.memberName}</span>
                           <span className="text-muted">
                             {" "}
-                            · {part(roleOf.get(id) ?? "")} – {shortDates(a)}
+                            ·{" "}
+                            <span className="max-sm:hidden">{part(roleOf.get(id) ?? "")}</span>
+                            <span className="sm:hidden">{shortPart(roleOf.get(id) ?? "")}</span> – {shortDates(a)}
                           </span>
                         </span>
                         <span className={`max-w-[45%] shrink-0 truncate rounded-full px-2.5 py-0.5 text-xs font-semibold ${chip.cls}`}>{chip.text}</span>
@@ -536,7 +566,6 @@ function ChangeRehearsal({
                             ) : (
                               <span className="mt-1 block text-xs text-muted">Nobody else who plays this part is free then.</span>
                             )}
-                            {Array.isArray(list) && <WithPlaceNote candidates={list} />}
                           </label>
                           <p className="text-xs text-muted">
                             The sub takes {a.memberName.split(" ")[0]}&apos;s place for the whole session. The request is sent in their name, once you save.
@@ -592,7 +621,7 @@ function ChangeRehearsal({
           ) : (
             <span className="mr-auto" />
           )}
-          <button type="button" onClick={onBack} disabled={pending} className={secondary}>
+          <button type="button" onClick={onBack} disabled={pending} className={`${secondary} max-sm:hidden`}>
             Cancel
           </button>
           <button

@@ -23,30 +23,49 @@ Widths are in CSS pixels at normal (100%) browser zoom. "From 640px up" means wi
 
 | What | Measurement | Classes | Set in |
 |---|---|---|---|
-| Page content area (every signed-in page) | Max **992px** wide, centred. Side padding **16px** on phones, **24px** from 640px up. **24px** top and bottom. **Exception:** the roster editor (`/roster/[id]/generated`), Tracking (`/sessions/tracking`), the session workbench (`/sessions/[id]`) root's home page (`/home` signed in as root) a lead's service page when it has a session (`/services/[id]`, `/sessions/services/[id]`) and the media lead's Tracking (`/services/tracking`), which render `<WidePage />`, are wider: max **(window width + 992px) ÷ 2**, so its edges sit halfway between the nav's edges and the window's edges (e.g. 1216px in a 1440px window) | `mx-auto w-full max-w-page px-4 py-6 sm:px-6 has-[[data-wide-page]]:max-w-[calc(50vw+31rem)]` | `web/src/app/(app)/layout.tsx` |
-| Nav bar | Dark background spans the full window. Contents max **992px**, centred, **56px** tall, **16px / 24px** side padding, **8px** between items | `h-14 max-w-page gap-2 px-4 sm:px-6` | `web/src/components/app-nav.tsx` |
-| Nav bar while loading | Same as the nav bar: 56px tall, max 992px | `h-14 max-w-page px-4 sm:px-6` | `web/src/components/app-nav.tsx` |
-| Mobile sidebar | **288px** wide, never more than **85%** of the screen | `w-72 max-w-[85vw]` | `web/src/components/app-nav.tsx` |
-| Roster landing page | Fills the screen height minus **136px**; **16px** between sections | `min-h-[calc(100dvh-8.5rem)] gap-4` | `web/src/app/(app)/roster/page.tsx` |
+| Page content area (every signed-in page) | Max **992px** wide, centred. Side padding **16px** on phones, **24px** from 640px up. **24px** top and bottom (on phones the bottom padding also clears the bottom bar: `pb-[calc(1.5rem+var(--bottom-nav))]`). **Exception:** the roster editor (`/roster/[id]/generated`), root's Tracking (`/sessions/tracking`), the session workbench (`/sessions/[id]`) root's home page (`/home` signed in as root) and a lead's service page when it has a session (`/services/[id]`, `/sessions/services/[id]`), which render `<WidePage />`, are wider: max **(window width + 992px) ÷ 2**, so its edges sit halfway between the nav's edges and the window's edges (e.g. 1216px in a 1440px window). The song library (`/songs`), Team (`/team`), Manage permissions (`/team/permissions`), the published roster (`/roster/current`, 1 Dec 2026) and a lead's Tracking (`/sessions/tracking` and `/services/tracking`, 3 Dec 2026), with `<WidePage full />`, have no max width: the whole window | `mx-auto w-full max-w-page px-4 pt-6 pb-[calc(1.5rem+var(--bottom-nav))] sm:px-6 has-[[data-wide-page]]:max-w-[calc(50vw+31rem)] has-[[data-full-page]]:max-w-none` | `web/src/app/(app)/layout.tsx` |
+| Nav bar | Background and contents span the **full window** (since 1 Dec 2026): brand at the left edge, page links centred, inbox and profile at the right edge. **56px** tall, **16px / 24px** side padding, **8px** between items | `grid h-14 grid-cols-[1fr_auto_1fr] gap-2 px-4 sm:px-6` | `web/src/components/app-nav.tsx` |
+| Nav bar while loading | Same as the nav bar: 56px tall, full window | `h-14 px-4 sm:px-6` | `web/src/components/app-nav.tsx` |
+| Phone top bar (below 768px; replaced the dark nav bar and the 288px slide-in sidebar, 1 Dec 2026, owner's request) | **On the landing page only**; **56px** tall, light (page colour); **+** at the left, the team's name centred, inbox at the right; **16px** side padding | `grid h-14 grid-cols-[1fr_auto_1fr] px-4` | `web/src/components/bottom-nav.tsx` |
+| Phone bottom bar (below 768px, 1 Dec 2026, owner's request) | **56px** tall (plus the phone's safe area), black, fixed to the bottom; five equal slots (icon with its name beneath): up to **3** pages the person picks in Settings, either side of the **Pages** button (always in the middle), then the profile button (always there). `--bottom-nav` (globals.css) is its height on phones, 0 from 768px: the page's bottom padding and anything fixed to the bottom add it | `flex h-14 items-stretch px-1`, slots `flex-1` | `web/src/components/bottom-nav.tsx` |
+| Roster landing page | Fills the screen height minus **136px** (on phones also minus the bottom bar); **16px** between sections | `min-h-[calc(100dvh-8.5rem-var(--bottom-nav))] gap-4` | `web/src/app/(app)/roster/page.tsx` |
 | Roster landing: quarter cards row | From 640px up: max **768px** when next quarter's card shows, otherwise max **576px** | `sm:max-w-3xl` / `sm:max-w-xl` | `web/src/app/(app)/roster/page.tsx` |
-| Roster landing: this quarter's card | Max **576px** wide from 640px up; **16px** side / **12px** top-bottom padding | `sm:max-w-xl px-4 py-3` | `web/src/app/(app)/roster/page.tsx` |
+| Roster landing: this quarter's card | Max **576px** wide from 640px up; **16px** side padding; on phones **40px** tall like the + button (1 Dec 2026, owner's request; also the hold-to-flip button and next quarter's card), from 640px **12px** top-bottom padding | `sm:max-w-xl px-4 h-10 sm:h-auto sm:py-3` | `web/src/app/(app)/roster/page.tsx` |
 | Roster landing: Requests / Actionables box | At least **288px** tall, so tall service cards make the page scroll instead of squashing it (added 30 Nov 2026) | `min-h-72` | `web/src/app/(app)/roster/page.tsx` |
 | Roster landing: next quarter's card | **224px** wide from 640px up | `sm:w-56` | `web/src/app/(app)/roster/page.tsx` |
-| Song bank toolbar | **Always one row from 768px up**: search, Filters, Missing, Drive sync, Updates, + (search on its own row on phones) | `flex flex-wrap items-center gap-2 md:flex-nowrap` | `web/src/components/songs/song-gallery.tsx` |
-| Song bank search | Fills the space left on the row, never under **160px** from 768px; on phones shares the first row with the Filters button | `relative min-w-0 flex-1 md:min-w-40` | `web/src/components/songs/song-gallery.tsx` |
-| Song bank filter button | **144px** wide from 768px; icon and arrow only on phones | `shrink-0 md:w-36` | `web/src/components/songs/song-gallery.tsx` |
+| Song bank toolbar | **Always one row from 768px up**: search (with the Filters icon inside it), Missing, Drive sync, Updates, + (search on its own row on phones) | `flex flex-wrap items-center gap-2 md:flex-nowrap` | `web/src/components/songs/song-gallery.tsx` |
+| Song bank search | Fills the space left on the row, never under **160px** from 768px; on phones shares the first row with only the **+** (1 Dec 2026, owner's request). **44px** right padding for the Filters icon | `relative min-w-0 flex-1 max-md:order-1 md:min-w-40` | `web/src/components/songs/song-gallery.tsx` |
+| Song bank filter icon | Inside the search box's right end (since 1 Dec 2026; was a separate 144px button): **32px** icon button, 4px from the edge, grey, orange while a filter is on; menu opens right-aligned under the box | `absolute right-1 top-1/2 -translate-y-1/2`, `h-8 w-8` | `web/src/components/songs/song-gallery.tsx` |
 | Song bank Missing / right-hand buttons | Never wrap or shrink; Drive sync, Updates and + pinned right | `shrink-0 whitespace-nowrap`, `ml-auto flex shrink-0` | `web/src/components/songs/song-gallery.tsx` |
-| Song bank "Synced … ago" text | Only from **1024px** up, so the row fits | `hidden … lg:inline` | `web/src/components/songs/drive-sync-button.tsx` |
-| Song bank cards | Same as Team: **4** per row from 1280px, 3 from 1024px, 2 from 420px, 1 below | `grid grid-cols-1 gap-3 min-[420px]:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4` | `song-gallery.tsx`, `web/src/app/(app)/songs/page.tsx` |
+| Song bank last-sync time ("4 min ago") | Only from **1024px** up, so the row fits | `hidden … lg:inline` | `web/src/components/songs/drive-sync-button.tsx` |
+| Song bank page width | The **whole window** (still 16px / 24px side padding), since 1 Dec 2026 | `<WidePage full />` → `has-[[data-full-page]]:max-w-none` | `web/src/app/(app)/songs/page.tsx`, `web/src/app/(app)/layout.tsx` |
+| Song bank table | Edge to edge of the window (out through the page padding). Columns: # **64px** (from 640px), Title (the rest), Type **176px** (from 640px), Themes **34%** (from 768px), BPM **80px** (from 640px), eye **56px** (64px from 640px) | `-mx-4 sm:-mx-6 table-fixed`, `w-14 sm:w-16`, `w-44`, `w-[34%]`, `w-20` | `web/src/components/songs/song-gallery.tsx` |
 
 `max-w-page` is defined once in `web/src/app/globals.css` (`--container-page: 62rem`, i.e. 992px),
-so the nav bar and the page always line up: the left edge of "Brighton Worship" sits over the page's
+(the nav bar used it too until 1 Dec 2026, when the owner made the nav full width; pages no longer line up under it) so the nav bar and the page used to line up: the left edge of "Brighton Worship" sat over the page's
 left edge, and the account icon's right edge over the page's right edge.
 
 These depend on the root font size staying at the browser default (16px): nothing in
 `web/src/app/globals.css` sets `html { font-size }` or `zoom`.
 
 ## Past decisions
+
+- 3 Dec 2026: the owner asked for the lead's Tracking page to take up the entire screen: the whole
+  window wide, the table edge to edge and as tall as the rest of the window (from 640px). Both leads'
+  (worship and media); root's Tracking, a list, keeps the wide width.
+
+- 1 Dec 2026: the owner asked for Manage permissions (`/team/permissions`) to take up the whole window,
+  split into a narrower left column (permission groups) and a people table on the right.
+
+- 1 Dec 2026: the owner asked for the Team page (`/team`) to take up the whole window like the
+  song library, as a table with column headings but no column rules.
+
+- 1 Dec 2026: the owner asked for the song library (`/songs`) to take up the whole window and to
+  become a table (#, title over artist, type, themes, BPM) like a music library, replacing the cards.
+
+- 1 Dec 2026: the owner asked for the nav bar to stretch over the whole window: "Brighton Worship"
+  at the far left, the page links in the middle, inbox and profile at the far right. Page widths
+  are unchanged (still 992px), so pages no longer line up under the nav's ends.
 
 - 11 Nov 2026: the owner asked to halve the space between the Develop menu and the account icon.
   At the old 1280px width that space was 574px (with the root/developer menu: Roster, Team,
@@ -68,6 +87,8 @@ These depend on the root font size staying at the browser default (16px): nothin
   hidden.
 - 11 Nov 2026: the owner asked for the session builder (workbench, `/sessions/[id]`) to use the same
   wide width. The session list for building (`/sessions/build`) stays 768px.
+- 1 Dec 2026: the owner asked to remove `/sessions/build`; unstarted sessions are now blank draft
+  cards on `/sessions`.
 - 17 Nov 2026: the owner asked for root's home page to use the wide layout (`<WidePage />`) with the
   Youth service and Main service side by side (Youth left, 48px apart from 1024px). Everyone else's
   home page stays the 672px column.

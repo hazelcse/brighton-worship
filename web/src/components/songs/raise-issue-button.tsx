@@ -34,7 +34,9 @@ export function RaiseIssueButton({ songId, title }: { songId: string; title: str
         onClick={() => ref.current?.showModal()}
         aria-label="Raise an issue with this song"
         title="Raise an issue"
-        className="grid h-10 w-10 shrink-0 place-items-center rounded-full border border-border bg-surface text-muted hover:border-danger/60 hover:text-danger"
+        // Just the flag: no border or background, even on hover (2 Dec 2026, at the owner's request);
+        // it turns red on hover.
+        className="grid h-8 w-8 shrink-0 place-items-center text-muted transition hover:text-danger"
       >
         <FlagIcon />
       </button>

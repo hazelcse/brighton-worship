@@ -119,6 +119,12 @@ def backfill_lyrics(limit: int = 1000) -> dict:
     return ingest.backfill_lyrics(ingest.client(), limit)
 
 
+@app.post("/themes/backfill", dependencies=[Depends(require_token)])
+def backfill_themes(limit: int = 1000) -> dict:
+    """Fill in the themes of songs scanned before themes were read (from each sheet's "Theme:" line)."""
+    return ingest.backfill_themes(ingest.client(), limit)
+
+
 # ---------------------------------------------------------------------------
 # Transposing
 # ---------------------------------------------------------------------------

@@ -498,7 +498,7 @@ function ServeLessChip({
             if (e.key === "Enter") (e.target as HTMLInputElement).blur();
             if (e.key === "Escape") setEditing(false);
           }}
-          className="h-5 w-12 rounded border border-orange-300 bg-white px-1 text-xs outline-none focus:ring-2 focus:ring-orange-300"
+          className="h-5 w-12 rounded border border-orange-300 bg-surface px-1 text-xs outline-none focus:ring-2 focus:ring-orange-300"
         />
       ) : (
         <button

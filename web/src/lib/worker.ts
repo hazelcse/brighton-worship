@@ -30,6 +30,8 @@ export type UploadResult = {
   song_id?: string | null;
   status: "done" | "failed" | "duplicate" | "exists";
   title?: string | null;
+  /** With status "exists": the artist of the song already in the library. */
+  artist?: string | null;
   key?: string | null;
   issues?: { code: string; severity: "error" | "warning" | "info"; message: string }[];
   error?: string;

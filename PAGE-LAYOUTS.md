@@ -17,29 +17,55 @@ Sizes: Tailwind units are 4px (`p-4` = 16px). `max-w-md` 448px, `xl` 576, `2xl` 
 ## The frame every signed-in page sits in
 
 - **Nav bar** (`web/src/components/app-nav.tsx`): `sticky top-0 z-30 bg-ink`, 56px tall. Contents
-  `mx-auto flex h-14 max-w-page px-4 sm:px-6`: "Brighton Worship" (Youth Worship and Youth Media:
-  followed by a small orange-400 superscript "YF", 0.55em, same font; also in the mobile sidebar;
-  media teams: "Brighton Media"), the menu (from md; Main Media: Schedule and Team only), and the
-  **inbox** (36px icon with an orange unread count) + account icon pushed right. Below md:
-  hamburger + 288px slide-in sidebar. In the sidebar, Schedule (Roster, Absences), Sessions and (developers) Develop
-  open the same indented sub-list with a thin line on its left (16px items); Develop's "Reset app
-  data" is in light red.
+  span the whole window (`grid h-14 grid-cols-[1fr_auto_1fr] px-4 sm:px-6`, since 1 Dec 2026):
+  "Brighton Worship" at the left edge (styled like the page links: 14px, `rounded-md px-3 py-2`,
+  hover tint, but medium weight and full white" (Youth Worship and Youth Media:
+  followed by a small orange-400 superscript "YF", 0.55em, same font; also in the phone top bar;
+  media teams: "Brighton Media"), the menu centred (Main Media: Schedule and Team only), and the
+  **inbox** (36px icon with an orange unread count) + account icon at the right edge. From md only.
+- **Phones: top and bottom bars** (below md, since 1 Dec 2026; `web/src/components/bottom-nav.tsx`).
+  No dark nav bar or sidebar. **On the landing page only** (`/home`, `/media`, `/serving`), a light
+  top bar (`sticky top-0`, 56px, the page's colour): a **+** button at the left (opens
+  New absence / New swap / New takeover, as on the Roster page, dropping down from the left edge; only
+  New absence without roster access; no + for root and observers, who are on no roster), the team's name ("Brighton Worship" / "Brighton Media", 14px medium, black)
+  centred, and the inbox at the right. Other pages have no top bar. On every page a **black**
+  bottom bar (`bg-ink`, `fixed bottom-0`, 56px plus the safe area), five even slots, each an icon
+  (22px) with its name beneath (11px): up to **3 pages** the person picks in **Settings › Mobile
+  Navbar** (`profiles.bottom_nav`, in the order they ticked them), split either side of the
+  **Pages** button (a 2×2 grid icon, always in the middle; half the pages, rounded up, on its
+  left), then **Profile** at the right end, always there. Unlit slots are 55% white; the current
+  page's (or Pages, when you're on one of its pages, or an open sheet's button) full white. Counts
+  are small orange badges on the icon (Pages shows the total of its pages'). Before someone picks,
+  the bar holds Roster, Sessions (or Services) and Songs, as far as they have them (`bottomNavPages`,
+  `web/src/lib/nav.ts`). **Pages** opens a sheet that slides up above the bar listing every page
+  that isn't in the bar, with its icon (**Home** first: their landing page, `/home`, `/media` or `/serving`, which can also be put in the bar); **Profile** opens one with the profile menu (plus the
+  Dev/Root/Observer pill, and Develop for developers). Icons (`web/src/components/nav-icons.tsx`,
+  chosen by the owner): Roster calendar-week, Absences calendar-off, Team users, Sessions
+  playlist, Services praying hands (Phosphor light), Tracking bar chart, Songs file-music,
+  Projection presentation, Home home, Pages layout-grid, Profile user-circle (Tabler outline unless noted).
+  Anything fixed to the bottom of a page (the schedule's + button, the workbench's song bank sheet
+  and its button) sits `var(--bottom-nav)` higher so the bar doesn't cover it. The Pages and
+  Profile sheets and their backdrop open over the song bank sheet (z-45 over z-40; the bar is z-46).
 - **Profile menu** (account icon): name and email, then the person's team. Someone on more than one
   team gets a full-width **Team** dropdown there instead (their teams in team order, the current one
   picked); choosing a team switches to it at once and opens its home (`switchTeam`,
-  `web/src/components/team-switcher.tsx`). Someone on both a worship and a media team also gets a
-  **Settings** link (to `/settings`). Developers instead get **View or act as**: Developer,
+  `web/src/components/team-switcher.tsx`). Everyone gets a **Settings** link (to `/settings`: the
+  phone's bottom bar, and for someone on both a worship and a media team, where they land). Developers instead get **View or act as**: Developer,
   Lead, the current team's groups, then "A person" — a dropdown of everyone on every team, under one
   heading per team (someone on two teams is listed under both); picking someone on another team
-  switches to that team first.
+  switches to that team first. No Manage permissions link here (removed 1 Dec 2026, owner's request):
+  leads reach it from the Team page.
 - **Inbox** (`web/src/components/inbox.tsx`, for anyone who can see the roster): the roster
   updates, newest first (new ones tinted, linked ones clickable). A popup under the icon, 384px
   wide, right-aligned, max 512px tall with the list scrolling; below 640px it spans the window
-  less 16px each side. Opening it marks everything read.
+  less 16px each side. Opening it marks everything read. Swaps name both sides short so the
+  chips fit on a phone: "EG (EM Sun) – Sun 6 Dec ↔ Keys (EM PnP) – Thu 24 Dec" (short parts as on
+  the requests board, Vox for vocalists; "Sunday Service" → "Sun", "Prayer & Praise" → "PnP";
+  since 2 Dec 2026).
 - **Page area** (`web/src/app/(app)/layout.tsx`): `<main className="mx-auto w-full max-w-page
   flex-1 px-4 py-6 sm:px-6">`. `max-w-page` = **992px** (`--container-page: 62rem` in
   `globals.css`), so the usable width is **944px** from 640px up (window − 32px below that). Pages
-  line up with the nav: left edge under "Brighton Worship", right edge under the account icon.
+  no longer line up with the nav's ends (the nav is full width since 1 Dec 2026).
 - Pages are either **full width** (944px) or set their own **narrower centred column**
   (`mx-auto max-w-2xl` 672px or `max-w-3xl` 768px). Nothing goes wider than the page area; wide
   tables scroll sideways inside their box instead.
@@ -48,13 +74,14 @@ Sizes: Tailwind units are 4px (`p-4` = 16px). `max-w-md` 448px, `xl` 576, `2xl` 
 
 - **Back link** above the title: `text-sm text-muted hover:text-foreground`, "← Roster".
 - **Page titles**: `font-display text-4xl font-semibold` (36px) on detail and admin pages;
-  `font-display text-3xl` (30px) on Home, Sessions, Build session, Tracking, Pending and the
-  workbench. Songs and Team have **no title**: their toolbar is the header.
+  `font-display text-3xl` (30px) on Tracking, Pending and the workbench (the workbench's is 20px
+  on phones, `text-xl sm:text-3xl`); Home's greeting is `text-xl sm:text-3xl` and the Sessions
+  title `text-xl sm:text-2xl` (see FONTS.md). Songs and Team have **no title**: their toolbar is the header.
 - **Header row**: title left, buttons right, `flex flex-wrap items-end justify-between gap-3`.
 - **Buttons** are 40px tall (`h-10`): primary `rounded-lg bg-ink px-4 text-sm font-medium`,
   secondary `rounded-lg border border-border bg-surface px-4`, icon-only `h-10 w-10 rounded-lg`
   (+, bin, !). The session workbench uses 36px (`h-9`) buttons.
-- **Gallery cards** (Songs, Team): `rounded-xl border border-border bg-surface p-4`, lift on hover
+- **Gallery cards** (none now: Songs and Team used them until 1 Dec 2026, now a table and rows): `rounded-xl border border-border bg-surface p-4`, lift on hover
   (`hover:-translate-y-0.5 hover:border-accent/40 hover:shadow-md`), in
   `grid grid-cols-1 gap-3 min-[420px]:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4`: 4 per row on
   desktop, 3 from 1024px, 2 from 420px, 1 on small phones.
@@ -73,7 +100,9 @@ Sizes: Tailwind units are 4px (`p-4` = 16px). `max-w-md` 448px, `xl` 576, `2xl` 
 - **Roster table** (`roster-filter.tsx`, `roster-results.tsx`): chip filters
   (`h-8 rounded-full`; root and developers also get a "People" chip-sized dropdown, searchable
   tick boxes, that keeps only the sessions those people serve at, shown at every width; below 640px
-  without its "People" label, as an `h-10 rounded-lg` button with a person icon like the Filter dropdown), then
+  as a 40px square `rounded-lg` button with only a person icon (an orange dot while anyone's picked),
+  beside the phones' Filter button, also a 40px square with only the filter icon (an orange dot while
+  sessions are filtered out); both at the left of the row, no words or arrows, since 1 Dec 2026), then
   `overflow-x-auto rounded-xl border` table (the viewer's own part cells, not the date, get a 2px
   soft orange (orange-300 at 70%) inset border; root and developers get it only on published rosters, not the roster editor; a 32px round eye button at the right end of
   the filter row (black with a white eye when on, white with a black border and eye when off), shown at every width when the viewer is on the roster, turns it off and on, remembered per browser), `text-[13px]`, sticky
@@ -83,18 +112,26 @@ Sizes: Tailwind units are 4px (`p-4` = 16px). `max-w-md` 448px, `xl` 576, `2xl` 
   dropdown (tick boxes under Ministry and Service, at least one on in each; plain border, never
   orange) at the left of the filter row; the roster editor has it in its header instead. The filter
   row stays on one line on phones (8px gaps), and the "N sessions" count is left out when it doesn't fit. After a cell edit the count reads "N sessions · checking…"
-  while the roster is re-checked in the background; if that fails, one red line of text sits between the filter row and the table. Scrolls sideways (one column per role; Youth Worship adds Mentor after Drums, then **Pre-service** and **Ministry time** columns, set off by a line on their left, each name followed by its part in small muted text, e.g. "V", "AG"; the lead clicks them on the roster editor to change who); below 640px the Date column stays frozen at the
+  while the roster is re-checked in the background; if that fails, one red line of text sits between the filter row and the table. Scrolls sideways (one column per role; Youth Worship adds Mentor after Drums, then **Pre-service** and **Ministry time** columns, set off by a line on their left, each name followed by its part in small muted text, e.g. "Vox", "AG"; the lead clicks them on the roster editor to change who); below 640px the Date column stays frozen at the
   left (opaque, thin line on its right) while the rest scrolls under it.
 
 ## Pages
 
 ### Outside the app frame
 
-**`/` Login** (`web/src/app/page.tsx`, `components/team-login.tsx`): full-screen dark (`bg-ink`),
-everything centred. Title "Brighton" over a second word in *italic*, `font-display`, 60px → 96px
-(sm) → 128px (lg). The second word **cycles every 3 seconds** between the kinds of team that exist
-("Worship" ↔ "Media"), with the flip-in animation (skipped under reduced motion). Log in button
-below; the dialog is just "Log in". The word showing has no effect: logging in opens the person's
+**`/` Login** (`web/src/app/page.tsx`, `components/team-login.tsx`):
+the whole screen, white (`bg-surface`), minimal, no page-width column. Side padding 24px → 48px
+(sm) → 80px (lg) → 112px (xl). From lg, two columns, vertically centred, the pair centred on the screen with a
+96px gap between them (128px from xl): on the **left**, "Brighton"
+over the team word in *italic*, each on its own line, left-aligned, semibold, 60px → 96px (sm) →
+128px (xl), with the **Log in** pill under it (`bg-ink`, rounded-full, 16px, 40px gap) and the 12–5am
+"go to sleep" message under that; on the **right**, a line-drawn amber picture that follows the
+team word: a **handheld singing mic** for Worship, a **film camera** (two reels) for Media (256px,
+320px from xl). It **tilts back and forth between -6° and 6°, one jump every 0.75s** (still under reduced motion) and
+flips in when the word changes. Below lg (phones, narrow tablets) there's no picture: just the title
+and pill, with the team word in the amber accent instead of the text colour.
+The team word **cycles every 3 seconds** between the kinds of team that exist ("Worship" ↔
+"Media"), with the flip-in animation (skipped under reduced motion). The dialog is just "Log in". The word showing has no effect: logging in opens the person's
 own team (Main before Youth). Someone on both a worship and a media team lands on the kind chosen in
 **Settings** (`profiles.landing_kind`; worship by default). Root and observers get their own view.
 Until the team list arrives the title shows "Brighton / *Worship*".
@@ -125,8 +162,10 @@ the dark countdown card (`rounded-xl bg-ink p-6`), then broadcasts and notices t
 (`space-y-3`: broadcast cards, then the accent-tinted notices list), then the next session's card
 (songs, then band in two columns once the card is wide enough; a Youth Worship session with
 pre-service and ministry time splits the band block into three headed parts, **Pre-service**,
-**Main service** and **Ministry time**, always all three, each place as "Vocals" / "Acoustic
-Guitar" / "Keys" with the name, or a muted "Nobody", a faint line between each part). With no upcoming session: the
+**Main service** and **Ministry time**, always all three, each place as "Vox" /
+"AG" / "Keys" with the name, or a muted "Nobody", a faint line between each part). Its worship leader's card always opens: `/roster/requests`
+while they haven't confirmed; otherwise the session in view mode, published or not (not started yet: opening it starts
+the plan, as on Sessions). With no upcoming session: the
 dashed "not on any upcoming sessions" box, then broadcasts and notices.
 - **Root** (on no team) gets the **wide** page (`<WidePage />`, max (window + 992px) ÷ 2) and no
   countdown: title, broadcasts and notices, then two columns from 1024px (48px apart, top-aligned):
@@ -139,7 +178,7 @@ dashed "not on any upcoming sessions" box, then broadcasts and notices.
   one line per role (96px role column, two columns once the card is wide enough, like the band), grouped under "team · session" only when
   there's more than one, or "No media crew on a published roster yet". If no service that day has a
   crew, any crew rostered that day gets a card of its own under them. The card's header is tinted
-  by service, soft and low-saturation: EM Sunday sage `#e9ede3`, CM Sunday slate blue `#e4e9ef`,
+  by service, soft and low-saturation (dark mode: the same hues deep, e.g. EM Sunday `#2d3327`, in `service-card.tsx`): EM Sunday sage `#e9ede3`, CM Sunday slate blue `#e4e9ef`,
   EM PnP clay `#f1e7dc`, CM PnP lavender `#ebe6ef`, ad hoc dusty rose `#f0e3e3`, YF Saturday
   straw yellow `#f2ecd6`.
 - Notices, in order: "you haven't confirmed", plans due to be published, plans published or
@@ -158,12 +197,42 @@ switches root to that team first.
 
 **`/roster` (landing)**: full width, fills the window height (`min-h-[calc(100dvh-8.5rem)]`,
 `gap-4`). Top row: dark "This quarter's roster" card (max 576px) and, when published, a 224px
-"Next quarter" card; on the right (editors) "View past rosters" and a dark **+** menu (on phones
-they get their own row: View past rosters at the left, + at the right). When both
+"Next quarter" card; on the right, for editors, a dark 40px **calendar icon** menu (new roster, ad-hoc, broadcast) and, 8px after it, everyone's dark **+** menu, each item with an icon:
+"New absence" (calendar with a ×), which opens the calendar's absence form in a popup right here, "New swap" (two arrows), a
+popup to pick one of your coming services, who to ask and optionally a date of theirs to swap, sent
+as the same direct request as the Requests board's, and "New takeover" (person and arrow), the same popup without the swap date (it asks them to take the service over), on the same line as the roster button on every
+screen (phones too; there the roster buttons are 40px tall like the + and show only
+"This quarter's roster" / "Next quarter's roster", no dates). When both
 are published (every screen, everyone; max 576px from 640px up) they're
 one button (`quarter-switch-button.tsx`): press and hold (touch or mouse) flips it
 between this quarter (dark) and next quarter (light, like the desktop card), two dots show which,
-and a tap opens the one showing. Below,
+and a tap opens the one showing. **Phones (below 640px, since 1 Dec 2026)**: the top (roster
+button(s), +, and the "Your Services" heading) is frozen (`sticky top-0`, white, a line under it)
+and the services scroll under it (no line under the top, no gap before the first row). Your
+Services is a **list**, not cards, running edge to edge (12px inside each side): one row per
+service, a 56px left column with the date ("27 DEC", 12px semibold) over a 10px badge with the service's short name (EM Sun, CM Sun, EM PnP,
+CM PnP, YF Sat; anything else its own name, cut with "…") in its ministry's roster colour (EM
+sky, CM rose, otherwise violet), a line, then who's serving in two columns (role short in 10px
+muted, Vox for vocalists, then the name, 12px). No Requests / Actionables box: a round black 56px
+button (an open envelope with a "?" sheet; while something waits on you (a request to confirm,
+someone asking you to cover, a band leader / talkback handover offered to you, or a session you're
+away for that needs sorting) the envelope shakes left, right, left every 2s, since 2 Dec 2026; still
+for reduced motion) at the bottom right above the bottom bar opens
+**`/roster/requests`**, the same board on its own page: a short 32px top bar (pulled 12px up into
+the page padding) with a ← arrow (to the Roster page) and "Requests" (leads: "Actionables"), the bottom bar still below; the board in no card,
+edge to edge with a line above and below. "Asked to cover" rows stay one line with the → at the
+right (the text wraps in its column; phones show just "→", from 640px "View →"; since 2 Dec 2026).
+**Your requests** (since 2 Dec 2026): one block per session, by date, headed with every part
+you're handing on in short form ("EG+BL/TB: EM Sunday Service, Sun 6 Dec"; EG, AG, WL, Vox,
+Keys…; BL/TB for band leader / talkback, as across the app), then a bordered box per ask
+with its 12px status, the part in bold ("Asked Sam to swap **EG**: you'd take their **Keys** on …",
+"Asked Alex to take **BL/TB**. Waiting for them."), edit / withdraw on the right. Band leader /
+talkback handovers are boxes in their session's block (no separate "Your band roles" section any
+more), with the same edit button: a picker of who else in the band can do it, Cancel and Save
+(Save sends the new ask and cancels the old one). The board's accept / decline buttons (everywhere) are
+36px borderless circles, pale green with a green check and pale red with a red ×, Tabler's
+outline check and x (2px lines), since 1 Dec 2026. Can-you-serve rows: the service name on the first line, "Sun 10 Jan ·
+Worship Leader" on the second, the two buttons at the right. Below,
 **Your Services** and the **Requests** panel (root: **Actionables**) share the rest of the
 height equally (`flex-[1_1_0px]` each, so content doesn't skew the split; space is left blank when
 there are few services; with none, an animated wind-and-leaf picture, `wind-leaf.tsx`, sits
@@ -176,23 +245,31 @@ the next card peeks in). The row snaps to cards; touch and trackpads scroll nati
 can press-and-drag it (with a short glide, stopping at either end, never looping); fades show on
 whichever side has more. Cards: their confirmed upcoming services on any published roster, with
 the date, service name and the band (role short name + name; never songs). Youth Worship's
-cards show three small uppercase headed parts, **Pre-service**, **Main service** and **Ministry
-time** (V / AG / Keys + name), always all three, whichever the viewer is on, a faint line
-(`divide-border/50`) between each. A card links to the
+cards show up to three small uppercase headed parts, **Pre-service**, **Main service** and **Ministry
+time** (Vox / AG / Keys + name), pre-service and ministry time only if the viewer is on
+them (on neither: just the band, no headings), a faint line (`divide-border/50`) between each. Phone rows do the
+same, under 10px headings. A card links to the
 session once its plan is published, otherwise it isn't clickable. Requests is a bordered box with
-a scrolling list; each request has its buttons (✓ / ✗, Can't / Take over) on the right, unless
+a scrolling list; each request has its buttons (✓ / ✗, for band role takeovers too) on the right, unless
 any one request's text and buttons can't share a line, then every request puts its buttons on a
 row of their own underneath, right-aligned (`useStackedRows` in `requests-board.tsx`). Roster updates moved to the nav's inbox. Below 640px the top row stacks.
 
-**`/roster/new` (Rosters)**: narrow **672px**. Back link, title "Rosters" + "Past rosters →".
+**`/roster/new` (Rosters)**: narrow **672px**. Back link, title "Rosters" + "Past rosters →" at the right, level with the back link.
 List of roster rows (`rounded-xl border px-4 py-3`); selecting one shows open/delete icon tiles;
 a dashed **+** square adds one (dialog with a quarter picker, 2 → 4 columns).
 
 **`/roster/past`**: full width. Title "Past rosters" + intro; one bordered list of rosters with a
 status pill on the right.
 
-**`/roster/current`** (and `?quarter=next`): full width. Back link; quarter label over the date
-range title; root gets "Edit" (dark). Legend line, then the roster table (scrolls sideways). This
+**`/roster/current`** (and `?quarter=next`): **the whole window wide** (`<WidePage full />`, since
+1 Dec 2026 at the owner's request; still the page's 16px / 24px side padding). Back link; quarter label over the date
+range title (phones, below 640px: the quarter, e.g. "Q4 2026", is the 36px title and the date range
+sits small under it, `text-sm text-muted`; instead of the Edit / Continue editing button, leads get a
+small 32px pencil, muted, right of the quarter); root gets "Edit" (dark). Legend line, then the roster table (scrolls sideways). Each
+column is only as wide as its widest entry; when the window is wider, the spare width goes into
+equal empty gaps between the columns (`roster-results.tsx`, 1 Dec 2026), so cells and the orange
+"your part" box don't stretch. Phones (below 640px): each date is two lines (weekday, then "6 Dec") and
+service names wrap onto two balanced lines (Service column at least 112px). This
 week's rows are bold between two heavy lines; earlier weeks are faded (`opacity-70`) and start
 hidden. A small triangle in the left side padding (16px wide, so it fits the phone gutter), centred
 on this week's heavy top line, shows / hides them (▸ hidden, ▾ shown; `past-rows-toggle.tsx`).
@@ -200,7 +277,9 @@ on this week's heavy top line, shows / hides them (▸ hidden, ▾ shown; `past-
 **`/roster/absences`** (everyone signed in: no permission needed for your own absences; leads and
 root also see others' and every service): full width. From 1024px: calendar on the left, a **320px** side column on
 the right, the whole thing filling the window height. Calendar: month header with Today and
-arrows, 7-column grid (96px rows on phones, stretching at lg). Side column: cover panel (if any)
+arrows, 7-column grid (96px rows on phones, stretching at lg). Side column: cover panel (if any; Take over and Swap buttons
+with no explanation under them since 2 Dec 2026, only "None of your sessions can be swapped with …"
+when Swap is greyed out)
 and the scrolling **Absences** list (root and developers: a borderless filter icon opening a tick-box list, "Only me" and "Everyone" first,
 then each person with an absence (no search); it filters the calendar too), with "+ Create absence"
 under it. **Root** sees every team's services, rehearsals and absences, and its filter starts with a
@@ -227,7 +306,7 @@ to the roster".
 2. **Rules**: "+ Add rule", three collapsible bordered groups.
 3. **Generate**: a section card, two columns from 640px, then the generate controls.
 
-**`/roster/[id]/generated`** (the roster editor): **wider than the nav**: with Tracking, the only
+**`/roster/[id]/generated`** (the roster editor): **wider than the nav**: with a few others, the only
 pages past the 992px cap (`data-wide-page`): max (window + 992px) ÷ 2, so its edges sit halfway between the
 nav's edges and the window's, giving the roster columns more room on desktop. Header stacks below 1024px: title ("Generated roster"
 or the quarter) left; right: Loads (orange pill), back to planning, Reset, Save draft, Publish
@@ -253,9 +332,14 @@ apart; sections 24px apart. Nothing in that time: a dashed note. Opening a card 
 A media session that crews no worship session (an unlinked ad hoc event, say) is a card of its own, its
 crew where the band would be.
 
+**Service cards under a date heading** (root's, observers' and teams' Services, root's and observers' Home; `sticky-day.ts`): the card
+header shows no date, and the date heading sticks to the top of the screen while its cards scroll (under the
+56px nav on desktop and the 56px top bar on the phone's Home; page-coloured, out through the side padding),
+until the next date pushes it off. A media team's week headings stick too, and its cards keep their dates.
+
 **A team's Services** (`/sessions/services` for a worship team's lead, nav **Sessions** › Services;
 `/services` for everyone on a media team, nav **Services**, a dropdown with Services for the lead):
-the same layout and coloured card headers as root's Services above, limited to services the team serves
+title "Services" (no subtitle), the same layout and coloured card headers as root's Services above, limited to services the team serves
 at: its standard services (with the other teams serving at them) and its own ad hoc services, linked or
 not. Another team's ad hoc service appears only once it's linked to one of the team's own. Only the
 worship lead's own team's plans open from a card; nothing switches team. On a **media team's** page the sections are
@@ -291,21 +375,50 @@ column's sizes; header "Songsheet" and ×, which closes it): the song's sheet in
 column inside the same width, the panel reaching to the window's edge like the song bank's; phones
 get it as the bottom sheet, with a floating "Songsheet" button while it's closed.
 
-**`/sessions`**: full width. Title "Sessions" + subtitle, "+ Build session" (dark) right; on
-**phones (below 640px)** that button is hidden and a 40px dark "+" (like the roster's New button,
-named "Build session") sits centred under the cards instead. The lead, developers and anyone with
-"See every published session plan" (`sessions.view`) also get a
-40px-tall switch button (the word "Me" or "Team" for the current view, 14px medium, then two
-opposite arrows; no border or background; muted, accent on "Team") left of "+ Build session", on phones too: it toggles `/sessions?view=all` (every upcoming
-published session) and `/sessions` (their own), and the subtitle says which. Link cards 1 → 2 (sm) → 3 (lg) per row: date line, "Just published" pill, name, songs with key chips.
-Worship leaders also see their sessions' drafts here, mixed in by date: white, with a dashed
-amber border (`amber-400`) and a small amber "Draft" pill after the date (9px text, 14px tall,
-just under the date's line) in place of "Just published". A published plan with unpublished
-changes stays a normal white card with a green "Published" pill then the "Draft" pill.
+**`/sessions`**: full width. Title "Sessions" (no subtitle). On phones it is centred in a 56px row at the top of the page (where the landing page has the team's name). The lead, developers and anyone with
+"See every published session plan" (`sessions.view`) also get a 40px-tall switch button right
+("Me", two opposite arrows, "Team", 14px medium; no border or background; the word for the current
+view in the accent orange, the other and the arrows muted), on phones too: it toggles `/sessions?view=all` (every upcoming
+published session) and `/sessions` (their own). Link cards 1 → 2 (sm) → 3 (lg) per row: service name, the date
+under it (12px uppercase muted), any pills ("Just published" / "Updated", "Published", "Draft") in
+the top right corner level with the name, then songs with key chips, then the session's worship leaders at the
+bottom (12px muted, pushed to the card's bottom edge: "Ben", "Jessie & Louis", "A, B & C"), on
+every kind of card below too. **From 640px** it's the other way up, like a Google Docs card: the worship leaders first,
+then the songs, then a strip of its own along the bottom (line above, `bg-background/60`) with the service name
+(one line, cut off with …), the pills right after it and the date under them, and a 36px ⋮ at its right
+(`session-card-menu.tsx`; not on "To confirm" cards): **Presentation mode** (greyed out on a blank
+draft) and **Delete session** (red; asks first; greyed out except on personal sessions). On phones
+the ⋮ is at the card's top right (badges to its left) and its menu opens down. Presentation mode
+(`presentation.tsx`) is full screen: a 48px bar with the service name and ✕, then every song's songsheet PDF (the
+published plan's; a song that changes key has both) as one long scroll. On phones, the song bank's draggable sheet
+(`bottom-sheet.tsx`, starting 220px tall; it stays at any height, closing only when dragged below the sequence's
+first line) at the very bottom shows the sequence of the song on screen and changes as you scroll. From 640px the
+songsheets fill the left half and every song's sequence is in the middle of the right half (no panel), at 35%
+opacity except the song on screen, which is 15% bigger (a scale) and scrolled to by itself. Their text
+grows with the window (1.7% of its width or 3% of its height, 15–28px; about 24px at 1440px).
+Every card lifts under the pointer like the Your Services, Songs and
+Team cards (`hover:-translate-y-0.5 hover:shadow-md`). Worship leaders also see their sessions' drafts
+here, mixed in by date: white, with a dashed amber border (`amber-500`, `amber-600` on hover) and a
+small amber "Draft" pill (on phones at the top right, left of the ⋮; 9px text, 14px tall) in place
+of "Just published". A session they lead whose plan hasn't been started shows the same way as a
+blank draft ("No songs yet."); opening it creates the plan and opens the session builder (there's
+no separate Build session page or button). A session they lead but haven't confirmed shows greyed
+out, always in rows of their own below every draft and published card (a second grid, by date, 48px
+below the first, under a small uppercase muted "To confirm" heading, `text-sm font-semibold`, 12px above the cards): page-coloured background, muted text, a dashed `muted/70` border, no
+pill, "Not confirmed yet"; it links to the Requests panel on the roster
+(`/roster#requests`). A published plan with unpublished changes stays a normal white card with a
+green "Published" pill then the "Draft" pill.
 
-**`/sessions/build`**: narrow **768px**. Back link, title, subtitle, amber notice; per quarter a
-small uppercase heading and a list of session rows (date block, name, stage badge). Only sessions
-whose plan hasn't been started; started ones (drafts, published) are on `/sessions`.
+**Personal sessions** (`new-session-button.tsx`, `personal-header.tsx`): ones a person makes for
+themselves; only their own account (and people they share it with, see Share) sees them, and they have no date. A + (36px, 24px icon, no background, 12px right of the
+"Sessions" title) from 640px; on phones a 56px round black + at the bottom right, above the
+bottom bar (the page has 80px of room under it). At most 5 made per person at a time (past that the + says so; shared ones don't count). It makes one called "Untitled session" (Main Set, two
+empty songs) and opens it. Their cards are in a grid of their own under a "Personal" heading (like
+"To confirm"), after the rostered cards and before "To confirm", latest changed first; no date, so
+the foot strip is just the name. Opened: no date line, status badge or Publish; the title (muted while
+untitled) is tapped and typed into in place, with no line, box or highlight, just the text cursor at the end (Enter or tapping away saves, Esc doesn't).
+Where the Band toggle would be: "No band" (muted) and a 32px +, or the same toggle with a 32px pencil
+112px from the left; both open the **Band** dialog (448px): a text box per part, + beside the last for another, ✕, Save.
 
 **`/sessions/[id]` (workbench / session builder)**: **wider than the nav**, the same width as the
 roster editor (`<WidePage />`: max (window + 992px) ÷ 2). Two columns from 1024px: the plan on the left and a
@@ -318,22 +431,31 @@ not minimised) the panel reaches past the page's right edge to the window's righ
 page margin, with no border or rounding on that side, and its left edge doesn't move. The plan
 keeps its width but slides left to sit centred in the space left of the panel (as much space
 between the window's left edge and the plan as between the plan and the panel). Going back to the
-list puts both back. Left: back link, date line (underlines on hover; opens the **Dates** dialog, 448px: service and
-rehearsal with times, and for its worship leaders "Change rehearsal date" (or "Add rehearsal" when there's none) bottom right, which turns
+list puts both back. Left: back link, date line (underlines on hover; opens the **Dates** dialog, 448px; on phones its dates are short, "Sun, 27 Dec 2026"; a borderless × right of "Dates" closes it: service and
+rehearsal with times, and for its worship leaders "Change rehearsal date" (or "Add rehearsal" when there's none), as wide as the dates box under it, which turns
 it into a 512px dialog: a month calendar from this month to the service's month, 56px rows with
 the band's absences as 4px bars, days before today or after the service greyed out, the service
 boxed orange, the current rehearsal blue, the new day green; arrows between months, swipe on
-phones; then the time, an "Away on …" list with a sub picker per person, and Remove rehearsal /
-Cancel / Save), title + badges (the badges in one row, to the right of the title when they fit,
-otherwise as a row under it), a row of 36px icon buttons and "Publish". **Phones (below 640px)**:
-the date line moves under the title and badges, shortened to one line ("Sun, 15 Nov 2026 ·
-Rehearsal Sat 14 Nov"; it wraps only if it still doesn't fit). In the button row the eye
-(simplified view) and, in the simplified view when there's something to compare, the ± "Show
-changes" button (never in the full view: switching to it turns Show changes off) stay at the
-left and Edit / Publish sit at the right (band members on the session other than its BL/TB
-and whoever leads a song in it get no eye: they only see the simplified view, outside editing); while editing,
-× and save sit at the left and the eye (previews the draft in the simplified view; starts off
-each time editing starts) and + at the right. **Leaving while editing**: any in-app link
+phones; then the time, an "Away on …" list (parts in short, e.g. WL, on phones) with a sub picker per person, and Remove rehearsal /
+Cancel / Save; on phones the title is 16px on one line, and a × at the top right, which closes the popup, replaces Cancel), title + badges (the badges in one row, to the right of the title when they fit,
+otherwise as a row under it). **Viewing** always shows the simplified view (no eye, no full view;
+the full view with song cards is only the editor's): "← Sessions" on the left and, at the right of
+the same row, the ± "Show changes" button (when there's something to compare), Edit and Publish
+(36px; "Publish" text from 640px, a 36px accent paper plane flying right, about 15° up, on
+phones; on phones ± and Edit are bare icons, ± accent while on, Edit in the text colour). No
+toolbar while viewing. **Phones (below 640px)**: the date line moves under the title and badges,
+shortened to one line ("Sun, 15 Nov 2026 · Rehearsal Sat 14 Nov"; it wraps only if it still
+doesn't fit). **Editing**: "← Sessions" is hidden (every width) and comes back when editing stops;
+only the "Editing" badge shows, no Draft / Published; a row under the service name, the plan's
+full width, with ×, save and the ± Show changes button (from 640px only, and only once something differs; compares the edits with the
+published version, or with the saved draft if never published; + goes back to the editor) on the
+left, and the eye (previews the draft in the simplified view; starts off each time editing starts)
+and + on the right; ± and the eye turn each other off. On phones that row
+is a toolbar at the top of the screen (over the page's 24px top padding), above the title: full
+screen width (out past the 16px gutter), a 1px `--border` line under it, on the slightly darker
+`--background`, 6px top and bottom; ×, save and the eye are bare icons (× pulled 10px left so its
+icon lines up with the gutter, save 12px closer to it; save and the eye in the text colour, the
+eye slashed until previewing); + keeps its dark button. **Leaving while editing**: any in-app link
 ("← Sessions", the nav) opens a 384px dialog like the save prompt: "Save before you go?" (or "You're
 still editing" with nothing changed), an × in the top right corner to stay, and Leave / Save
 changes and leave centred under the text; closing the tab, reloading or going to another site gets the browser's own "Leave site?"
@@ -341,9 +463,45 @@ prompt. Leaving (or by the browser's back button, or closing the tab) throws the
 and unlocks the session. If the editing lock lapses instead (2 minutes without the page renewing
 it, e.g. the phone slept), coming back autosaves the edits, unless the other worship leader is
 editing or saved in the meantime: then they're dropped, and the alert says why. Then
-alerts, band (collapsible), "Session links (N)" (collapsible like band, closed to read and open
+alerts, band (collapsible; part and name in two columns; no border, background or side padding at any width; on phones
+it runs the page's full width, names 12px like the parts, the two columns sized to their content
+and spread evenly across it), "Session links (N)" (collapsible like band and the same look: no border or side
+padding; on phones toggle 13px, links 12px; closed to read and open
 while editing; only when the session has links; added from the **+** menu's "+ Session link"),
-then the plan editor (or, in the simplified view, the run sheet, styled like the copied email in Gmail: Arial 14px (13px on phones; the email is 13px) #222, lines 1.4 apart, padding 16px top and bottom and 20px at the sides on phones (20px all round from 640px), long words and free text wrapping inside the box, section names bold and underlined, song lines bold, comments #666666 and slanted, a blank line's space between blocks, links / sequence / notes indented 24px, 8px more space between the sequence and the links above it and the notes under it (Show changes too); each song's links, in Gmail's link blue #1155cc, under its title and above its sequence,
+then the plan editor (its sections, e.g. Main set / Closing song, no box
+at any width: no border, background or side padding, the full column width; songs keep their own boxes from 640px, 24px between sets and about 26px from the
+band to the first, like the band's gap under the date. Editing: from 640px ↑ ↓ Delete beside the
+section's name; on phones a borderless ⋮ at the right opens a menu (Move up, Move down, Delete
+section, each with an icon; a move that can't happen greyed out). Editing, every width: a small grey ⋯ pill right after each song's title and key opens a 288px
+card under it (fixed to the window) with Lead, Type, Key, BPM and Artist, one row each: icon and
+name on the left (mic, raised hand, note, metronome, person), the box on the right, filled in from
+the bank or songsheet. Rows have no padding above, below or right: each box is a 44px cell to the
+card's right edge, square on the left with a line between it and the name (the card's rounding at
+its outer corners); dropdowns have their own ▾ 12px in from the right (`.select-arrow`). Key: the
+key box then an orange + with no background at the right edge (adds a key change: From → To boxes,
+the button then a −). Those five aren't in the opened song's editor any more, nor are its title box, search or upload
+buttons; the song bank always starts with an orange "Upload your own songsheet"
+row (upload icon; "PDF or Word, for song N"), which opens the upload dialog for that song (the
+song opens first; on phones the bank sheet closes). The lead's name sits at the right of the row,
+before the chevron.
+Phones, editing: songs and transitions have no boxes, grip or chevron. Each is a line across the
+section with a thin rule under it (and one above the first), like a long folded sheet of paper:
+tapping anywhere on a song's line unfolds it (240ms) and tapping again folds it, with no background
+or side border on the opened part. Tapping an **open** song's title types in it instead (as does
+tapping a transition). Holding the title (or the transition's text) for 350ms and dragging moves it,
+the page scrolling at the screen's top and bottom; held and let go without moving, it opens the long
+press menu. From 640px the boxes, grip and chevron stay.
+Editing, a song row (from 640px, and phones where not said above): tapping the number or the blank rest of the row opens and closes the song;
+the title is a box typed into in place (as wide as its text, Chinese included; cut off only when the row is full: the key, ⋯ pill and
+lead's name always keep their room and never overlap), the key after it. A
+long press (touch) or right-click (mouse) opens "Change song" (swap arrows; opens the song bank
+for it), "Unlink from song bank" (broken-link icon; a bank song only, keeps its details) and
+"Delete song". Opening a song with nothing in it (no title, bank song or sheet), the
+first tap on its title, or adding one with "+ New song", also opens the song bank, whose first row
+is "Upload your own songsheet". The opened song's editor has no title box or search button. Song numbers: no circle at any width, the number bold (14px on phones, 16px from 640px) coloured by type (orange praise, sky worship, violet both; text colour if unset), and no praise / worship badge in the row. Phone song rows are tighter: 6px in from the line's
+left, no × (holding a finger on a song for half a second opens a small menu where the finger is,
+"Delete song" with the section menu's dustbin; transitions the same, "Delete transition"; the ×
+stays from 640px), no grip, 6px from the number to the title, the title and key 14px; or, in the simplified view, the run sheet, laid out like the copied email in Gmail but in Spline Sans Mono (the copy itself stays Arial): 14px (13px on phones; the email is 13px) #222, lines 1.4 apart, no box at any width (no border, background or side padding, 4px top and bottom; Show changes the same), long words and free text wrapping, section names bold and underlined, song lines bold, comments #666666 and slanted, a blank line's space between blocks, links / sequence / notes indented 12px (Show changes and the copied email too; the plain-text copy two spaces), 8px more space between the sequence and the links above it and the notes under it (Show changes too); each song's links, in Gmail's link blue #1155cc, under its title and above its sequence,
 one "Name: address" per line, no bullets, the song's notes under its sequence at the elements' size, under a bold "Notes:" on a line of its own, lines starting "• " as a dot list (in the notes box, "- " at the start of a line turns into "• "; Enter on a bullet starts the next, Enter on an empty one ends the list), and transitions in italics between the songs, unnumbered; once published, a separate card under it
 holds every song's **Songsheets** buttons, the same buttons as under each set in the full view, in the app's own font) (item cards, 2 → 4 field columns).
 Songsheet buttons (either view) open the sheet in the song bank panel, where a bank song's
@@ -352,17 +510,22 @@ phones the bank sheet opens). Opening a song with its own uploaded songsheet (ed
 once published / as its worship leader) shows that file there too, with an "Uploaded songsheet" chip.
 Outside editing, songs open and close on their own (several can be open at once); while editing,
 opening one closes the rest. **Show changes** (± button, pressed = on): the plan becomes a run sheet laid out and styled exactly
-like the simplified view (Arial 14px, the same lines, indents, bold "Notes:" and note lines, grey comments) comparing it with the version the last publishing replaced (for worship
+like the simplified view (Spline Sans Mono 14px, the same lines, indents, bold "Notes:" and note lines, grey comments) comparing it with the version the last publishing replaced (for worship
 leaders looking at their revised draft: the draft against the published version), with no caption (who published and when is in "Last changed by" under it).
 Anything taken out is light red (red-100) and struck through
 with a thin red line; anything put in is light green (green-100). A whole song or transition in or
 out is a tinted block with a 4px green or red bar down its left; a kept one marks each change in
 place (title, key, tempo, lead, links, sequence steps, instruments, step comments, then notes under the sequence), and a
 song that moved has a small amber "Moved" pill. Session links appear at the top only when they changed.
+**Share** (`share-menu.tsx`; a 36px icon left of Edit, three joined dots, bare on phones; whoever can edit, outside
+editing): a 256px dropdown with "Copy simplified version" (greyed out until a rostered session is
+published; a dark "Copied" pill under the icon) and, on the owner's own personal session, "Share with team member":
+a 384px popup with a name search, a tick per member of the group's worship team, ✕ and Save. They see the session
+under Personal ("Shared by …" in 12px muted over its songs) and edit it, but can't share it; their Delete session only takes it out of their own view (asks first).
 **Tap to copy** (worship leaders, once published, outside editing; no buttons): tapping or clicking
-the simplified view's box copies it, and tapping Show changes' box copies the edits. Each box gets a
-pointer cursor, an accent border on hover, a muted 12px line under it ("Tap or click the box to
-copy the simplified version." / "… the edits."), and a dark "Copied" pill in its top right corner
+Show changes' box copies the edits (the simplified view isn't tapped to copy; see Share). The box gets a
+pointer cursor, an accent border on hover, a muted 12px line under it ("Tap or click it to
+copy the edits."), and a dark "Copied" pill in its top right corner
 for 2 seconds ("Couldn't copy" in red if the browser refused). Taps on a link, or that end a text
 selection, don't copy; Enter or Space copies from the keyboard. Each copies what's on the page (the
 revised draft while that's shown). The simplified version is the run sheet (service and date, session links, sections, songs, sequences in the simplified view's
@@ -374,9 +537,37 @@ red (Gmail's #ff0000; Show changes' green) and nothing of what it took out: new 
 transitions and session links all red; in a kept song, each changed part of its title line (title,
 key, tempo, lead; never the number), new or renamed links, new or changed sequence steps (the bars
 stay black) and new note lines; new or renamed section names. Plain text has no red.
-In the sequence builder (song details and session plans) the elements are 24px amber pills with a
-faint "|" between steps; you type straight into the sequence, like a line of text (it's laid out
-inline, 32px lines, so long text wraps to the start of the next line). A note being typed shows
+A song's links in the session editor: the list, then one row of small pills: "Use song's links (N)"
+(12px amber, like an element pill; only while the song has no links of its own) and a dashed "+"
+for a new link.
+A song's notes in the session editor (and "Additional notes" on the song details page) look the same: a borderless, growing 12px box on 24px lines,
+ghost text two "- " lines; typing "- " at the start of a line turns it into "• ", and Enter on a
+bullet starts the next (on an empty one, ends the list).
+In the session editor and on the song details page the sequence is plain text for now (`sequence-text.tsx`): a borderless,
+self-growing 12px text box, "|| Intro | Verse x2 | Chorus ||", ghost text "|| Intro | Verse |
+Chorus | ...", Enter doesn't start a new line. The element pills type the element and its bar in at
+the cursor ("|| Intro |" to start; the same element straight after itself counts up: "Verse x2");
+then the + pill and the presets (no Clear). Text before the first bar is a note; a segment over 40
+characters or with a <note> is free text. Instruments: select part of the sequence (drag, or a
+phone's selection handles; it opens once the selection has stopped moving for about a third of a
+second) and the "Bring out" list (224px, the step builder's design: a tick box per instrument in
+its colour, Clear) opens under the selected elements, for every element the selection touches. On
+a phone (hold a word, then drag the selection's handles to stretch it) the list hides while the
+handles move and comes back 0.6s after they stop, 40px under the selection (clear of the handles)
+or 56px over it (clear of the phone's copy / paste bar); ticked means all of them have it. Linked elements are tinted in their first instrument's
+colour with a 2px line under them (drawn behind the text), and listed under the box as 11px
+"Bridge: Keys Drums" pills. No tags (the step builder below, with its tag adder, is kept in
+`sequence-builder.tsx` for later, unused).
+In the sequence builder (unused since 2 Dec 2026; was song details and session plans) the elements are plain 13px text (no pill;
+the one being edited turns accent and underlined) with a faint "|" between steps (the first flush with the "Sequence" label's left edge, as is the
+empty sequence's ghost text), about 7px from each bar (a 4px tappable spot either side of it); the
+bars are 13px like the elements, and the blinking cursor is a text cursor's height for the text
+it's in, sitting on its line, 1px after a bar; you type straight into the sequence, like a line of text (it's laid out inline, 32px
+lines, so long text wraps to the start of the next line). No box around it (no
+border or background), so it reads as written on the card; empty, it shows ghost text "|| Intro |
+Verse | Chorus | ..." (12px, muted). Typed text 12px. Element buttons are 12px pills, ending
+in a dashed "+" pill that opens into a small 28px pill box ("Own element"; Enter adds it, Esc or
+leaving it empty closes it). Under them the presets (11px pills) and Clear at the right. A note being typed shows
 upright and slants once you leave it (a slant can't follow text across lines without tilting the
 cursor). Everything
 between two bars is one step: | before (Element) after |. Text can go on either side of an element
@@ -437,8 +628,7 @@ has a "← Song bank" back link (an arrow with a line) and shows its title (with
 pills and "Use for…" button, then the songsheet preview card, then its sequence,
 links and notes, then the "Open song page ↗" link.
 
-**`/sessions/tracking`** (a team's lead; root's version is described after this one): **wider than the nav**, the same width as the roster editor
-(`data-wide-page`: max (window + 992px) ÷ 2), so more table columns show. Title "Tracking", dark **+** with a pending count
+**`/sessions/tracking`** (a team's lead; root's version is described after this one): **the whole window** (`<WidePage full />`, 3 Dec 2026), so more table columns show. Title "Tracking" (on phones centred in a 56px row at the top, as on Sessions; also root's and the media lead's), dark **+** with a pending count
 badge, and just left of it a 40px "Export CSV" button (downloads the sessions shown after filters
 and search, every column, `web/src/lib/tracking-csv.ts`); while table rows are ticked, a red-outlined 40px **bin** sits just left of the + (opens
 "Are you sure you want to delete N sessions?"). Toolbar (wraps): Filters, search (fills the row,
@@ -451,13 +641,13 @@ the start of a row). **Phones (below 640px)**: Filters and Columns show just the
 and share the first row with the search (which may go under 192px there); the second row has the
 Table/List switch at the left (32px tall, fully rounded) and, at the right, the bin (when rows
 are ticked), Export CSV as just its 40px download icon, and the + (these leave the title row).
-Table view: bordered box, max 65% of the window tall, scrolls both ways, sticky header; a sticky
+Table view: edge to edge of the window (out through the page padding, lines above and below only), as tall as the rest of the window from 640px (at least 320px; phones: max 65% of the window), scrolls both ways, sticky header; a sticky
 40px checkbox column (header box ticks all shown rows) then the sticky date column; ticked rows
 tint orange; sessions marked as no session have no checkbox and show their reason across the
 row. List view: collapsible rows (date 112px → 144px at sm), details in two columns from 768px;
 each row ends with a pencil then a bin (same popup, for that one session).
 
-**`/sessions/tracking` as root**: same width, header, search and actions as above, but no table:
+**`/sessions/tracking` as root**: the roster editor's width (`<WidePage />`), same header, search and actions as above, but no table:
 there is no Columns menu and no Table/List switch, and the list holds **every worship team's**
 services (Main and Youth together, newest first, `loadAllServices` in
 `web/src/lib/tracking-data.ts`). The Filters dropdown becomes one 40px button labelled with what's
@@ -473,13 +663,13 @@ there's a media team, otherwise two across from 768px; stacked below that. The p
 boxes for the usual record form. On phones the second toolbar row has only Export CSV and the +, at
 the right.
 
-**`/services/tracking`** (a media team's lead, nav **Services** › Tracking): **wider than the nav**,
-like the worship team's Tracking. Title "Tracking" + subtitle; while rows are ticked, the
+**`/services/tracking`** (a media team's lead, nav **Services** › Tracking): **the whole window**,
+like the worship team's Tracking. Title "Tracking" (no subtitle); while rows are ticked, the
 red-outlined 40px **bin** at the right of the title row (same "Are you sure…?" popup; deleting takes
 sessions out of tracking for good, the roster keeps them: `tracking_removed`). No +, no Export CSV,
 no List view. Toolbar (wraps): **Filters** (Crew member, Service, Date range; icon only on phones),
 search (fills the row, min 192px; plain search only, no query mode), **Columns** (Session: Service;
-Crew: each role; remembered on the device). Then the same table box (max 65% of the window tall,
+Crew: each role; remembered on the device). Then the same table (edge to edge, as tall as the rest of the window,
 scrolls both ways, sticky header, row count under it): sticky 40px checkbox column (header box
 ticks all shown rows), sticky Date column, Service, then one column per role of the team (names,
 "-" when nobody); ticked rows tint orange. Every session on the team's published or archived
@@ -492,7 +682,7 @@ a dark 40px **+** on the right of the title (`new-session.tsx`): a dialog (max 7
 within 90% of the window height) to add a whole new session by hand — date (today or earlier),
 Session (the team's regular kinds, or "Other (ad-hoc)"), Ministry (EM and CM / EM / CM, only for
 Other on teams that split them), Name (placeholder: the kind's name), then the record form — saved
-straight into tracking. Accordion list of sessions; each opens the record form (band 1 → 2 → 4
+straight into tracking. Accordion list of sessions; each opens the record form straight in the opened row (no box or tint of its own; band 1 → 2 → 4
 columns, song rows in four columns from 640px, two link fields), with a red-outlined **Delete**
 beside "Save to tracking": it turns into "Delete for good?" with a red Delete and Keep; deleting
 takes the session off Pending for good without tracking it, and the next one opens.
@@ -501,41 +691,62 @@ takes the session off Pending for good without tracking it, and the next one ope
 
 ### Songs
 
-**`/songs` (song bank)**: full width, `space-y-5`, no title.
+**`/songs` (song bank)**: **the whole window wide** (`<WidePage full />`, since 1 Dec 2026: the page
+area drops its 992px cap and keeps its 16px / 24px side padding), `space-y-5`, no title.
 - **Toolbar: always one row from 768px up** (`flex flex-wrap items-center gap-2 md:flex-nowrap`),
   left to right:
-  - search, filling whatever space is left (`md:flex-1`, never under 160px);
-  - Filters, 144px (`w-36`): one dropdown (`MultiFilterMenu`, same look as FilterMenu) with tick
+  - search, filling whatever space is left (`md:flex-1`, never under 160px), with the **Filters
+    icon inside its right end** (since 1 Dec 2026; was a separate 144px button): a 32px borderless
+    icon, grey, **orange (accent) while any filter is on**; tapping it opens one dropdown (`MultiFilterMenu`, same look as FilterMenu) with tick
     boxes, several per group, nothing ticked = all: Language, Type, Artist (every artist in the
     library, A–Z; the list scrolls) and, for people who can review when something needs review,
-    Status ("Needs review (N)"; this replaced the old "!" button). The button shows up to two
-    picks, then "N filters";
+    Status ("Needs review (N)"; this replaced the old "!" button). Hovering the icon shows the
+    picks;
   - "Missing" / "Missing from Drive" (from 1280px), with count;
-  - then pushed right (`ml-auto`): Drive sync (the "Synced … ago" text shows only from 1024px),
-    Updates, and the dark **+** add menu.
+  - then pushed right (`ml-auto`): Drive sync (the last-sync time, e.g. "4 min ago" (no "Synced" since 1 Dec 2026), shows only from 1024px),
+    Updates (a borderless 40px **bell** on every screen size since 1 Dec 2026, light grey tint on
+    hover, an orange dot at the bell's top-right when there are new updates), and the dark **+** add menu.
   - Nothing in the row shrinks or wraps except the search. Tested with every button showing (when
     it still had the "!" button): one 40px row at 768, 900, 1024, 1100, 1280 and 1440px windows (search 166–298px wide).
-  - Below 768px: the search and the Filters button share the first row (Filters shows only its
-    icon and arrow, menu opens right-aligned; it has the same Artist and Status lists); Updates is a 40px bell
-    with an orange dot top-right when there are new updates; the rest wrap onto a second row,
-    which starts with the song count ("12 of 368 songs", Clear filters) on the left. The
+  - Below 768px: the search (with its Filters icon), Drive sync, the Updates bell and the **+** share
+    the first row (CSS `order`; since 1 Dec 2026 the sync icon and bell moved up from a second row,
+    at the owner's request, so the table sits 20px under the search like Team's); only Missing
+    (reviewers, when songs are missing) wraps onto a second row
+    (no song count on phones, removed 1 Dec 2026 at the owner's request). On phones "Clear filters" is
+    at the bottom of the Filters dropdown, shown whenever any filter or search
+    is on, and clears them all. The dropdown sits above the toolbar buttons (Updates, +) below it. The
     separate count line below is hidden on phones (except to show "Scanning…").
 - Search results: songs matching on the title first, then on the artist, then lyrics-only
   matches; each group keeps the usual order. Chinese titles also match their Hanyu pinyin
   (spaced or run together, tones optional: "zhu ni", "zhuni", "zhǔ nǐ"; ü as u or v), worked out
   on the server with `pinyin-pro`; a pinyin match counts as a title match.
-- Count line ("12 of 368 songs", Clear filters; "Scanning…" on the right). From 768px only; on
-  phones the count moves into the toolbar's second row.
-- **Cards**: the same grid as Team, 4 per row on desktop (see Gallery cards). Each card: title,
-  small "Lyrics match" text (`text-xs text-muted`, not italic) when the search matched only the
-  lyrics, type pill, status dots
-  top-right, an eye button bottom-right to preview the songsheet.
+- Count line ("12 of 368 songs", Clear filters; "Scanning…" on the right). From 768px only; phones show
+  no count.
+- **Library table** (replaced the cards 1 Dec 2026, after a music-library layout the owner shared):
+  a fixed-layout table running **edge to edge of the window** (`-mx-4 sm:-mx-6` out through the page
+  padding; lines above and below only, no side borders or rounded box), thin column rules
+  (`border-l`) and a header row of small muted labels. Only the title is medium weight; everything
+  else is 12px muted. Columns: **#** (64px, from 640px; its left padding matching the page's;
+  the position in
+  the current list), **Title** (the rest: title in medium weight over the artist in small muted
+  text, "· Lyrics match" after the artist when only the lyrics matched; review / missing-from-Drive
+  dots after the title), **Type** (176px, plain words: Worship, Praise, Praise / Worship; "–" when not set), **Themes**
+  (34%, the words in lowercase separated by commas, "grace & mercy, easter", small muted, up to two lines; "–" when none), **BPM** (80px; accent when the
+  search matched it), and a 56px → 64px column with the eye button to preview the songsheet. **Sorting**: tapping a header
+  (#, Title, Type, Themes, BPM) sorts by it ascending; tapping the same header again flips to
+  descending (and again back). The sorted header turns dark and medium weight with a small ▲/▼ arrow
+  at the cell's right edge (`aria-sort`); the whole header cell is the button. Songs with nothing in that column (no type, themes or BPM) go last either way.
+  Title sorts by title then artist; # is each song's place in the list's own order (A–Z, or best
+  search match first) and moves with the song. Nothing tapped = that order. Clicking a
+  row opens the song; the title is also a link for the keyboard. Phones (below 640px): only Title
+  (starting at the page's 16px padding) and the eye column; Themes also hides below 768px.
 - Search matches title, artist and lyrics (lyrics come from the songsheet scan).
-- **Protected** (LAYOUT.md): the one-row toolbar, search/filter/! sizes and the card grid. Claude
+- **Protected** (LAYOUT.md): the one-row toolbar, search/filter/! sizes and the library table's columns. Claude
   Code asks the owner before an edit that would change them.
 
-**`/songs/[id]`**: full width. Back link; title 36px → 48px (sm) with a round raise-issue button
-beside it; artist (no fact pills). Optional "Missing from Drive", "Two or more songsheets in
+**`/songs/[id]`**: full width. Back link; title 20px → 24px (sm) (was 36px → 48px until 1 Dec 2026) with a bare 32px raise-issue flag (no border or background, even on hover; red on hover)
+at the right, centred on the title's first line (since 2 Dec 2026; was a 40px outlined circle);
+artist 14px muted, 4px under the title (`space-y-1`; was 16px, 12px under) (no fact pills). Optional "Missing from Drive", "Two or more songsheets in
 Google Drive" (amber; song editors who can add songs get a dark "Compare songsheets" button) and
 issues boxes. **Compare songsheets** popup (`duplicate-songsheets.tsx`, max 1152px, scrolls inside;
 also opened by `?duplicates=1` from the Updates popup and the Drive sync summary): one column per
@@ -543,12 +754,16 @@ Drive file (1 on phones, 2 from 768px, 3 from 1024px when there are 3+), each wi
 Doc/.docx and last change, "In the app now" / "Same file as …" pills, "Open in Drive ↗", an outlined
 "Keep this one" button, then the sheet's pages (`PdfSheetPreview`). Choosing one shows a confirm bar
 under the header (Cancel, dark "Keep this one"). Then two columns
-from 1024px (3 : 2): **Details** card on the left; songsheet preview, versions and delete on the
-right (Details spans both rows; the preview sits above the rest). On phones: preview, then
-Details, then the songsheet card and delete. Details always opens read-only, two columns on every screen: Type | Tempo, Language |
-Original key, Time signature (if set), then full width: standard sequence
+from 1024px (since 2 Dec 2026, at the owner's request): 3 : 2, the **sheet** on the left (the wide
+column Details used to have, spanning both rows), **Details** then the Songsheet card and delete on
+the right. With no sheet: Details left (both rows), the rest right. On phones: the sheet, then
+Details, then the Songsheet card and delete. Details, Songsheet and Delete song cards: 16px headings, 12px / 16px top padding (`pt-3 sm:pt-4`, a little less
+than their sides; since 2 Dec 2026). Details always opens read-only, all 12px, one column of
+one-line rows (label in a 112px muted column, value beside it; 8px apart): Type, Tempo, Language,
+Original key, Suggested key, Time signature (if set); then, each with its label above: standard sequence
 (drawn as in the session builder's full view, `SequenceView`: || Intro | Verse x2 (High) [Drums] ||),
-themes, Reference links (`SongLinks`; no separate Edit), then notes (no Sections
+themes, **Links** (renamed from "Reference links" 2 Dec 2026, here and in the edit form;
+`SongLinks`; no separate Edit), then Additional notes (no Sections
 list). In the edit form the links also come just before Additional notes: each shows as a plain
 link with a small faded pencil; the pencil opens it as a white card with a light grey
 border (`border-border bg-surface`) with labelled white inputs (Link title, Link), Up/Down, Done and Remove. New links open as cards straight away. For people who can edit songs or links, a borderless,
@@ -562,12 +777,16 @@ and does the same (dropping the edits). Leaving the page drops the edits without
 song cards' eye popup, and the session PDF popup): each page is shown zoomed in on its white
 margins — each side margin halved, top and bottom trimmed by the same share so the page keeps its
 shape. Margins are measured per page from its pixels (`web/src/lib/sheet-crop.ts`), never cut
-into ink, and all pages of a sheet share one zoom. The Preview card's padding is `p-2 sm:p-2.5`
-(half a section card's). **Session builder only**: in the song bank's song details the songsheet
+into ink, and all pages of a sheet share one zoom. The song page's sheet card (was the Preview card) has, on every screen
+since 2 Dec 2026 at the owner's request, no "Preview" heading, "Full size" link or padding: the sheet
+fills the whole card (pages lose their own frame and are ruled apart), and tapping it opens full size. **Session builder only**: in the song bank's song details the songsheet
 has no Preview card (no "Preview" heading or "Full size" link; tapping a page still opens full
 size).
 
-**`/songs/transpose`**: narrow **768px**. Back link, title "Transpose songsheet", intro. Step
+**`/songs/transpose`**: narrow **768px**. Back link, title "Transpose songsheet", intro (hidden on
+phones, from 2 Dec 2026). "From the library / Upload a songsheet" toggle stays on one line on
+phones (12px, tighter padding; 14px from 640px) and spans the full width like the step cards
+below, each option half; from 640px it shrinks to fit its text. Step
 cards "1. Songsheet" and "2. New key" (key grid 4 → 6 columns), action row, success box.
 Picking a library song's own key opens its stored songsheet's PDF straight away (nothing is
 transposed); View / .docx / PDF then give the stored sheet too.
@@ -671,40 +890,127 @@ members"); its `/team/[id]` has only a Password card.
 
 ### Settings
 
-**`/settings`** (linked from the profile menu for people on both a worship and a media team):
-`mx-auto max-w-2xl` column, title "Settings" `font-display text-4xl`, then one section card "When I
-log in": two radio rows (Brighton Worship, Brighton Media; the chosen one with an accent border)
-and Save. Anyone else who opens it sees a line saying they always land on their own team.
+**`/settings`** (linked from everyone's profile menu, with a gear icon): `mx-auto max-w-2xl`
+column, title "Settings" (20px → 24px from 640px), then **one box like the Requests box**
+(`components/settings/settings-list.tsx`, since 2 Dec 2026): rounded border, each group headed by
+a tinted bar of small grey capitals, rows 48px with lines between. **Display**: Font Size and Type
+(its size, grey, on the right), Dark Mode (a switch on the right; changes at once and saves to
+their profile), Mobile Navbar. **Login**: Change Email or Password, Multi-Team Landing Page (the
+chosen team kind, grey, for someone on both). Every row but Dark Mode ends in a chevron and opens
+its own page.
+
+**Settings pages** (`/settings/text-size`, `/navbar`, `/account`, `/landing`): same column, "←
+Settings", title (20px → 24px) with a grey line under it where useful, then cards
+(`components/settings/settings-subpage.tsx`). **Font Size and Type**: a Text size
+card with three radio rows (Small, Default, Large) and a Font type card with two (Geist and Cormorant,
+Spline Sans Mono), each row with a grey hint on the right, applied as soon as one is picked. **Mobile
+Navbar**: what was the Bottom bar card: a preview of the phone's bottom bar (black, 56px, the
+chosen pages either side of Pages, then Profile, with names), "N of 3 chosen", then one row per
+page they have (tick box, icon, name, and its place in the bar once ticked; the chosen ones with an
+accent border; the rest fade once 3 are ticked) and Save. **Change Email or Password**: field names as grey placeholder
+text in the boxes (no labels above). An Email card (new email only, no current password; works straight away, no confirmation email) and a
+Password card (current; a 16px gap; new and confirm 4px apart; no length hint: "Use at least 8 characters." shows only if the new one is too short), each with its button on the left (on the right below 640px). **Multi-Team Landing Page**: two radio rows (Brighton Worship,
+Brighton Media) and Save; anyone else sees a line saying they always land on their own team.
+
+The profile menu's Settings and Log out have 16px grey line icons (gear, door-arrow) before them.
+Its last links (My profile, Settings, Manage teams, Log out) are 32px rows; on phones (the profile
+sheet) 30px rows, with 6px more space above and below the group, inside the lines.
 
 ### Team
 
-**`/team`**: full width, no title. Toolbar: instrument and ministry pickers and search (224px
-from 640px) on the left; root gets "+ User" and "Manage permissions" on the right. **Phones
-(below 640px)**: one row: search (fills the space) on the left, then one Filter dropdown in place
-of the two pickers (styled like FilterMenu, icon and arrow only, no word; tick boxes grouped under Instrument and Ministry,
-nothing ticked = no filter, plus Clear; opens right-aligned to the button), then for root a black "+ ▾" dropdown holding "+ New user"
-and "Manage permissions" (menu opens right-aligned). Count line, then the **gallery cards** grid (4 per row on desktop)
-with instrument chips. Media teams say "role" wherever worship teams say "instrument" (pickers, chips,
-the form), and every picker lists only the team's own roles (`config.roles`). In the new-user form, an
+**`/team`**: **the whole window wide** (`<WidePage full />`, since 1 Dec 2026, like the song
+library), no title. Toolbar like the song library's: one search box ("Search by name") filling the
+row, with the **Filters icon inside its right end** (32px, grey, orange while a filter is on); it
+opens one `MultiFilterMenu` with Instrument (Role on media teams) and EM/CM tick-box groups (nothing
+ticked = no filter; EM and CM both ticked = people who serve both) and "Clear filters" (clears the
+search too). Leads get a borderless 40px person-with-a-lock icon (Manage permissions; light grey tint on hover) then "+ User" on the right; on phones a black "+ ▾"
+dropdown holding "+ New user" and "Manage permissions". Count line ("N of M members", from 640px only:
+not on phones, at the owner's request 1 Dec 2026), then a **table** running edge to
+edge of the window (lines above and below only), with column headings (small muted) but **no column
+rules**: **#** (64px, accent orange numbers, from 640px), **Name** (240px from 640px; 13px medium,
+"Inactive" / "Not on the team" small and grey beside it), for leads **Email** (256px, from
+1024px; 13px, 90% of the text colour, one line; placeholder addresses show "–"), **EM/CM** (96px; the blue / red / purple
+pill; left out on teams with no EM/CM split), **Instruments** (the rest; plain words with commas,
+13px, 90% of the text colour, one line, "…" when too long, hover for all), and for leads **Permission groups** (24%,
+from 768px; one small grey pill, "admin, member"; clicking it opens a tick-box dropdown of the team's
+groups, each tick saved at once; the lead and developers show a fixed "everything (lead)" pill). For leads and root, the whole row opens `/team/[id]`; for everyone else the directory is view only (search and filters, no clickable rows; since 2 Dec 2026). Phones: Name (the
+instruments as a small grey line under it) and EM/CM only. Media teams say "role" wherever worship teams say "instrument" (pickers, chips,
+the form), and every picker lists only the team's own roles (`config.roles`). The new-user popup
+(`max-w-xl`) has a 24px "Create user" heading (`text-2xl`) with the close ✕ top right, no
+password note, and its "Create user" button at the right of the bottom row. In the new-user form, an
 email that already has an account on another team brings up a link box above the Save row
 ("… already has an account on Main Worship. Link it to this team?", Yes, link / No, cancel).
 
-**`/team/[id]`**: full width. Back link; label (plus "· also on <team>" for a lead, root or developer viewing someone on two teams),
-name title, chip row. Root and developers, on teams that use personal rules (Main and Youth Worship, Main Media): a Personal rule card ("can serve A, B, C, but should not be rostered for A, B", Edit → a full-width-on-phones, 288px-from-640px tick-box dropdown of their instruments (roles on Main Media), Save / Cancel). Member rules card. Root sees
-two columns from 1024px (3 : 2): "Edit member" left; permissions, password and delete cards
-right; for someone also on another team, "Edit member" starts with a line saying name, email and gender
-are shared with that profile. Others see one details card.
+**`/team/[id]`**: full width. Leads and root only, apart from a developer's own "My profile" (anyone else gets a 404). Back link; a small label line only when there's something to say
+(the team name for root, "also on <team>" for a lead viewing someone on two teams, developer /
+observer accounts; no "Member #n"), name title, chip row (instruments orange when rostered for
+them, plain when they play it but aren't rostered for it). In "Edit member",
+"Serves at" is two tick-box pills (Sunday services, P&P; at least one), and the instruments field
+shows only the ones they play, then a round "+" that opens a 224px tick-box dropdown of every
+instrument (roles on Main Media). On teams with personal rules (Main and Youth Worship, Main
+Media), clicking a pill switches it between orange (rostered) and plain (can play, not rostered);
+the separate Personal rule card was removed 1 Dec 2026. Root sees
+two columns from 1024px (3 : 2): "Edit member" left (ending with an **Active** tick box: inactive
+members can't sign in, aren't rostered or emailed; moved here from Manage permissions 1 Dec 2026); the
+Permissions card and, under it, the "Roster rules" card (just its rule list; no "serves at" or
+"share of the load" line, no footnote; the rules as a plain 13px bulleted list, no badges,
+hard/soft, weight or default/quarter labels) right. At the bottom of the right column, level with the
+under it a "Password" card (heading, "Puts their password back to the team's default.", an
+outlined "Reset password" button). "Delete" (solid red, white text, same size as Save; for
+someone on another team too it only takes them off this team) sits at the right end of the edit
+card's Save row. The Password and Delete
+cards and the "Edit member" heading were removed 1 Dec 2026. Others see the Roster rules card full width
+(if they can edit rosters) and one details card.
 
-**`/team/permissions`** (the team's lead, root, developers): full width, sections 40px apart. Title "Manage permissions".
-Permission groups as link cards (1 → 2 → 3 per row) plus a collapsible "+ New permission group"
-form; **People** list (this team's members); transfer-lead card (red border).
+**`/team/permissions`** (the team's lead, root, developers): **the whole window wide**
+(`<WidePage full />`, since 1 Dec 2026). Back link, title "Manage permissions" (no intro text), then
+two columns from 1024px (stacked below): a **320px left column** with the Permission groups as stacked
+link cards (name, "N people" on the right, description) and the collapsible "New permission group"
+form; and on the right a **Users** table in a bordered box
+(headings, no column rules): Name (13px medium; lead / developer / inactive tags), Email (34%, from 768px; under
+the name on phones) and Permission groups (30%): one grey pill, "admin, member", that opens a
+tick-box dropdown of the team's groups, each tick saved at once (the lead and developers show a fixed
+"everything (lead)" / "everything (developer)" pill). Clicking a row opens that person's **access dropdown** under it (no toggle symbol; the
+open row's name turns orange, the row itself isn't tinted);
+clicking it again closes it, and only one is open at a time. Clicks in the pill or its dropdown
+don't open it. `?open=<id>` opens a row on arrival (links from the Team member page; the old `/team/permissions/users/[id]` address forwards there). The Team table's Permission groups column uses the same pill.
+Pill colours: each group has its own (by its place among the team's groups A–Z: amber, fuchsia,
+teal, lime, orange, cyan, so "admin" is amber and "member" fuchsia), anyone in two or more groups is indigo, no groups is grey, the lead's
+"everything (lead)" is green and developers' grey (avoiding the EM/CM pills' sky, rose and violet).
+The dropdown (224px) hangs from the pill's left edge, so it stays put as the pill grows or shrinks;
+each group's name is on the left and its tick box on the right. While it's open a clear layer
+covers the rest of the page (nav included): hovering there does nothing and a click there only
+closes the dropdown (as do the pill and Escape).
 
-**`/team/permissions/groups/[id]`**: full width. Back link, group name title. Name/description
-card, then two columns from 1024px: permissions by category, and people checklist; save button at
-the bottom.
+**A permission group** (`/team/permissions?group=<id>`; was the `/team/permissions/groups/[id]`
+page until 1 Dec 2026, which now forwards here): clicking a group card swaps the **Users** section for
+that group, without leaving the page. The open group's card has an orange (accent) border. Right
+column: the group's name as the heading with "← Users" on the right and its description under it
+(14px muted, "Add a description" when empty). Both are plain text you click to edit in place (no box on hover or while typing, just the cursor); no separate Name/Description card. Then a box of the permissions as tick boxes by category (no "What this group can do" title or intro) (compact `py-1.5` rows, 13px regular text; grey
+category bars), and, on its right from 1280px (under it before), a 416px **Members** box: a grey "MEMBERS" bar
+with a **+** after the word and the count on the right. The + opens a 256px dropdown (hanging from the
+box's top left, over the page) of the team's people not in the group (not the lead or developers),
+scrolling at 240px, each with a tick box; tick any number, then **Add** ("N selected" beside it)
+adds them at once and closes it. A click outside or Escape closes it. Under the bar, the group's people two per row (13px, no lines between rows, in member-number
+order like Users), each with a ticked box. **Unticking takes them out of the group at once** (not
+with Save group); they stay listed, unticked and greyed, until you leave the group, so ticking again
+puts them back. Each name opens their row in Users. Empty: "No one is in this group yet." The box is no taller than the permissions box beside it (from
+1280px; 320px max when stacked) and scrolls inside with no visible scrollbar (`no-scrollbar` in
+globals.css); with few people it is only as tall as they need.
+"Save group" is under both. The two columns stretch to the same height, and clicking blank space in the
+left column (not a card or the New permission group form) goes back to Users. Creating a group opens it here.
 
-**`/team/permissions/users/[id]`**: full width. Back link, name title, email. Name/active card,
-security groups card, permissions list with a dropdown per category; save at the bottom.
+**Access dropdown** (under a row in Manage permissions; was the `/team/permissions/users/[id]`
+page until 1 Dec 2026): the permissions by category in a bordered box, each with "has access" /
+"no access", where it comes from and a dropdown (From groups / Allow / Deny; for the lead, seen by
+root, developers or the observer: Lead: allowed / Deny). **Saves by itself** when a dropdown
+changes (no Save button; a small "Saving…" / "Saved." line under the list). Its contents sit
+straight in the dropdown (no inner box or padding frame; Transfer lead follows under a rule). Groups aren't here (the
+pill sets them), nor the name or Active (the Team member page). Developers' own
+rows say they always have full access (the lead's row has no such line). On the lead's row, **Transfer lead** follows,
+compact: a small uppercase heading bar like the permission categories (`bg-background`; the open row itself is pure white, `bg-white`, since 1 Dec 2026), then one row (wrapping when
+narrow) of New lead, where the old lead goes, password and a red "Transfer" button, all 32px-tall
+controls like the override dropdowns.
 
 ## Notes for future changes
 

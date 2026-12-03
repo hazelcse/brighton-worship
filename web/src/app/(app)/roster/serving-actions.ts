@@ -5,6 +5,7 @@ import { getCurrentUser } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { sessionInstruments } from "@/lib/teams";
 import { handOverExtras } from "@/lib/session-extras-server";
+import { loadMyServices } from "@/lib/sessions";
 import { CREW_ROLES } from "@/lib/roster";
 import { cleanAbsence, declineAbsence, type AbsenceInput } from "@/lib/absence";
 import { deleteAbsence } from "@/app/(app)/roster/absences/actions";
@@ -25,6 +26,7 @@ import {
   swapOptions,
   type AbsenceClash,
   type BandRolePick,
+  type CoverCandidate,
   type SwapOption,
 } from "@/lib/serving";
 
@@ -584,6 +586,35 @@ async function ownCover(db: Db, coverId: string, userId: string) {
     .maybeSingle();
   if (!c || (c.status !== "open" && c.status !== "refused")) throw new Error("This request is no longer open.");
   return c;
+}
+
+/**
+ * The Roster page's "+ New swap": who the viewer could ask to take one of their services, with
+ * nothing asked yet (addCover then sends it). Empty when they're no longer on it.
+ */
+export async function swapCandidates(sessionId: string): Promise<CoverCandidate[]> {
+  const user = await signedIn();
+  try {
+    const role = await ownPlace(createAdminClient(), user.id, sessionId);
+    return await coverCandidates(sessionId, role, user.id);
+  } catch {
+    return [];
+  }
+}
+
+/** The phone top bar's + menu: the viewer's coming services, to swap or hand over (the Roster page passes its own). */
+export async function mySwapServices(): Promise<{ rosterSessionId: string; date: string; name: string }[]> {
+  const user = await signedIn();
+  if (!user.team || user.isRoot || user.isObserver) return [];
+  const services = await loadMyServices(user.id, user.team.id);
+  return services.map((s) => ({ rosterSessionId: s.rosterSessionId, date: s.date, name: s.name }));
+}
+
+/** "+ New swap": the dates the person picked could give the viewer in return for this service. */
+export async function swapOptionsForSession(sessionId: string, counterpartId: string): Promise<SwapOption[]> {
+  const user = await signedIn();
+  await ownPlace(createAdminClient(), user.id, sessionId);
+  return swapOptions(user.id, counterpartId, sessionId);
 }
 
 /**

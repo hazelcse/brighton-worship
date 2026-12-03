@@ -10,7 +10,7 @@
 
 export const ROLES = [
   { value: "worship leader", label: "Worship Leader", short: "WL" },
-  { value: "vocalist", label: "Vocalist", short: "V" },
+  { value: "vocalist", label: "Vocalist", short: "Vox" },
   { value: "keys", label: "Keys", short: "Keys" },
   { value: "synth/pads", label: "Synth/Pads", short: "Synth" },
   { value: "electric guitar", label: "Electric Guitar", short: "EG" },

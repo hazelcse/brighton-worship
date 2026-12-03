@@ -8,6 +8,7 @@ import { DriveSyncButton } from "@/components/songs/drive-sync-button";
 import { workerFetch } from "@/lib/worker";
 import { loadSongUpdates, updateKindsFor } from "@/lib/song-updates";
 import { SongUpdatesButton } from "@/components/songs/song-updates";
+import { WidePage } from "@/components/wide-page";
 
 type DriveStatus = {
   configured: boolean;
@@ -42,6 +43,9 @@ async function SongLibrary() {
     updateKindsFor(user).length ? loadSongUpdates(user.id, updateKindsFor(user)) : Promise.resolve(null),
   ]);
   return (
+    <>
+    {/* The library table spans the whole window (asked for 1 Dec 2026). */}
+    <WidePage full />
     <SongGallery
       songs={songs}
       pendingScans={pendingScans}
@@ -59,6 +63,7 @@ async function SongLibrary() {
         ) : undefined
       }
     />
+    </>
   );
 }
 
