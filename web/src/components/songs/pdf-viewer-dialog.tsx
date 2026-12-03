@@ -78,8 +78,11 @@ export function PdfSheetPreview({ src, title, fileName }: { src: string; title: 
   );
 }
 
-/** A PDF songsheet's pages, stacked inline, with nothing to tap. `onSettled`: fetched, or it couldn't be. */
-export function PdfSheet({ src, title, onSettled }: { src: string; title: string; onSettled: () => void }) {
+/**
+ * A PDF songsheet's pages, stacked inline, with nothing to tap. `onSettled`: fetched, or it couldn't
+ * be. `zoom`: how far it's magnified (by a transform around it), so pages on screen are drawn finer.
+ */
+export function PdfSheet({ src, title, zoom, onSettled }: { src: string; title: string; zoom?: number; onSettled: () => void }) {
   const { file, error } = usePdfFile(src, title);
   const settled = Boolean(file || error);
   const tell = useRef(onSettled);
@@ -90,7 +93,7 @@ export function PdfSheet({ src, title, onSettled }: { src: string; title: string
     if (settled) tell.current();
   }, [settled]);
   if (error) return <p className="rounded-lg bg-surface p-4 text-sm text-muted">{title}: {error}</p>;
-  return file ? <PdfPages data={file.blob} title={title} inline /> : <InlineLoading />;
+  return file ? <PdfPages data={file.blob} title={title} inline zoom={zoom} /> : <InlineLoading />;
 }
 
 function InlineLoading() {
@@ -164,7 +167,7 @@ async function loadPdfjs() {
 }
 
 /** Every page of the PDF, stacked and fitted to the popup's width; redrawn when that width changes. */
-function PdfPages({ data, title, inline = false, onOpen }: { data: Blob; title: string; inline?: boolean; onOpen?: () => void }) {
+function PdfPages({ data, title, inline = false, zoom = 1, onOpen }: { data: Blob; title: string; inline?: boolean; zoom?: number; onOpen?: () => void }) {
   const box = useRef<HTMLDivElement>(null);
   const [doc, setDoc] = useState<PDFDocumentProxy | null>(null);
   const [crops, setCrops] = useState<Crop[]>([]);
@@ -213,7 +216,7 @@ function PdfPages({ data, title, inline = false, onOpen }: { data: Blob; title: 
       <div ref={box} className="space-y-3">
         {width > 0 &&
           Array.from({ length: doc.numPages }, (_, i) => {
-            const page = <PdfPage doc={doc} n={i + 1} width={width} crop={crops[i] ?? NO_CROP} label={`${title} songsheet, page ${i + 1} of ${doc.numPages}`} framed />;
+            const page = <PdfPage doc={doc} n={i + 1} width={width} crop={crops[i] ?? NO_CROP} label={`${title} songsheet, page ${i + 1} of ${doc.numPages}`} zoom={zoom} framed />;
             return onOpen ? (
               <button key={i} type="button" onClick={onOpen} className="block w-full cursor-zoom-in" aria-label={`Open ${title} songsheet full size`}>
                 {page}
@@ -256,9 +259,20 @@ async function pageMargins(doc: PDFDocumentProxy, n: number): Promise<Margins | 
 /** Larger canvases than this run phones (iOS especially) out of canvas memory. */
 const MAX_PIXELS = 12_000_000;
 
-function PdfPage({ doc, n, width, crop, label, framed = false }: { doc: PDFDocumentProxy; n: number; width: number; crop: Crop; label: string; framed?: boolean }) {
+function PdfPage({ doc, n, width, crop, label, zoom = 1, framed = false }: { doc: PDFDocumentProxy; n: number; width: number; crop: Crop; label: string; zoom?: number; framed?: boolean }) {
   const canvas = useRef<HTMLCanvasElement>(null);
+  const drawn = useRef(false);
   const [ratio, setRatio] = useState<number | null>(null);
+  // Only pages on screen are drawn finer when zoomed: all of them would run phones out of memory.
+  const [onScreen, setOnScreen] = useState(false);
+  const zoomed = zoom > 1;
+  useEffect(() => {
+    if (!zoomed || !canvas.current) return;
+    const observer = new IntersectionObserver((entries) => setOnScreen(entries[entries.length - 1]!.isIntersecting));
+    observer.observe(canvas.current);
+    return () => observer.disconnect();
+  }, [zoomed]);
+  const detail = onScreen ? zoom : 1;
 
   useEffect(() => {
     let task: RenderTask | null = null;
@@ -273,13 +287,26 @@ function PdfPage({ doc, n, width, crop, label, framed = false }: { doc: PDFDocum
       setRatio(shownW / shownH);
       const fit = width / shownW;
       const dpr = Math.min(window.devicePixelRatio || 1, 3);
-      const scale = fit * Math.min(dpr, Math.sqrt(MAX_PIXELS / (shownW * fit * shownH * fit)));
+      const scale = fit * Math.min(dpr * detail, Math.sqrt(MAX_PIXELS / (shownW * fit * shownH * fit)));
       const viewport = page.getViewport({ scale, offsetX: -crop.x * base.width * scale, offsetY: -crop.y * base.height * scale });
-      const el = canvas.current;
+      // Redrawn off screen and then swapped in, so the page doesn't blink white.
+      const shown = canvas.current;
+      const el = drawn.current ? document.createElement("canvas") : shown;
       el.width = Math.floor(shownW * scale);
       el.height = Math.floor(shownH * scale);
       task = page.render({ canvas: el, viewport });
-      await task.promise;
+      try {
+        await task.promise;
+        if (cancelled) return;
+        if (el !== shown) {
+          shown.width = el.width;
+          shown.height = el.height;
+          shown.getContext("2d")?.drawImage(el, 0, 0);
+        }
+        drawn.current = true;
+      } finally {
+        if (el !== shown) el.width = el.height = 0;
+      }
     })().catch((e) => {
       if (!cancelled && (e as { name?: string })?.name !== "RenderingCancelledException") console.error(`PDF viewer, page ${n}:`, e);
     });
@@ -287,7 +314,7 @@ function PdfPage({ doc, n, width, crop, label, framed = false }: { doc: PDFDocum
       cancelled = true;
       task?.cancel();
     };
-  }, [doc, n, width, crop]);
+  }, [doc, n, width, crop, detail]);
 
   return (
     <canvas

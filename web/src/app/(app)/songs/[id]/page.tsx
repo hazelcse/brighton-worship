@@ -42,7 +42,7 @@ async function SongView({ params, searchParams }: Params) {
 
       <header className="space-y-1">
         <div className="flex items-start justify-between gap-3">
-          <h1 className="font-display text-xl font-semibold leading-tight sm:text-2xl">
+          <h1 className="min-w-0 break-words font-display text-xl font-semibold leading-tight sm:text-2xl">
             {song.title}
             {(canEdit || canEditLinks) && !editing && (
               <Link
@@ -119,8 +119,9 @@ async function SongView({ params, searchParams }: Params) {
 
       {/* Phones: the sheet, Details, then the Songsheet card and delete. From 1024px (since 2 Dec 2026):
           the sheet on the left (3 parts, both rows), Details above the rest on the right (2 parts).
-          With no sheet: Details on the left (both rows), the rest on the right. */}
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] lg:grid-rows-[auto_1fr]">
+          With no sheet: Details on the left (both rows), the rest on the right.
+          grid-cols-1: a long file name or link mustn't widen the phone's column past the screen. */}
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] lg:grid-rows-[auto_1fr]">
         {hasPreview && (
           <div className="lg:col-start-1 lg:row-span-2 lg:row-start-1">
             <SongsheetPreview
@@ -149,7 +150,7 @@ async function SongView({ params, searchParams }: Params) {
             />
           ) : (
             // One line each ("Type  Worship"); sequence, themes, links and notes keep their label above.
-            <dl className="space-y-2 text-xs">
+            <dl className="space-y-2 text-xs [overflow-wrap:anywhere]">
               <ReadOnly
                 label="Type"
                 value={song.type ? SONG_TYPE_LABEL[song.type] + (song.type_is_estimate ? " (estimated)" : "") : null}

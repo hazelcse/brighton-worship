@@ -34,7 +34,7 @@ export function DeleteSongButton({ songId, title }: { songId: string; title: str
         onClick={(e) => e.target === ref.current && !pending && ref.current?.close()}
       >
         <div className="space-y-4 p-6">
-          <h2 id="confirm-delete-song" className="text-lg font-semibold">
+          <h2 id="confirm-delete-song" className="break-words text-lg font-semibold">
             Delete “{title}”?
           </h2>
           <p className="text-sm text-muted">

@@ -5,6 +5,7 @@ import { previewSession, type SessionPreview } from "@/app/(app)/sessions/action
 import { BottomSheet } from "@/components/sessions/bottom-sheet";
 import { sessionSheetSrc, sessionSheets } from "@/components/sessions/plan-editor";
 import { SequenceLines } from "@/components/sessions/simple-plan";
+import { usePinchZoom } from "@/components/sessions/use-pinch-zoom";
 import { PdfSheet } from "@/components/songs/pdf-viewer-dialog";
 import { keyLabel, type PlanItem } from "@/lib/session-plan";
 
@@ -15,7 +16,7 @@ const LINE = 18;
 
 /**
  * Presentation mode: every song's songsheet, in order, as one long scroll filling the screen. Phones:
- * a sheet at the bottom (dragged like the song bank's) shows the sequence of the song on screen.
+ * the songsheets pinch-zoom on their own, and a sheet at the bottom (dragged like the song bank's) shows the sequence of the song on screen.
  * From 640px: the songsheets take the left half, and every song's sequence is in the middle of the
  * right half, greyed out but for the one on screen, which is a little bigger.
  */
@@ -73,6 +74,8 @@ function Slides({ planId, session }: { planId: string; session: SessionPreview }
   const [collapsed, setCollapsed] = useState(false);
   const [at, setAt] = useState(0);
   const scroller = useRef<HTMLDivElement>(null);
+  const pages = useRef<HTMLDivElement>(null);
+  const zoom = usePinchZoom(scroller, pages);
   const sequence = useRef<HTMLDivElement>(null);
   // The sequence only closes when it's dragged down past its first line.
   const firstLine = () => {
@@ -126,7 +129,7 @@ function Slides({ planId, session }: { planId: string; session: SessionPreview }
     <div className="flex min-h-0 flex-1">
       <div ref={scroller} onScroll={locate} className="min-w-0 flex-1 overflow-y-auto overscroll-contain sm:w-1/2 sm:flex-none">
         <div>
-          <div className="space-y-3 p-2 sm:p-4">
+          <div ref={pages} className="space-y-3 p-2 max-sm:touch-pan-x max-sm:touch-pan-y sm:p-4">
             {songs.map((item, i) => {
               const own = sheets.filter((s) => s.item.id === item.id);
               return (
@@ -145,6 +148,7 @@ function Slides({ planId, session }: { planId: string; session: SessionPreview }
                         key={s.to ? "to" : "from"}
                         src={sessionSheetSrc(planId, s)}
                         title={`${item.title || "Songsheet"}${s.label ? ` (${s.label})` : ""}`}
+                        zoom={zoom}
                         onSettled={() => setSettled((v) => Math.max(v, order + 1))}
                       />
                     ) : (
