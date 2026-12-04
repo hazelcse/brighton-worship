@@ -8,7 +8,7 @@ import { SequenceView } from "@/components/sessions/sequence-builder";
 import { SequenceText } from "@/components/sessions/sequence-text";
 import { SheetUploadDialog } from "@/components/sessions/sheet-upload-dialog";
 import { PdfViewerDialog } from "@/components/songs/pdf-viewer-dialog";
-import { MAJOR_KEYS, SONG_TYPE_LABEL, keyLabel, majorKey, ownSheetKeys, ownSheetShownKey, sheetKeyMismatch, stepsFrom, type PlanItem, type PlanLink, type PlanSection, type SongType } from "@/lib/session-plan";
+import { MAJOR_KEYS, SONG_TYPE_LABEL, keyLabel, leadKey, leadOf, majorKey, ownSheetKeys, ownSheetShownKey, sheetKeyMismatch, stepsFrom, type PlanItem, type PlanLink, type PlanSection, type SongType } from "@/lib/session-plan";
 
 const input =
   "h-9 w-full rounded-lg border border-border bg-surface px-3 text-sm outline-none focus:border-accent focus:ring-2 focus:ring-accent/20";
@@ -662,9 +662,19 @@ function KeyField({ item, api, className }: { item: PlanItem; api: EditorApi; cl
 }
 
 function LeadSelect({ item, api, id, className = input }: { item: PlanItem; api: EditorApi; id: string; className?: string }) {
-  const known = !item.lead_id || api.singers.some((s) => s.id === item.lead_id);
+  const value = leadKey(item);
+  const known = !value || api.singers.some((s) => s.id === value);
   return (
-    <select id={id} value={item.lead_id ?? ""} onChange={(e) => api.updateItem(item.id, { lead_id: e.target.value || null })} className={className}>
+    <select
+      id={id}
+      value={value ?? ""}
+      // A personal session's singers are names ("name:Anna"), a rostered one's team members.
+      onChange={(e) => {
+        const v = e.target.value;
+        api.updateItem(item.id, v.startsWith("name:") ? { lead_id: null, lead_name: v.slice(5) } : { lead_id: v || null, lead_name: null });
+      }}
+      className={className}
+    >
       <option value="">—</option>
       {api.singers.map((s) => (
         <option key={s.id} value={s.id}>
@@ -672,7 +682,7 @@ function LeadSelect({ item, api, id, className = input }: { item: PlanItem; api:
           {s.role === "vocalist" ? " (vocalist)" : ""}
         </option>
       ))}
-      {!known && <option value={item.lead_id!}>Not on this session any more</option>}
+      {!known && <option value={value!}>{item.lead_name ? `${item.lead_name} (not in the band any more)` : "Not on this session any more"}</option>}
     </select>
   );
 }
@@ -1212,7 +1222,7 @@ function ItemRow({ item, api, drag }: { item: PlanItem; api: EditorApi; drag: Dr
     );
   }
 
-  const lead = item.lead_id ? api.singers.find((s) => s.id === item.lead_id)?.name : null;
+  const lead = leadOf(item, (id) => api.singers.find((s) => s.id === id)?.name);
   const toggle = () => {
     // The finger lifting after a hold isn't a tap.
     if (pressed.current) {

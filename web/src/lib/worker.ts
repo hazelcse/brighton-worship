@@ -1,5 +1,12 @@
 import "server-only";
 
+/**
+ * The transposer's version, part of every stored transposed copy's path. Raise it after changing how
+ * the worker transposes, so copies made by the old code are remade when next opened. Deploy the
+ * worker first: a copy made before then would be stored under the new version with the old result.
+ */
+export const TRANSPOSER_REV = "r2";
+
 /** Calls the songsheet worker (worker/), which stores, converts and scans songsheets. */
 export async function workerFetch<T>(path: string, init: RequestInit = {}, timeoutMs = 90_000): Promise<T> {
   const url = process.env.WORKER_URL;

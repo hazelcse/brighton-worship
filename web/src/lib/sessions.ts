@@ -415,6 +415,7 @@ export function normalisePlan(raw: unknown): PlanSection[] {
       kind: i.kind,
       song_id: i.song_id ?? null,
       lead_id: i.lead_id ?? null,
+      lead_name: i.lead_name ?? null,
       title: i.title ?? "",
       type: (i.type as SongType | null) ?? null,
       bpm: i.bpm === null || i.bpm === undefined || i.bpm === "" ? null : Number(i.bpm),
@@ -446,7 +447,7 @@ export async function loadWorkbench(id: string, userId: string, { withRevision =
   const { data: s } = await db
     .from("worship_sessions")
     .select(
-      "id, date, service, service_name, owner_id, personal_band, roster_session_id, status, locked_by, locked_at, updated_at, updated_by, links, draft_plan, draft_links, draft_updated_at, draft_updated_by, worship_session_sections(id, name, position, worship_session_items(id, position, kind, song_id, lead_id, title, type, bpm, key, transpose_to, artist, sequence, custom_elements, links, notes, sheet))",
+      "id, date, service, service_name, owner_id, personal_band, roster_session_id, status, locked_by, locked_at, updated_at, updated_by, links, draft_plan, draft_links, draft_updated_at, draft_updated_by, worship_session_sections(id, name, position, worship_session_items(id, position, kind, song_id, lead_id, lead_name, title, type, bpm, key, transpose_to, artist, sequence, custom_elements, links, notes, sheet))",
     )
     .eq("id", id)
     .maybeSingle();
@@ -1282,7 +1283,7 @@ export async function loadServiceDetail(viewerId: string, team: Team, sessionId:
     const { data: ws } = await db
       .from("worship_sessions")
       .select(
-        "id, worship_session_sections(id, name, position, worship_session_items(id, position, kind, song_id, lead_id, title, type, bpm, key, transpose_to, artist, sequence, custom_elements, links, notes, sheet))",
+        "id, worship_session_sections(id, name, position, worship_session_items(id, position, kind, song_id, lead_id, lead_name, title, type, bpm, key, transpose_to, artist, sequence, custom_elements, links, notes, sheet))",
       )
       .eq("roster_session_id", worship.session.rosterSessionId)
       .eq("status", "published")

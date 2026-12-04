@@ -28,6 +28,7 @@ import {
 } from "@/lib/session-plan";
 import type { OwnSet } from "@/lib/own-set";
 import { ownSetOf } from "@/lib/session-sets";
+import { cleanPersonalBand } from "@/lib/personal-session";
 import { readSheetKey, storeSessionSheet, sweepSessionUploads } from "@/lib/session-uploads";
 
 const WL = "worship leader";
@@ -270,6 +271,7 @@ function cleanPlan(raw: unknown): PlanSection[] {
           kind: i.kind === "transition" ? "transition" : "song",
           song_id: i.song_id ? id(i.song_id) : null,
           lead_id: i.lead_id ? id(i.lead_id) : null,
+          lead_name: str(i.lead_name, 80) || null,
           title: str(i.title, 200),
           type: TYPES.includes(i.type as SongType) ? (i.type as SongType) : null,
           bpm: bpm !== null && Number.isFinite(bpm) && bpm > 0 && bpm < 400 ? Math.round(bpm * 10) / 10 : null,
@@ -295,7 +297,7 @@ function cleanPlan(raw: unknown): PlanSection[] {
 }
 
 /** Check a plan from the browser against the library and the band, dropping what no longer fits. */
-async function tidyPlan(row: { roster_session_id: string | null }, rawPlan: unknown): Promise<PlanSection[]> {
+async function tidyPlan(row: { id: string; roster_session_id: string | null; owner_id: string | null }, rawPlan: unknown): Promise<PlanSection[]> {
   const plan = cleanPlan(rawPlan);
   const db = createAdminClient();
   // Song bank links that went missing (song deleted) are dropped rather than failing the save.
@@ -305,7 +307,17 @@ async function tidyPlan(row: { roster_session_id: string | null }, rawPlan: unkn
     const known = new Set((data ?? []).map((s) => s.id));
     for (const s of plan) for (const i of s.items) if (i.song_id && !known.has(i.song_id)) i.song_id = null;
   }
-  // A song is led by one of the session's worship leaders or vocalists.
+  // A song is led by one of the session's worship leaders or vocalists: on a personal session, one of
+  // the names typed into its band.
+  if (row.owner_id) {
+    const { data } = await db.from("worship_sessions").select("personal_band").eq("id", row.id).maybeSingle();
+    const names = new Set(cleanPersonalBand(data?.personal_band).filter((m) => m.role === WL || m.role === "vocalist").map((m) => m.name));
+    for (const s of plan)
+      for (const i of s.items) {
+        i.lead_id = null;
+        if (i.lead_name && (i.kind !== "song" || !names.has(i.lead_name))) i.lead_name = null;
+      }
+  } else for (const s of plan) for (const i of s.items) i.lead_name = null;
   if (plan.some((s) => s.items.some((i) => i.lead_id))) {
     const { data } = row.roster_session_id
       ? await db.from("roster_assignments").select("member_id").eq("session_id", row.roster_session_id).in("role", [WL, "vocalist"])
@@ -320,7 +332,7 @@ async function tidyPlan(row: { roster_session_id: string | null }, rawPlan: unkn
 async function publishedPlan(id: string): Promise<PlanSection[]> {
   const { data } = await createAdminClient()
     .from("worship_session_sections")
-    .select("id, name, position, worship_session_items(id, position, kind, song_id, lead_id, title, type, bpm, key, artist, sequence, custom_elements, links, notes, sheet, transpose_to)")
+    .select("id, name, position, worship_session_items(id, position, kind, song_id, lead_id, lead_name, title, type, bpm, key, artist, sequence, custom_elements, links, notes, sheet, transpose_to)")
     .eq("session_id", id);
   return normalisePlan(data ?? []);
 }

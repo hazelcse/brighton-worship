@@ -43,6 +43,8 @@ export type PlanItem = {
   song_id: string | null;
   /** The worship leader or vocalist leading it. Can be set before the song is picked. */
   lead_id: string | null;
+  /** A personal session's lead instead: one of the names typed into its band. */
+  lead_name?: string | null;
   title: string;
   type: SongType | null;
   bpm: number | null;
@@ -125,6 +127,13 @@ export const LOCK_RENEW_MS = 30_000;
 export function newId(): string {
   return crypto.randomUUID();
 }
+
+/** Who leads it, as the lead picker's value: a profile id, or "name:Anna" for a personal session's. */
+export const leadKey = (i: Pick<PlanItem, "lead_id" | "lead_name">) => (i.lead_name ? `name:${i.lead_name}` : i.lead_id);
+
+/** The lead's name: a personal session's as typed, or a team member's looked up. */
+export const leadOf = (i: Pick<PlanItem, "lead_id" | "lead_name"> | null | undefined, lookup: (id: string) => string | null | undefined) =>
+  i?.lead_name || (i?.lead_id ? (lookup(i.lead_id) ?? null) : null);
 
 export function blankSong(): PlanItem {
   return {

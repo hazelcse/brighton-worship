@@ -233,7 +233,7 @@ export function SimplePlan({
                   key={item.id}
                   item={item}
                   n={s.items.slice(0, i + 1).filter((x) => x.kind === "song").length}
-                  lead={leadName(item.lead_id)}
+                  lead={item.lead_name || leadName(item.lead_id)}
                   highlight={highlight}
                 />
               ),

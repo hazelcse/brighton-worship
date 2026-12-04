@@ -2,7 +2,7 @@ import "server-only";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { cleanSheet, majorKey, ownSheetKeys, semitonesBetween, sheetIntervals } from "@/lib/session-plan";
 import { loadSessionSheet } from "@/lib/session-uploads";
-import { workerFetch } from "@/lib/worker";
+import { TRANSPOSER_REV, workerFetch } from "@/lib/worker";
 
 /**
  * The songsheets of a published session: each library song's sheet in the key the session plays
@@ -71,8 +71,9 @@ export async function songsheetInKey(songId: string, key: string | null): Promis
     return { pdf: data, fileName: (v.file_name as string).replace(/\.docx?$/i, ".pdf") };
   }
 
+  const path = `transposed/${v.file_sha256}/${TRANSPOSER_REV}/${target.replace("#", "sharp")}.pdf`;
   const { data: cached } = await db.from("transposed_songsheets").select("path, file_name").eq("version_id", v.id).eq("key", target).maybeSingle();
-  if (cached) {
+  if (cached?.path === path) {
     const { data } = await store.download(cached.path);
     if (data) return { pdf: data, fileName: cached.file_name };
   }
@@ -81,10 +82,13 @@ export async function songsheetInKey(songId: string, key: string | null): Promis
   body.append("target_key", target);
   body.append("format", "pdf");
   const made = await workerPdf(`/transpose/song/${songId}`, body);
-  const path = `transposed/${v.file_sha256}/${target.replace("#", "sharp")}.pdf`;
   const fileName = made.fileName ?? (v.file_name as string).replace(/\.docx?$/i, ` (${target}).pdf`);
   const { error } = await store.upload(path, made.bytes, { contentType: "application/pdf", upsert: true });
-  if (!error) await db.from("transposed_songsheets").upsert({ version_id: v.id, key: target, path, file_name: fileName });
+  if (!error) {
+    await db.from("transposed_songsheets").upsert({ version_id: v.id, key: target, path, file_name: fileName });
+    // A copy made by an older transposer: nothing points at it now.
+    if (cached && cached.path !== path) await store.remove([cached.path]);
+  }
   return { pdf: new Blob([made.bytes], { type: "application/pdf" }), fileName };
 }
 

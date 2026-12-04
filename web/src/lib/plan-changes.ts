@@ -1,4 +1,4 @@
-import { PART_ROLES, keyLabel, type PlanItem, type PlanLink, type PlanSection, type SeqStep } from "@/lib/session-plan";
+import { PART_ROLES, keyLabel, leadKey, type PlanItem, type PlanLink, type PlanSection, type SeqStep } from "@/lib/session-plan";
 
 /** The whole session's links added, removed or renamed, as sentences for the band (matched by address). */
 export function describeLinkChanges(before: PlanLink[], after: PlanLink[]): string[] {
@@ -155,8 +155,8 @@ function songChanges(a: PlanItem, b: PlanItem, song: string, names: (id: string)
     else out.push(`${title} no longer changes key`);
   }
   if ((a.bpm ?? null) !== (b.bpm ?? null) && b.bpm) out.push(`${cap(song)} is now at ${b.bpm} bpm`);
-  if (a.lead_id !== b.lead_id) {
-    const who = b.lead_id ? names(b.lead_id) : null;
+  if (leadKey(a) !== leadKey(b)) {
+    const who = b.lead_name || (b.lead_id ? names(b.lead_id) : null);
     out.push(who ? `${who} is now leading ${song}` : `Nobody is set to lead ${song} now`);
   }
   out.push(...sequenceChanges(a.sequence, b.sequence, song));

@@ -427,6 +427,7 @@ the foot strip is just the name. Opened: no date line, status badge or Publish; 
 untitled) is tapped and typed into in place, with no line, box or highlight, just the text cursor at the end (Enter or tapping away saves, Esc doesn't).
 Where the Band toggle would be: "No band" (muted) and a 32px +, or the same toggle with a 32px pencil
 112px from the left; both open the **Band** dialog (448px): a text box per part, + beside the last for another, ✕, Save.
+A song's lead vox dropdown lists the names typed in as Worship Leader and Vocalist (any name, no account needed; added 4 Dec 2026). If a chosen name is later taken out of the band, the dropdown shows "Name (not in the band any more)".
 
 **`/sessions/[id]` (workbench / session builder)**: **wider than the nav**, the same width as the
 roster editor (`<WidePage />`: max (window + 992px) ÷ 2). Two columns from 1024px: the plan on the left and a

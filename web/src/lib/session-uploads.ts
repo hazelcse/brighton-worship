@@ -2,7 +2,7 @@ import "server-only";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { cleanSheet, majorKey, semitonesBetween, sheetIntervals, type SheetScan, type SongType, type UploadedSheet } from "@/lib/session-plan";
 import { purgeOwnSets } from "@/lib/session-sets";
-import { workerFetch, workerFile } from "@/lib/worker";
+import { TRANSPOSER_REV, workerFetch, workerFile } from "@/lib/worker";
 
 /**
  * Songsheets a worship leader attaches to one session's song themselves (PDF or .docx), instead of
@@ -120,14 +120,15 @@ const DOCX_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingm
 /**
  * An attached songsheet as a PDF, or null if it's gone. For a Word sheet with its original kept,
  * `key` (the song's key) other than the key it's written in gives it transposed to that key: made
- * by the worker the first time and kept next to it (<sheet id>.<key>.pdf). Throws with a message
+ * by the worker the first time and kept next to it (<sheet id>.<key>.<transposer version>.pdf). Throws with a message
  * fit to show if transposing fails.
  */
 export async function loadSessionSheet(sessionId: string, sheet: UploadedSheet, key: string | null = null): Promise<Blob | null> {
   const store = createAdminClient().storage.from(BUCKET);
   const target = majorKey(key);
   if (sheet.transposable && sheet.key && target && target !== majorKey(sheet.key)) {
-    const path = `${folder(sessionId)}/${sheet.id}.${target.replace("#", "sharp")}.pdf`;
+    const stem = `${sheet.id}.${target.replace("#", "sharp")}`;
+    const path = `${folder(sessionId)}/${stem}.${TRANSPOSER_REV}.pdf`;
     const { data: cached } = await store.download(path);
     if (cached) return cached;
     const { data: original } = await store.download(`${folder(sessionId)}/${sheet.id}.docx`);
@@ -138,7 +139,13 @@ export async function loadSessionSheet(sessionId: string, sheet: UploadedSheet, 
       body.append("target_key", target);
       body.append("format", "pdf");
       const bytes = await workerFile("/transpose/upload", body, "The transposer couldn't transpose this songsheet.");
-      await store.upload(path, bytes, { contentType: "application/pdf", upsert: true });
+      const { error } = await store.upload(path, bytes, { contentType: "application/pdf", upsert: true });
+      if (!error) {
+        // Copies in this key made by an older transposer (<stem>.pdf, <stem>.<old rev>.pdf).
+        const { data: files } = await store.list(folder(sessionId), { search: stem, limit: 100 });
+        const old = (files ?? []).map((f) => `${folder(sessionId)}/${f.name}`).filter((f) => f !== path && f.startsWith(`${folder(sessionId)}/${stem}.`));
+        if (old.length) await store.remove(old);
+      }
       return new Blob([bytes], { type: "application/pdf" });
     }
   }
@@ -179,7 +186,7 @@ export async function sweepSessionUploads(sessionId: string): Promise<void> {
     }
     const cutoff = Date.now() - GRACE_MS;
     const stale = files
-      // <sheet id>.pdf, its original <sheet id>.docx and transposed copies <sheet id>.<key>.pdf.
+      // <sheet id>.pdf, its original <sheet id>.docx and transposed copies <sheet id>.<key>[.<rev>].pdf.
       .filter((f) => !used.has(f.name.split(".")[0]))
       .filter((f) => !f.created_at || new Date(f.created_at).getTime() < cutoff)
       .map((f) => `${folder(sessionId)}/${f.name}`);

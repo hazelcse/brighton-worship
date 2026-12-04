@@ -7,7 +7,7 @@ import { sessionSheetSrc, sessionSheets } from "@/components/sessions/plan-edito
 import { SequenceLines } from "@/components/sessions/simple-plan";
 import { usePinchZoom } from "@/components/sessions/use-pinch-zoom";
 import { PdfSheet } from "@/components/songs/pdf-viewer-dialog";
-import { keyLabel, type PlanItem } from "@/lib/session-plan";
+import { keyLabel, leadOf, type PlanItem } from "@/lib/session-plan";
 
 /** How far down the part of the screen above the sequence a song has to reach to be the one you're on. */
 const READING_LINE = 0.35;
@@ -413,7 +413,7 @@ function Slides({ planId, session, phone, size, own }: { planId: string; session
 
 function SongTitle({ song, n, names }: { song: PlanItem; n: number; names: Record<string, string> }) {
   const key = keyLabel(song.key, song.transpose_to);
-  const lead = song.lead_id ? names[song.lead_id] : null;
+  const lead = leadOf(song, (id) => names[id]);
   return (
     <p className="font-bold">
       {n}. {song.title || "Song to be chosen"}

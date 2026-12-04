@@ -1,7 +1,7 @@
 import { label, lines } from "@/lib/seq-lines";
 import { noteBlocks } from "@/lib/notes";
 import { noteParts, unbracket } from "@/lib/seq-text";
-import { isLongComment, keyLabel, looseParts, type PlanItem, type PlanLink, type PlanSection, type SeqStep } from "@/lib/session-plan";
+import { isLongComment, keyLabel, leadKey, looseParts, type PlanItem, type PlanLink, type PlanSection, type SeqStep } from "@/lib/session-plan";
 
 /*
  * The simplified view as text, for worship leaders to copy into a message or email: the published
@@ -159,11 +159,11 @@ function sequenceLines(all: SeqStep[], old: SeqStep[] | null): Seg[][] {
 function titleLine(item: PlanItem, n: number, names: Names, was: PlanItem | null, marking: boolean): Seg[] {
   const changed = (a: unknown, b: unknown) => marking && JSON.stringify(a ?? null) !== JSON.stringify(b ?? null);
   const key = keyLabel(item.key, item.transpose_to);
-  const lead = names(item.lead_id);
+  const lead = item.lead_name || names(item.lead_id);
   const out: Seg[] = [{ t: `${n}. ` }, { t: item.title || "Song to be chosen", red: changed(was?.title.trim(), item.title.trim()) }];
   if (key) out.push({ t: " (" }, { t: key, red: changed(was && keyLabel(was.key, was.transpose_to), key) }, { t: ")" });
   if (item.bpm) out.push({ t: " - " }, { t: `${item.bpm}bpm`, red: changed(was?.bpm, item.bpm) });
-  if (lead) out.push({ t: " [" }, { t: lead, red: changed(was?.lead_id, item.lead_id) }, { t: "]" });
+  if (lead) out.push({ t: " [" }, { t: lead, red: changed(was && leadKey(was), leadKey(item)) }, { t: "]" });
   return out;
 }
 

@@ -5,7 +5,7 @@ import { FreeText, SlantWords } from "@/components/sessions/slant";
 import { useCopyOnClick } from "@/components/sessions/copy-on-click";
 import type { PlanCopy } from "@/components/sessions/plan-text";
 import { lines } from "@/lib/seq-lines";
-import { PART_ROLES, keyLabel, shortName, type PlanItem, type PlanLink, type PlanSection, type SeqStep } from "@/lib/session-plan";
+import { PART_ROLES, keyLabel, leadOf, shortName, type PlanItem, type PlanLink, type PlanSection, type SeqStep } from "@/lib/session-plan";
 
 /*
  * "Show changes": the session as a run sheet (like the simplified view), with what the last
@@ -262,7 +262,7 @@ function Song({ row, n, leadName }: { row: Row<PlanItem>; n: number; leadName: (
   const title = (i: PlanItem | null) => (i ? i.title.trim() || "Song to be chosen" : null);
   const key = (i: PlanItem | null) => (i ? keyLabel(i.key, i.transpose_to) : null);
   const bpm = (i: PlanItem | null) => (i?.bpm ? `${i.bpm}bpm` : null);
-  const lead = (i: PlanItem | null) => (i?.lead_id ? (leadName(i.lead_id) ?? "Someone") : null);
+  const lead = (i: PlanItem | null) => leadOf(i, (id) => leadName(id) ?? "Someone");
   const whole = row.state !== "same";
   const hasLinks = [...(a?.links ?? []), ...(b?.links ?? [])].some((l) => l.url);
   const hasSequence = (a?.sequence ?? []).length > 0 || (b?.sequence ?? []).length > 0;

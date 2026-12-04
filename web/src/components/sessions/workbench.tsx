@@ -893,13 +893,15 @@ export function Workbench({
     [openIds, select, selectedId, editing],
   );
 
-  /** The session's worship leaders and vocalists. */
+  /** The session's worship leaders and vocalists: on a personal session, the names typed into its band. */
   const singers: Singer[] = useMemo(
     () =>
-      initial.band
+      (initial.personal ? initial.personal.band.map((m) => ({ ...m, id: `name:${m.name}` })) : initial.band)
         .filter((m) => m.role === "worship leader" || m.role === "vocalist")
-        .map((m) => ({ id: m.id, name: m.name, role: m.role })),
-    [initial.band],
+        .map((m) => ({ id: m.id, name: m.name, role: m.role }))
+        // The same name typed in twice is one choice.
+        .filter((m, i, all) => all.findIndex((x) => x.id === m.id) === i),
+    [initial.band, initial.personal],
   );
 
 
