@@ -1,6 +1,6 @@
 import { ServiceCard } from "@/components/sessions/service-card";
 import { STICKY_DAY_PAGE } from "@/components/sessions/sticky-day";
-import { addDays, formatDate, weekday } from "@/lib/roster";
+import { formatDate } from "@/lib/roster";
 import { loadTeamServices } from "@/lib/sessions";
 import type { Team } from "@/lib/teams";
 
@@ -26,16 +26,11 @@ export async function TeamServices({
   detailBase?: string;
 }) {
   const services = await loadTeamServices(userId, team, SERVICE_DAYS);
-  // Media teams: one section per week (Monday to Sunday), two cards per row, so a week's PnP and
-  // Sunday service sit side by side and the next week starts a new row. Worship: one per date.
-  const byWeek = team.kind === "media";
-  const keyOf = (d: string) => (byWeek ? addDays(d, -((weekday(d) + 6) % 7)) : d);
+  // One section per date, media and worship alike (media's "Week 3 of November" sections went,
+  // owner's request, 4 Dec 2026).
   const groups = new Map<string, typeof services>();
-  for (const s of services) groups.set(keyOf(s.date), [...(groups.get(keyOf(s.date)) ?? []), s]);
-  const day = (d: string) => formatDate(d, { weekday: "long", day: "numeric", month: "long" });
-  // "Week 3 of November": the week's Monday is that month's 3rd Monday.
-  const heading = (d: string) =>
-    byWeek ? `Week ${Math.ceil(Number(d.slice(8, 10)) / 7)} of ${formatDate(d, { month: "long" })}` : day(d);
+  for (const s of services) groups.set(s.date, [...(groups.get(s.date) ?? []), s]);
+  const heading = (d: string) => formatDate(d, { weekday: "long", day: "numeric", month: "long" });
   return (
     <div className="space-y-6">
       <h1 className="font-display text-3xl font-semibold">Services</h1>
@@ -45,7 +40,7 @@ export async function TeamServices({
             <h2 className={`${STICKY_DAY_PAGE} text-sm font-medium text-muted`}>{heading(date)}</h2>
             <div className="grid gap-4 lg:grid-cols-2 lg:items-start">
               {onDay.map((s) => (
-                <ServiceCard key={s.session.rosterSessionId} service={s} showDate={byWeek} ownTeam={{ id: team.id, slug: team.slug, opensPlans, detailBase }} />
+                <ServiceCard key={s.session.rosterSessionId} service={s} showDate={false} ownTeam={{ id: team.id, slug: team.slug, opensPlans, detailBase }} />
               ))}
             </div>
           </section>

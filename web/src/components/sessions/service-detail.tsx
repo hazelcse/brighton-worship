@@ -30,18 +30,20 @@ function SessionPlan({
       {sections.map((sec) => (
         <div key={sec.id}>
           <p className={heading}>{sec.name}</p>
-          <ol className="divide-y divide-border rounded-lg border border-border">
+          {/* No box (owner's request, 4 Dec 2026): the songs listed under the section heading. */}
+          <ol className="space-y-3">
             {sec.items.map((item, i) => {
               const key = keyLabel(item.key, item.transpose_to);
               const lead = item.lead_id ? leads.get(item.lead_id) : null;
               return (
-                <li key={item.id} className="space-y-1.5 px-3 py-2.5">
+                <li key={item.id} className="space-y-1">
                   <p className="flex items-baseline gap-2 text-sm">
                     <span className="w-4 shrink-0 text-right text-xs text-muted">
                       {i + 1}.
                     </span>
                     <span className="min-w-0 flex-1 font-medium">
-                      {item.title}
+                      {/* Titles in capitals (owner's request, 4 Dec 2026). */}
+                      <span className="uppercase">{item.title}</span>
                       {key && (
                         <span className="font-normal text-muted"> — {key}</span>
                       )}
@@ -60,7 +62,7 @@ function SessionPlan({
                   </p>
                   {item.kind === "song" && (
                     <div className="pl-6">
-                      <SequenceView steps={item.sequence ?? []} />
+                      <SequenceView steps={item.sequence ?? []} compact lined />
                     </div>
                   )}
                   {item.notes && (
@@ -189,7 +191,7 @@ export async function ServiceDetail({
             className="overflow-hidden rounded-xl border border-border bg-surface"
           >
             <header
-              className={`bg-background/60 flex flex-wrap items-center justify-between gap-2 px-4 py-3`}
+              className={`bg-border/60 flex flex-wrap items-center justify-between gap-2 px-4 py-3`}
             >
               <div>
                 <p className="text-sm font-semibold">Session</p>

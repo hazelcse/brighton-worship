@@ -4,7 +4,8 @@ import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState, useSyncE
 import { createPortal, flushSync } from "react-dom";
 import { FreeText, SlantWords } from "@/components/sessions/slant";
 import { backspaceAtStart, barIndex, fieldText, insertAtCursor, neighbour, splitAtBar, noteParts, withLoose, withText, type Cursor, type Part } from "@/lib/seq-text";
-import { PART_ROLES, SUGGESTED_ELEMENTS, looseParts, SUGGESTED_TAGS, copySteps, insertElement, isLongComment, partInfo, partsPlayedBy, partTint, stepLabel, type SeqStep } from "@/lib/session-plan";
+import { PART_ROLES, SUGGESTED_ELEMENTS, looseParts, SUGGESTED_TAGS, copySteps, insertElement, isLongComment, partInfo, partsPlayedBy, partTint, phoneName, stepLabel, type SeqStep } from "@/lib/session-plan";
+import { lines } from "@/lib/seq-lines";
 
 // The sequence's steps: small (24px, 12px text), fully rounded, with a very light amber tint.
 // The elements in a sequence: plain 13px text (no pill), on a 28px line.
@@ -289,9 +290,33 @@ const input =
  * typed out: one narrow space either side of a bar, "||" drawn tight, "x2" right after the element.
  * The instrument badges look the same either way.
  */
-export function SequenceView({ steps: all, highlight, compact = false }: { steps: SeqStep[]; highlight?: string | null; compact?: boolean }) {
+/**
+ * lined (the service page, 4 Dec 2026, at the owner's request): broken into lines where the
+ * simplified view breaks them (seq-lines' lines), each line ending in "|" like it does.
+ */
+export function SequenceView({
+  steps: all,
+  highlight,
+  compact = false,
+  lined = false,
+}: {
+  steps: SeqStep[];
+  highlight?: string | null;
+  compact?: boolean;
+  lined?: boolean;
+}) {
   // Loose text (before the first bar, after the last) reads as a note outside the bars.
   const { head, body: steps, tail } = looseParts(all);
+  // The steps that start a new line, and those that end one (lined only).
+  const starts = new Set<string>();
+  const ends = new Set<string>();
+  if (lined) {
+    for (const l of lines(steps)) {
+      if (l[0]) starts.add(l[0].id);
+      const end = l[l.length - 1];
+      if (end) ends.add(end.id);
+    }
+  }
   if (!all.length) return <p className={`${compact ? "text-xs" : "text-sm"} text-muted`}>No sequence yet.</p>;
   const loose = (s: SeqStep) => (
     <li className="text-xs text-muted">
@@ -306,7 +331,7 @@ export function SequenceView({ steps: all, highlight, compact = false }: { steps
   return (
     <ol
       aria-label="Sequence"
-      className={`flex flex-wrap items-baseline ${compact ? "gap-x-1 gap-y-1 text-xs leading-5" : "gap-x-2 gap-y-1.5 leading-6"}`}
+      className={`flex flex-wrap items-baseline ${compact ? `gap-x-1 ${lined ? "gap-y-0" : "gap-y-1"} text-xs leading-5` : "gap-x-2 gap-y-1.5 leading-6"}`}
     >
       {head && loose(head)}
       {steps.map((s, i) => {
@@ -317,7 +342,8 @@ export function SequenceView({ steps: all, highlight, compact = false }: { steps
         const long = Boolean(s.comment) && isLongComment(s.comment);
         return (
           <Fragment key={s.id}>
-            {long && i > 0 && <LineBreak />}
+            {/* (A step after a long comment is on a new line already: the comment takes the whole line.) */}
+            {i > 0 && (long || (starts.has(s.id) && !isLongComment(steps[i - 1]?.comment))) && <LineBreak />}
             {/* A step keeps its bar (and the closing ||) with it when the line wraps. */}
             <li className={`inline-flex min-w-0 max-w-full items-baseline ${compact ? "gap-x-1" : "gap-x-2"}`}>
               {bar(i === 0)}
@@ -328,7 +354,19 @@ export function SequenceView({ steps: all, highlight, compact = false }: { steps
                     <SlantWords text={s.before} />
                   </span>
                 )}
-                <span className={s.free ? (compact ? "" : "text-[13px]") : "font-medium"}>{s.free ? <FreeText text={s.name} /> : s.name}</span>
+                <span className={s.free ? (compact ? "" : "text-[13px]") : "font-medium"}>
+                  {s.free ? (
+                    <FreeText text={s.name} />
+                  ) : lined && phoneName(s.name) !== s.name ? (
+                    // Phones: the short name (V1, PC, C); from 640px the full one.
+                    <>
+                      <span className="sm:hidden">{phoneName(s.name)}</span>
+                      <span className="max-sm:hidden">{s.name}</span>
+                    </>
+                  ) : (
+                    s.name
+                  )}
+                </span>
                 {s.repeat > 1 &&
                   (compact ? (
                     <span className="ml-0.5 font-semibold text-accent">x{s.repeat}</span>
@@ -355,7 +393,7 @@ export function SequenceView({ steps: all, highlight, compact = false }: { steps
                   </span>
                 )}
               </span>
-              {last && !long && bar(true)}
+              {!long && (last ? bar(true) : ends.has(s.id) && bar(false))}
             </li>
             {long && (
               <ReadComment text={s.comment!}>

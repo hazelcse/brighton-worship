@@ -264,6 +264,31 @@ export function looseParts(steps: SeqStep[]): { head: SeqStep | null; body: SeqS
   return { head, body: steps.slice(head ? 1 : 0, tail ? -1 : undefined), tail };
 }
 
+/**
+ * Shorter still, for a sequence on a phone (the service page, 4 Dec 2026, at the owner's request):
+ * Verse 2 -> V2, Pre-Chorus -> PC, Chorus 1 -> C1, Bridge -> B, Instrumental -> Inst.
+ * Anything else (Intro, Turnaround: the owner keeps those whole) stays as it is.
+ */
+const PHONE_NAMES: [RegExp, string][] = [
+  [/^pre[\s-]?chorus/i, "PC"],
+  [/^chorus/i, "C"],
+  [/^verse/i, "V"],
+  [/^bridge/i, "B"],
+  [/^instrumental/i, "Inst"],
+];
+
+export function phoneName(name: string): string {
+  const t = name.trim();
+  for (const [re, short] of PHONE_NAMES) {
+    const m = re.exec(t);
+    if (!m) continue;
+    const rest = t.slice(m[0].length).trim();
+    // A number sticks to it (V3); anything else keeps a space (C (alt)).
+    return !rest ? short : /^\d/.test(rest) ? `${short}${rest}` : `${short} ${rest}`;
+  }
+  return name;
+}
+
 /** Short names for the simplified view: Verse 3 -> V3, Chorus -> C. Anything else stays as it is. */
 const SHORT_NAMES: Record<string, string> = { verse: "V", chorus: "C" };
 

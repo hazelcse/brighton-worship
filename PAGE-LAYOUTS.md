@@ -335,17 +335,16 @@ crew where the band would be.
 **Service cards under a date heading** (root's, observers' and teams' Services, root's and observers' Home; `sticky-day.ts`): the card
 header shows no date, and the date heading sticks to the top of the screen while its cards scroll (under the
 56px nav on desktop and the 56px top bar on the phone's Home; page-coloured, out through the side padding),
-until the next date pushes it off. A media team's week headings stick too, and its cards keep their dates.
+until the next date pushes it off.
 
 **A team's Services** (`/sessions/services` for a worship team's lead, nav **Sessions** › Services;
 `/services` for everyone on a media team, nav **Services**, a dropdown with Services for the lead):
 title "Services" (no subtitle), the same layout and coloured card headers as root's Services above, limited to services the team serves
 at: its standard services (with the other teams serving at them) and its own ad hoc services, linked or
 not. Another team's ad hoc service appears only once it's linked to one of the team's own. Only the
-worship lead's own team's plans open from a card; nothing switches team. On a **media team's** page the sections are
-weeks (Monday to Sunday, headed "Week 3 of November", counted by the Monday: the month's 3rd Monday) instead of dates: a week's services
-sit two to a row from 1024px (e.g. PnP then Sunday service; a third, such as an ad hoc service, wraps
-to the next row), and the next week starts a new section. Below 1024px, one per row.
+worship lead's own team's plans open from a card; nothing switches team. Media and worship teams
+alike (since 4 Dec 2026; media's used to be "Week 3 of November" sections): one section per date,
+headed with the long date (sticky), its services two to a row from 1024px, one per row below.
 
 **A lead's service** (`/services/[id]` for a media lead, `/sessions/services/[id]` for a worship
 lead; `[id]` is their own team's session in it): opened by clicking a card on their Services page
@@ -354,8 +353,11 @@ teams serving at it; for an ad hoc service, a 40px broken-chain button top right
 opens a popup (`max-w-md`) to unlink or change the link. With a session (a worship team serves at it): the **wide** page
 (`<WidePage />`), two columns from 1024px (2 : 3, 24px apart): on the left a one card per team (its name, "(your team)" in a plain header (no service
 colour, and no date or service name: the page heading has them), then its band or crew; no songs); on the right a **Session** card (plain header,
-"Open plan" for the worship lead's own team) with each section's songs: number, title, key, "Led by",
-and the sequence under it. Below 1024px the columns stack. With no session (e.g. an ad hoc service
+"Open plan" for the worship lead's own team) with each section's songs, no box or row dividers
+(12px apart, since 4 Dec 2026): number, title (in capitals), key, "Led by", and the sequence under it in the
+compact 12px `SequenceView`, broken into lines where the simplified view breaks them (`lined`, each
+line ending in "|"). On phones (below 640px) the elements use short names (`phoneName`: V1, PC, C,
+B, Inst; others, Turnaround included, as written). Below 1024px the columns stack. With no session (e.g. an ad hoc service
 needing only a crew): the 672px column (`mx-auto max-w-2xl`), the team cards only.
 
 **Projection** (`/projection`, everyone on a media team: nav **Projection** for members, **Services** ›

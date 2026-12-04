@@ -119,11 +119,17 @@ function term(raw: string): Term | null {
   return { q, qTight, digits, pyTight: tight(pinyinQuery(q)), stems: digits ? [] : stemWords(q) };
 }
 
-/** Where one search term matches a song: 0 title, 1 artist, 2 lyrics, 3 BPM, -1 nowhere. */
+/**
+ * Where one search term matches a song: the title (0 exactly it, 0.1 starting with it, 0.2 elsewhere
+ * in it, 0.3 only a variant of its words), 1 artist, 2 lyrics, 3 BPM, -1 nowhere.
+ */
 function termRank(ix: Entry, bpm: number | null, t: Term) {
   // A Chinese title typed in pinyin counts as a title match.
-  if (ix.title.includes(t.q) || ix.titleTight.includes(t.qTight) || (!!ix.pinyin && !!t.pyTight && ix.pinyinTight.includes(t.pyTight))) return 0;
-  if (hasVariants(ix.titleStems, t.stems)) return 0;
+  const py = !!ix.pinyin && !!t.pyTight;
+  if (ix.title === t.q || ix.titleTight === t.qTight || (py && ix.pinyinTight === t.pyTight)) return 0;
+  if (ix.title.startsWith(t.q) || ix.titleTight.startsWith(t.qTight) || (py && ix.pinyinTight.startsWith(t.pyTight))) return 0.1;
+  if (ix.title.includes(t.q) || ix.titleTight.includes(t.qTight) || (py && ix.pinyinTight.includes(t.pyTight))) return 0.2;
+  if (hasVariants(ix.titleStems, t.stems)) return 0.3;
   if (ix.artist.includes(t.q) || (!!ix.artistTight && ix.artistTight.includes(t.qTight))) return 1;
   // A bare number is a BPM, not lyrics: "13" mustn't find a song through "John 6:13".
   if (!t.digits && ix.lyrics.includes(t.q)) return 2;
@@ -134,8 +140,10 @@ function termRank(ix: Entry, bpm: number | null, t: Term) {
 }
 
 /**
- * The songs matching a search, best first: title matches, then artist, then lyrics only, then BPM
- * only (each group keeps the order it came in). Words also find their variants ("glory" finds
+ * The songs matching a search, best first: titles that are the search ("Praise"), then titles
+ * starting with it ("Praise You Anywhere"), then titles with it elsewhere ("Everyone Praise"), then
+ * titles with only a variant of its words, then artist, then lyrics only, then BPM only (each group
+ * keeps the order it came in). Words also find their variants ("glory" finds
  * "glorious", "loving" finds "love"). A number matches BPMs starting with it ("14" finds 140–149),
  * after everything else, so "10" still puts "10,000 Reasons" first; it never matches lyrics
  * (scripture references like "John 6:13" would). Punctuation and spacing don't matter.

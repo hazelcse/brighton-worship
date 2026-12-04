@@ -2,6 +2,91 @@
 
 Rostering, session planning and songsheets for the Brighton worship team.
 
+## Contents
+
+- [What it does](#what-it-does)
+- [Tech stack](#tech-stack)
+- [Documentation](#documentation)
+- [Repo layout](#repo-layout)
+- [Run it locally from scratch](#run-it-locally-from-scratch)
+  - [1. Install the tools (once)](#1-install-the-tools-once)
+  - [2. Start Docker Desktop](#2-start-docker-desktop)
+  - [3. Start Supabase](#3-start-supabase)
+  - [4. Create the env files](#4-create-the-env-files)
+  - [5. Google Drive sync (optional)](#5-google-drive-sync-optional)
+  - [6. Build and start the worker](#6-build-and-start-the-worker)
+  - [7. Install the website and create accounts](#7-install-the-website-and-create-accounts)
+  - [8. Add songsheets (optional)](#8-add-songsheets-optional)
+  - [9. Start the website](#9-start-the-website)
+- [Day to day](#day-to-day)
+- [Troubleshooting](#troubleshooting)
+- [Scripts and checks](#scripts-and-checks)
+- [Songsheet worker](#songsheet-worker)
+- [Roster](#roster)
+- [Team](#team)
+- [Accounts and permissions](#accounts-and-permissions)
+- [Notifications](#notifications)
+  - [Inbox: roster updates](#inbox-roster-updates)
+  - [Home page notices](#home-page-notices)
+  - [Broadcasts](#broadcasts)
+  - [Requests board (Roster page)](#requests-board-roster-page)
+  - [Nav badges](#nav-badges)
+- [Deploying](#deploying)
+  - [Environments: dev, staging, prod](#environments-dev-staging-prod)
+- [Google Drive (songsheet library sync)](#google-drive-songsheet-library-sync)
+
+## What it does
+
+The app serves four teams in two groups (Main and Youth, each with a worship team and a media
+team), plus root, developer and observer accounts that sit above them. See [TEAMS.md](TEAMS.md).
+
+- **Roster**: plan a quarter's services, generate a fair roster with an optimiser (OR-Tools), edit
+  it by hand, publish it. Members confirm "I can serve", ask for cover, swap, and hand over band
+  leader / talkback. Absences (typed in or uploaded as JSON) feed into the generator and the
+  requests board. See [Roster](#roster).
+- **Sessions**: each service's plan (songs, keys, who leads, sequence). Publishing makes a PDF
+  songsheet set in each song's key. Band members get a presentation mode for reading the set on a
+  phone or iPad (pinch zoom, adjustable text size, and their own uploaded copy of the set as a PDF
+  or .docx). Media teams see the worship plans for the services they crew on **Projection**.
+- **Services and tracking**: root and observers see every team's services together; tracking
+  keeps a record of who played and what was sung, importable from the old records spreadsheet
+  (.xlsx or CSV).
+- **Songs**: a library of `.docx` songsheets that the worker scans (title, artist, keys,
+  sections, lyrics), previews, transposes to any key and keeps in sync with a shared Google Drive
+  folder. Search treats traditional and simplified Chinese as the same. See
+  [Songsheet worker](#songsheet-worker) and [SONGSHEET-FORMAT.md](SONGSHEET-FORMAT.md).
+- **Team and permissions**: member gallery, per-team permission groups and overrides modelled on
+  AWS IAM, audit log. See [Accounts and permissions](#accounts-and-permissions).
+- **Notifications**: in-app only (inbox, home page notices, broadcasts, requests board, nav
+  badges). See [Notifications](#notifications).
+- **Settings**: text size and font type, dark mode, which pages are on the phone's bottom bar,
+  email and password, and which team someone on two teams lands on.
+
+## Tech stack
+
+| Part | Built with |
+|---|---|
+| Website (`web/`) | Next.js 16 (App Router, server actions), React 19, TypeScript, Tailwind CSS 4, pdf-lib / pdf.js |
+| Database, logins, file storage | Supabase (Postgres with row-level security, Auth, Storage) |
+| Worker (`worker/`) | Python 3.13, FastAPI, python-docx, LibreOffice (previews), OR-Tools CP-SAT (rosters), Google Drive API; run with `uv`, shipped as a Docker image |
+| Hosting (planned) | Vercel (website), Railway (worker), hosted Supabase |
+
+## Documentation
+
+| File | What's in it |
+|---|---|
+| [documentation/LOCAL.md](documentation/LOCAL.md) | The long, step-by-step version of local setup, for someone new to the tools |
+| `documentation/DEPLOY.md` | Pushing to GitHub and deploying to Supabase, Railway and Vercel (git-ignored: kept on the owner's computer only) |
+| [TEAMS.md](TEAMS.md) | Teams, root, observers, developers, services, people on more than one team |
+| [SONGSHEET-FORMAT.md](SONGSHEET-FORMAT.md) | How English and Chinese songsheets are laid out, and how to convert one |
+| [PAGE-LAYOUTS.md](PAGE-LAYOUTS.md) | How every page is laid out, and what changes on phones |
+| [LAYOUT.md](LAYOUT.md) | Layout measurements the owner chose (checked by `node web/scripts/check-layout.mjs`) |
+| [FONTS.md](FONTS.md) | The fonts the owner chose; read before touching any font |
+| [DESIGN-REFERENCE.md](DESIGN-REFERENCE.md) | The old design and the redesign it's moving towards |
+| [CLAUDE.md](CLAUDE.md) | Rules for AI assistants working in this repo |
+
+## Repo layout
+
 ```
 worship/
 ├── web/                      Next.js 16 app (UI, server actions, permission checks)
@@ -296,6 +381,32 @@ npx supabase db reset
 - **Logging in fails straight after a reset**: `npx supabase db reset` deletes the accounts too;
   run `npm run create-root` again.
 
+## Scripts and checks
+
+Website (`web/`, run with `npm run <name>`):
+
+| Script | What it does |
+|---|---|
+| `dev` / `build` / `start` | Next.js dev server, production build, run the build |
+| `lint` | ESLint |
+| `typecheck` | TypeScript check (`tsc --noEmit`) |
+| `create-root` | Creates the root account from `ROOT_*` in `.env.local` |
+| `create-dev` | Creates the developer account from `DEV_*` |
+| `import-members` | Imports `members.json` into Main Worship (or another team with `TEAM=<slug>`) |
+| `reset-passwords` | Puts every member back on `DEFAULT_MEMBER_PASSWORD` (root and developer accounts are left alone) |
+
+From the `worship` folder, `node web/scripts/check-layout.mjs` checks the owner's layout
+measurements are unchanged (see [LAYOUT.md](LAYOUT.md)).
+
+Worker (`worker/`, run with `uv run ...`):
+
+| Command | What it does |
+|---|---|
+| `uv run pytest` | Tests for the scanner, transposer, Drive sync and roster engine |
+| `uv run python scripts/import_songsheets.py <folder>` | Imports a folder of `.docx` songsheets (skips ones already in the library) |
+| `uv run python scripts/review_songsheets.py ...` | Reviews a folder of songsheets: reports discrepancies and picks one sheet per song |
+| `uv run python scripts/strip_artist_from_titles.py [--apply]` | Takes artist names out of song titles (dry run without `--apply`) |
+
 ## Songsheet worker
 
 Songsheets are **.docx only**, and each song has **one songsheet: its base copy**. Other keys
@@ -337,6 +448,24 @@ measured exactly as Word lays them out.
 Running it, rebuilding it after code changes and importing songsheets are covered in
 [Run it locally from scratch](#run-it-locally-from-scratch). Scanner tests:
 `cd worker && uv run pytest`.
+
+**API** (`worker/src/worship_worker/api.py`). Only the website calls it; every route except
+`/health` needs `Authorization: Bearer <WORKER_TOKEN>`.
+
+| Route | What it does |
+|---|---|
+| `GET /health` | Liveness check |
+| `POST /upload` | Store, scan and add an uploaded songsheet |
+| `POST /versions/{id}/process`, `POST /process-pending` | Scan one songsheet, or every one not scanned yet |
+| `POST /versions/{id}/preview`, `POST /previews/backfill` | Make one preview, or every missing one |
+| `POST /lyrics/backfill`, `POST /themes/backfill` | Fill in lyrics / themes (from the sheet's "Theme:" line) for songs scanned before they were kept |
+| `POST /analyze` | Work out an uploaded sheet's key |
+| `POST /transpose/upload`, `POST /transpose/song/{id}` | Transpose an uploaded sheet or a library song |
+| `POST /session-sheet` | Read a worship leader's own songsheet for one session (not added to the library) and return it as a PDF |
+| `POST /docx-to-pdf` | Convert a .docx to PDF (used for people's own uploaded sets) |
+| `POST /rosters/{id}/generate`, `POST /rosters/{id}/evaluate` | Generate a roster, or check a hand-edited one for hard problems |
+| `POST /drive/sync`, `GET /drive/status` | Run a Drive sync, or report its settings and last run |
+| `GET /drive/songs/{id}/duplicates`, `GET /drive/songs/{id}/files/{file}/pdf`, `POST /drive/songs/{id}/keep` | Find duplicate Drive files for a song, preview one, and keep one (the others go to the Drive bin) |
 
 ## Roster
 
@@ -579,7 +708,12 @@ acknowledgement lists here.
 - **Sessions**: plans published for them to see plus their own plans due (the same items as the
   home page notices).
 
-- Create a Supabase project, run `npx supabase link` then `npx supabase db push --remote` (without `--remote` the CLI targets your local database). Full steps: [documentation/DEPLOY.md](documentation/DEPLOY.md).
+## Deploying
+
+The full walkthrough is `documentation/DEPLOY.md` (on the owner's computer; it's git-ignored). In
+short:
+
+- Create a Supabase project, run `npx supabase link` then `npx supabase db push --remote` (without `--remote` the CLI targets your local database).
 - Deploy `web/` to Vercel with the same env vars (service-role key as a secret, never `NEXT_PUBLIC_`).
   Vercel caps each request at 4.5 MB, so the upload dialog sends songsheets one file per request
   and refuses files over 4 MB.

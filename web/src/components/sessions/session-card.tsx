@@ -192,7 +192,8 @@ export function SessionCard({
   const ministry = s.extras.find((x) => x.kind === "ministry_time");
   const body = (
     <>
-      <header className={`${headerTint ?? "bg-background/60"} px-4 py-3`}>
+      {/* Plain headers a shade darker than the old bg-background/60 (owner's request, 4 Dec 2026). */}
+      <header className={`${headerTint ?? "bg-border/60"} px-4 py-3`}>
         {kicker && <p className="text-sm font-semibold">{kicker}</p>}
         {dated && (
           <>

@@ -42,6 +42,9 @@ Decided by the owner on 1 Dec 2026:
 - **Songs and Team tables:** the songs' Type, Themes and BPM cells and the members' Email and
   instruments cells use `text-foreground/90` at 13px, darker and a
   touch bigger than the old `--muted` 12px (owner's request, 1 Dec 2026). Headers and the artist line stay `--muted`.
+- **Plain card headers** (session cards without a service tint, `session-card.tsx`, and the service
+  page's Session card): `bg-border/60` (about `#efede9`), darker than the old `bg-background/60`
+  (owner's request, 4 Dec 2026). Tinted service card headers are unchanged.
 - **Icon style** (`components/team-login.tsx`): single-weight line drawings (stroke 3 on a 100
   grid), round caps and joins, amber, with inner details at 45% opacity. Movement is in ticks
   (`step-end`), not smooth.
