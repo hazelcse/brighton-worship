@@ -287,6 +287,20 @@ export const PART_ROLES: { role: string; label: string; color: string }[] = [
   { role: "drums", label: "Drums", color: "#ad5a7f" },
 ];
 
+/** The colour of a pill naming more than one instrument. */
+const MULTI_PART_COLOR = "#a8741a";
+const PART_SHORT: Record<string, string> = { "electric guitar": "EG", "acoustic guitar": "AG" };
+
+/** One pill for all a step's instruments ("Keys, AG"), in the instrument's colour or, for several, the shared one. */
+export function partsPill(parts: string[] | undefined): { label: string; color: string } | null {
+  const infos = PART_ROLES.filter((p) => parts?.includes(p.role));
+  if (!infos.length) return null;
+  return {
+    label: infos.map((p) => PART_SHORT[p.role] ?? p.label).join(", "),
+    color: infos.length > 1 ? MULTI_PART_COLOR : infos[0].color,
+  };
+}
+
 export const partInfo = (role: string) => PART_ROLES.find((p) => p.role === role);
 
 /**
@@ -319,6 +333,9 @@ export const roleColor = (role: string) => SINGER_COLORS[role] ?? partInfo(role)
 
 /** An instrument's colour, see-through: the tint behind its cards. */
 export const partTint = (color: string) => `color-mix(in srgb, ${color} var(--part-tint), transparent)`; // 15%, stronger in dark mode (globals.css)
+
+/** An instrument's colour for text on its tint: paler in dark mode (globals.css), to read. */
+export const partInk = (color: string) => `color-mix(in srgb, ${color} var(--part-ink), white)`;
 
 /** A song where the worship leader wants more of one instrument, and the steps where they do. */
 export type PartCue = { title: string; steps: string[] };

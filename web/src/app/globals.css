@@ -25,6 +25,8 @@
   --hl-marked: var(--color-yellow-100);
   /* How strong a part's colour is behind its name or card (partTint in lib/session-plan.ts). */
   --part-tint: 15%;
+  /* How much of a part's colour is in its text on that tint (partInk); the rest is white. */
+  --part-ink: 100%;
 }
 
 @media (max-width: 767.98px) {
@@ -56,6 +58,7 @@
   --hl-declined-ring: oklch(60% 0.2 22);
   --hl-marked: oklch(42% 0.09 105);
   --part-tint: 38%;
+  --part-ink: 55%;
 }
 
 /* Dark mode for the fixed Tailwind colours (tags, chips, status dots, badges, banners): each

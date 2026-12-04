@@ -104,7 +104,7 @@ export function PersonalBand({ planId, band }: { planId: string; band: PersonalB
     </button>
   );
   return (
-    <div className="text-sm">
+    <div className="band text-sm">
       {band.length ? (
         <div className="relative">
           <details className="py-2.5">

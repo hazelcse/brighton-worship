@@ -26,6 +26,8 @@ import {
   type SongType,
   type UploadedSheet,
 } from "@/lib/session-plan";
+import type { OwnSet } from "@/lib/own-set";
+import { ownSetOf } from "@/lib/session-sets";
 import { readSheetKey, storeSessionSheet, sweepSessionUploads } from "@/lib/session-uploads";
 
 const WL = "worship leader";
@@ -58,6 +60,8 @@ export type SessionPreview = {
   sheetKeys: Record<string, string[]>;
   names: Record<string, string>;
   myRole: string | null;
+  /** The viewer's own uploaded copy of the set. */
+  ownSet: OwnSet | null;
 };
 
 /** null: it's gone, or they can't see it. */
@@ -74,6 +78,7 @@ export async function previewSession(id: string): Promise<SessionPreview | null>
     sheetKeys: w.sheetKeys,
     names: Object.fromEntries(w.band.map((m) => [m.id, m.name])),
     myRole: w.myRole,
+    ownSet: await ownSetOf(id, user.id),
   };
 }
 

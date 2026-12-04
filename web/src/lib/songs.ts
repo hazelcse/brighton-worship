@@ -1,5 +1,6 @@
 import "server-only";
 import { pinyin } from "pinyin-pro";
+import { plainYou } from "@/lib/chinese-variants";
 import { cacheLife, cacheTag } from "next/cache";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { CACHE_LIFE, SONGS_TAG } from "@/lib/cache-tags";
@@ -90,7 +91,8 @@ export function openIssues(
  */
 export function titlePinyin(title: string): string {
   if (!/\p{Script=Han}/u.test(title)) return "";
-  return pinyin(title, { toneType: "none", type: "array", nonZh: "consecutive" })
+  // The library reads 祢 as "mi".
+  return pinyin(plainYou(title), { toneType: "none", type: "array", nonZh: "consecutive" })
     .join(" ")
     .toLowerCase()
     .replace(/ü/g, "u")

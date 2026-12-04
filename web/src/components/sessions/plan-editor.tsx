@@ -441,7 +441,7 @@ export function LinkList({ links, onEdit, onRemove }: { links: PlanLink[]; onEdi
   return (
     <ul className="space-y-1">
       {links.map((l, i) => (
-        <li key={i} className="flex items-center gap-2 text-sm">
+        <li key={i} className="flex items-center gap-2 text-xs">
           <span className="shrink-0 text-muted">Link {i + 1}:</span>
           <a href={l.url} target="_blank" rel="noopener noreferrer" title={l.url} className="min-w-0 flex-1 truncate underline underline-offset-2 hover:text-accent">
             {l.label || l.url}

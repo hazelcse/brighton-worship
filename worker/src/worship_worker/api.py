@@ -239,6 +239,18 @@ def session_sheet(file: UploadFile) -> dict:
     }
 
 
+@app.post("/docx-to-pdf", dependencies=[Depends(require_token)])
+def docx_pdf(file: UploadFile) -> Response:
+    """A Word file as a PDF (someone's own edited copy of a session's set): not read or stored."""
+    try:
+        pdf = docx_to_pdf(_read_docx(file))
+    except HTTPException:
+        raise
+    except Exception as e:  # noqa: BLE001
+        raise HTTPException(status_code=500, detail="This file couldn't be turned into a PDF. Try saving it as a PDF and uploading that.") from e
+    return Response(content=pdf, media_type="application/pdf")
+
+
 # ---------------------------------------------------------------------------
 # Rosters
 # ---------------------------------------------------------------------------

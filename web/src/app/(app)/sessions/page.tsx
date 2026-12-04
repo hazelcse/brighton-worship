@@ -260,7 +260,7 @@ async function SessionsView({ searchParams }: { searchParams: Promise<View> }) {
     "border-dashed border-amber-500 hover:border-amber-600 dark:border-[oklch(62%_0.08_70)] dark:hover:border-[oklch(70%_0.09_70)]";
   // The lift the app's other cards (Your Services, Songs, Team) get under the pointer.
   // On the list item, so the ⋮ lifts with its card; above its neighbours while its menu is open.
-  const lift = "relative rounded-xl transition hover:-translate-y-0.5 hover:shadow-md has-[[aria-expanded=true]]:z-20";
+  const lift = "relative rounded-xl transition hover:-translate-y-0.5 hover:shadow-md has-[[aria-expanded=true]]:z-20 has-[[role=status]]:z-20";
   const draftPill = <Pill className="bg-amber-50 text-amber-800 ring-amber-300">Draft</Pill>;
 
   return (

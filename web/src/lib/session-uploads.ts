@@ -1,7 +1,8 @@
 import "server-only";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { cleanSheet, majorKey, semitonesBetween, sheetIntervals, type SheetScan, type SongType, type UploadedSheet } from "@/lib/session-plan";
-import { workerFetch } from "@/lib/worker";
+import { purgeOwnSets } from "@/lib/session-sets";
+import { workerFetch, workerFile } from "@/lib/worker";
 
 /**
  * Songsheets a worship leader attaches to one session's song themselves (PDF or .docx), instead of
@@ -136,31 +137,13 @@ export async function loadSessionSheet(sessionId: string, sheet: UploadedSheet, 
       body.append("from_key", sheet.key);
       body.append("target_key", target);
       body.append("format", "pdf");
-      const bytes = await workerFile("/transpose/upload", body);
+      const bytes = await workerFile("/transpose/upload", body, "The transposer couldn't transpose this songsheet.");
       await store.upload(path, bytes, { contentType: "application/pdf", upsert: true });
       return new Blob([bytes], { type: "application/pdf" });
     }
   }
   const { data } = await store.download(sheetPath(sessionId, sheet.id));
   return data ?? null;
-}
-
-/** A file from the worker (workerFetch is for JSON). */
-async function workerFile(path: string, body: FormData): Promise<ArrayBuffer> {
-  const url = process.env.WORKER_URL;
-  const token = process.env.WORKER_TOKEN;
-  if (!url || !token) throw new Error("The songsheet worker isn't configured.");
-  let res: Response;
-  try {
-    res = await fetch(`${url}${path}`, { method: "POST", body, headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(90_000), cache: "no-store" });
-  } catch {
-    throw new Error("The transposer isn't reachable right now. Please try again in a minute.");
-  }
-  if (!res.ok) {
-    const err = (await res.json().catch(() => null)) as { detail?: string } | null;
-    throw new Error(err?.detail ?? "The transposer couldn't transpose this songsheet.");
-  }
-  return res.arrayBuffer();
 }
 
 /** Every attached songsheet id in a stored plan (tables, a revision, or open edits). */
@@ -222,6 +205,7 @@ export async function purgeExpiredUploads({ force = false }: { force?: boolean }
   if (!force && Date.now() - lastPurge < PURGE_EVERY_MS) return 0;
   lastPurge = Date.now();
   try {
+    await purgeOwnSets();
     const db = createAdminClient();
     const store = db.storage.from(BUCKET);
     const { data: folders } = await store.list("session-uploads", { limit: 1000 });

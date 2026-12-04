@@ -16,6 +16,15 @@ say clearly in your summary which font changed, where and why.
 
 ## Past decisions
 
+- 4 Dec 2026: presentation mode's instrument pills (new, owner's request) are medium, 72% of the sequence's text
+  size around them.
+
+- 4 Dec 2026: a song's link rows in a session ("Link 1: YouTube", editing and viewing) are **12px**
+  (`text-xs`, was 14px), like the sequence and notes around them, at the owner's request.
+
+- 4 Dec 2026: in presentation mode's phone style, the sequence and its song title are still **13px** at
+  first, but − / + buttons now set them from **11 to 33px**. Owner's request. The desktop style is unchanged.
+
 - 3 Dec 2026 (later that day): **Geist and Cormorant** is now the **default** Font type, at the owner's
   request; Spline Sans Mono is the other choice (`data-font="mono"`). The app icon stays Spline Sans Mono.
 

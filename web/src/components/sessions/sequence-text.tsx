@@ -85,7 +85,16 @@ export function parseSequence(text: string, prev: SeqStep[] = []): SeqStep[] {
   const pieces = splitBars(text);
   const body = prev.filter((s) => !s.loose);
   const segs = (pieces.length === 1 ? pieces : pieces.slice(1)).map((p) => p.trim()).filter(Boolean);
-  const steps = segs.map((seg, i) => stepFrom(seg, body[i]));
+  // What each piece was before: matched by name from the start, then from the end, so an element added
+  // (or taken out) in the middle leaves the ids and instruments of those after it alone.
+  const fresh = segs.map((seg) => stepFrom(seg, undefined));
+  const most = Math.min(fresh.length, body.length);
+  let start = 0;
+  while (start < most && fresh[start].name === body[start].name) start++;
+  let end = 0;
+  while (end < most - start && fresh[fresh.length - 1 - end].name === body[body.length - 1 - end].name) end++;
+  const was = (i: number) => (i >= fresh.length - end ? body[i - fresh.length + body.length] : i < body.length - end ? body[i] : undefined);
+  const steps = segs.map((seg, i) => stepFrom(seg, was(i)));
   const head = pieces.length > 1 ? pieces[0].trim() : "";
   return head ? [{ id: newId(), name: head.slice(0, 160), repeat: 1, tags: [], parts: [], free: true, loose: "start" }, ...steps] : steps;
 }
@@ -106,22 +115,38 @@ export function formatSequence(steps: SeqStep[]): string {
 
 /**
  * Type an element in at the cursor: "|| Intro |" to start, "Verse |" after a bar, " | Verse |"
- * after text. Straight after the same element it counts up instead: "Verse x2 |".
+ * after text (using the bar already there, if there is one). Inside an element, it goes after it.
+ * Straight after the same element it counts up instead: "Verse x2 |".
  */
-function typeElement(text: string, at: number, name: string): { text: string; at: number } {
+export function typeElement(text: string, cursor: number, name: string): { text: string; at: number } {
+  let at = stepRanges(text).find(([a, b]) => a < cursor && cursor < b)?.[1] ?? cursor;
+  // Between the two bars of a "||": inside the sequence.
+  if (text[at - 1] === "|" && text[at] === "|") at += text.slice(0, at - 1).trim() ? -1 : 1;
   const before = text.slice(0, at).trimEnd();
   let after = text.slice(at);
   let head: string;
-  if (!before) head = `|| ${name} |`;
-  else if (before.endsWith("|")) {
-    const start = before.lastIndexOf("|", before.length - 2);
-    const last = before.slice(start + 1, before.length - 1).trim();
-    const m = /^(.*?)(?:\s+x(\d+))?$/i.exec(last);
+  if (!before) {
+    head = `|| ${name} |`;
+    // In front of everything: these are the opening bars now.
+    after = after.trimStart().replace(/^\|+/, "");
+  } else {
+    const bar = before.endsWith("|");
+    /** The bar after the cursor, if that's what's next: it closes the new element. */
+    const next = /^\s*(\|+)/.exec(after);
+    const sofar = bar ? before.slice(0, -1) : before;
+    const start = sofar.lastIndexOf("|");
+    const m = /^(.*?)(?:\s+x(\d+))?$/i.exec(sofar.slice(start + 1).trim());
     head =
-      start >= 0 && m && m[1].trim() === name
-        ? `${before.slice(0, start + 1)} ${name} x${Number(m[2] ?? 1) + 1} |`
-        : `${before} ${name} |`;
-  } else head = `${before} | ${name} |`;
+      (bar || next) && start >= 0 && m && m[1].trim() === name
+        ? `${sofar.slice(0, start + 1)} ${name} x${Number(m[2] ?? 1) + 1}`
+        : `${before}${bar ? " " : " | "}${name}`;
+    if (next?.[1].length === 2 && at + next[0].length >= text.trimEnd().length) {
+      // The closing bars: the cursor stays inside them.
+      return { text: `${head} ||${after.slice(next[0].length)}`, at: head.length };
+    }
+    if (next) after = after.slice(next[0].length);
+    head += " |";
+  }
   if (after && !/^\s/.test(after)) after = ` ${after}`;
   return { text: head + after, at: head.length };
 }
@@ -177,6 +202,8 @@ export function SequenceText({
   }
   const area = useRef<HTMLTextAreaElement>(null);
   const caretTo = useRef<number | null>(null);
+  /** The box has been clicked into, so its cursor is somewhere they put it. */
+  const used = useRef(false);
 
   // ---- instruments for a selection -------------------------------------------
   const body = steps.filter((st) => !st.loose);
@@ -268,8 +295,9 @@ export function SequenceText({
 
   const add = (name: string) => {
     const el = area.current;
-    // Not clicked into yet: at the end.
-    const at = el && document.activeElement === el ? el.selectionStart : text.length;
+    // Where the cursor is, or was: clicking a pill can take the focus off the box (Safari, the "Verse ▾"
+    // lists, naming your own). Not clicked into yet: at the end.
+    const at = el && used.current ? Math.min(el.selectionStart, text.length) : text.length;
     const r = typeElement(text, at, name);
     caretTo.current = r.at;
     update(r.text);
@@ -307,6 +335,9 @@ export function SequenceText({
           onChange={(e) => update(e.target.value.replace(/\s*\n\s*/g, " "))}
           onKeyDown={(e) => e.key === "Enter" && e.preventDefault()}
           onSelect={onSelectionMoved}
+          onFocus={() => {
+            used.current = true;
+          }}
           onPointerDown={(e) => {
             touch.current = e.pointerType !== "mouse";
           }}

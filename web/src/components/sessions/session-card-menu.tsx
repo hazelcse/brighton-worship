@@ -2,11 +2,14 @@
 
 import { useEffect, useRef, useState, useTransition } from "react";
 import { deletePersonalSession, leavePersonalSession } from "@/app/(app)/sessions/personal-actions";
+import { previewSession } from "@/app/(app)/sessions/actions";
+import { OwnSetDialog } from "@/components/sessions/own-set-dialog";
 import { Presentation } from "@/components/sessions/presentation";
+import { standardSet } from "@/lib/set-pdf";
 
 /**
  * The ⋮ at a Sessions card's bottom right (phones: top right, its menu opening down). It sits over the card (which is one big link),
- * not in it. Presentation mode; and Delete session, which is only for personal sessions: these are all on a
+ * not in it. Presentation mode; Download set (every songsheet as one PDF); Upload own set; and Delete session, which is only for personal sessions: these are all on a
  * roster, so it's greyed out.
  */
 export function SessionCardMenu({
@@ -22,7 +25,33 @@ export function SessionCardMenu({
 }) {
   const [open, setOpen] = useState(false);
   const [presenting, setPresenting] = useState(false);
+  const [uploading, setUploading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  /** How the set's PDF is coming along, while it's being made. */
+  const [making, setMaking] = useState<string | null>(null);
+  const download = async () => {
+    setOpen(false);
+    if (!planId || making) return;
+    setError(null);
+    setMaking("Making the PDF…");
+    try {
+      const session = await previewSession(planId);
+      if (!session) throw new Error("This session can't be opened any more.");
+      const set = await standardSet(planId, session, (n, of) => setMaking(`Making the PDF… ${n + 1} of ${of}`));
+      if (!set.pages.length) throw new Error("No songsheets in this session yet.");
+      const url = URL.createObjectURL(new Blob([new Uint8Array(await set.save())], { type: "application/pdf" }));
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `${name.replace(/[\\/:*?"<>|]+/g, " ").trim() || "Set"}.pdf`;
+      a.click();
+      // The browser may still be reading it.
+      setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "The set couldn't be downloaded. Try again.");
+    } finally {
+      setMaking(null);
+    }
+  };
   const [deleting, startDelete] = useTransition();
   const remove = () => {
     setOpen(false);
@@ -85,6 +114,21 @@ export function SessionCardMenu({
             </svg>
             Presentation mode
           </button>
+          <button type="button" role="menuitem" disabled={!planId || Boolean(making)} title={planId ? undefined : "Nothing planned yet"} onClick={download} className={item}>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden className="shrink-0">
+              <path d="M12 4v12m0 0-4-4m4 4 4-4M4 16v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" />
+            </svg>
+            Download set
+          </button>
+          <button type="button" role="menuitem" disabled={!planId} title={planId ? undefined : "Nothing planned yet"} onClick={() => {
+              setOpen(false);
+              setUploading(true);
+            }} className={item}>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden className="shrink-0">
+              <path d="M12 16V4m0 0-4 4m4-4 4 4M4 16v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" />
+            </svg>
+            Upload own set
+          </button>
           <button type="button" role="menuitem" disabled={!personal || deleting} onClick={remove} title={personal ? undefined : "Rostered sessions can't be deleted"} className={`${item} text-danger`}>
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden className="shrink-0">
               <path d="M3 6h18M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6M10 11v6M14 11v6" />
@@ -93,11 +137,17 @@ export function SessionCardMenu({
           </button>
         </div>
       )}
+      {making && (
+        <p role="status" className="absolute right-0 top-full z-10 w-56 rounded-lg border border-border bg-surface p-2 text-xs text-muted shadow-lg">
+          {making}
+        </p>
+      )}
       {error && (
         <p role="alert" className="absolute right-0 top-full z-10 w-56 rounded-lg border border-border bg-surface p-2 text-xs text-danger shadow-lg">
           {error}
         </p>
       )}
+      {uploading && planId && <OwnSetDialog planId={planId} name={name} onClose={() => setUploading(false)} />}
       {presenting && planId && <Presentation planId={planId} name={name} onClose={() => setPresenting(false)} />}
     </div>
   );

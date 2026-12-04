@@ -222,7 +222,9 @@ function PdfPages({ data, title, inline = false, zoom = 1, onOpen }: { data: Blo
                 {page}
               </button>
             ) : (
-              <div key={i}>{page}</div>
+              <div key={i} data-pdf-page={i}>
+                {page}
+              </div>
             );
           })}
       </div>

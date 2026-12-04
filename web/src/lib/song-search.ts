@@ -3,6 +3,7 @@
  * title typed in pinyin), artist, lyrics and BPM, ranked in that order. Runs in the browser.
  */
 
+import { foldChinese } from "@/lib/chinese-variants";
 import { stemmer } from "stemmer";
 
 export type SearchableSong = {
@@ -16,10 +17,9 @@ export type SearchableSong = {
   bpm: number | null;
 };
 
-/** Text for matching: lower case, punctuation dropped, spaces collapsed ("Jesus, My" → "jesus my"). */
+/** Text for matching: lower case, punctuation dropped, spaces collapsed ("Jesus, My" → "jesus my"), Chinese in one form. */
 export const norm = (s: string) =>
-  s
-    .normalize("NFKC")
+  foldChinese(s.normalize("NFKC"))
     .toLowerCase()
     .replace(/['’`]/g, "")
     .replace(/[\p{P}\p{S}]+/gu, " ")

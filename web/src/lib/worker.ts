@@ -24,6 +24,24 @@ export async function workerFetch<T>(path: string, init: RequestInit = {}, timeo
   return (await res.json()) as T;
 }
 
+/** A file from the worker (workerFetch is for JSON). `failed`: what to say if it gives no reason. */
+export async function workerFile(path: string, body: FormData, failed: string, timeoutMs = 90_000): Promise<ArrayBuffer> {
+  const url = process.env.WORKER_URL;
+  const token = process.env.WORKER_TOKEN;
+  if (!url || !token) throw new Error("The songsheet worker isn't configured.");
+  let res: Response;
+  try {
+    res = await fetch(`${url}${path}`, { method: "POST", body, headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(timeoutMs), cache: "no-store" });
+  } catch {
+    throw new Error("The songsheet worker isn't reachable right now. Please try again in a minute.");
+  }
+  if (!res.ok) {
+    const err = (await res.json().catch(() => null)) as { detail?: string } | null;
+    throw new Error(err?.detail ?? `${failed} (${res.status})`);
+  }
+  return res.arrayBuffer();
+}
+
 export type UploadResult = {
   file_name: string;
   version_id?: string;

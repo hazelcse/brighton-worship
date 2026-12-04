@@ -4,7 +4,7 @@ import { Fragment } from "react";
 import { FreeText, SlantWords } from "@/components/sessions/slant";
 import { NotesText } from "@/components/sessions/notes-text";
 import { SectionSongsheets, type SessionSheet } from "@/components/sessions/plan-editor";
-import { isLongComment, keyLabel, looseParts, partInfo, partsPlayedBy, partTint, type PlanItem, type PlanSection, type SeqStep } from "@/lib/session-plan";
+import { isLongComment, keyLabel, looseParts, partInfo, partInk, partsPill, partsPlayedBy, partTint, type PlanItem, type PlanSection, type SeqStep } from "@/lib/session-plan";
 import { label, lines } from "@/lib/seq-lines";
 
 /** Comments: Gmail's grey, as in the copied email (slanted rather than italic, see FONTS.md). */
@@ -24,6 +24,8 @@ function SeqLine({
   highlight,
   head,
   tail,
+  flow = false,
+  pills = false,
 }: {
   steps: SeqStep[];
   first: boolean;
@@ -32,11 +34,15 @@ function SeqLine({
   /** Loose text before the first bar / after the last (first and last lines only): a note, not a step. */
   head?: string;
   tail?: string;
+  /** The whole sequence as one run of text: long comments stay inline too. */
+  flow?: boolean;
+  /** A pill after each step naming its instruments, and the viewer's own steps in their pill's colour. */
+  pills?: boolean;
 }) {
   const played = partsPlayedBy(highlight);
   // A step with a long comment is on a line of its own: "| Chorus" with no bar after it, then the
   // comment, wrapping (ending in || if it's the song's last step).
-  const longComment = steps.length === 1 && isLongComment(steps[0].comment) ? steps[0].comment : null;
+  const longComment = !flow && steps.length === 1 && isLongComment(steps[0].comment) ? steps[0].comment : null;
   return (
     <p className="break-words">
       {head && (
@@ -48,6 +54,8 @@ function SeqLine({
         // The viewer's own part if it's here, else another they play (keys also covers synth/pads).
         const featuredRole = played.find((r) => s.parts?.includes(r));
         const featured = featuredRole ? partInfo(featuredRole) : undefined;
+        const pill = pills ? partsPill(s.parts) : null;
+        const color = pill?.color ?? featured?.color;
         const name = (
           <>
             {/* Free text the same size as the elements; its <notes> grey and slanted like the other comments. */}
@@ -62,21 +70,26 @@ function SeqLine({
             {i > 0 && " "}
             {/* The step, its instruments and a short comment on one line, never split; free text (up to
                 160 characters) wraps like words, so it can't run past the box on a phone. */}
-            <span className={s.free ? undefined : "whitespace-nowrap"}>
+            <span className={s.free || isLongComment(s.comment) ? undefined : flow || pills ? "inline-block max-w-full" : "whitespace-nowrap"}>
               {i === 0 && (first ? "|| " : "| ")}
               {s.before && (
                 <span className={NOTE}>
                   <SlantWords text={s.before} />{" "}
                 </span>
               )}
-              {featured ? (
-                <span title={`${featured.label} featured here`} className="rounded px-1 py-px font-semibold" style={{ color: featured.color, background: partTint(featured.color) }}>
+              {featured && color ? (
+                <span title={`${featured.label} featured here`} className="rounded px-1 py-px font-semibold" style={{ color: pills ? partInk(color) : color, background: partTint(color) }}>
                   {name}
                 </span>
               ) : (
                 name
               )}
-              {s.comment && !isLongComment(s.comment) && (
+              {pill && (
+                <span className="ml-[0.35em] inline-block rounded-full px-[0.6em] align-[0.08em] text-[0.72em] font-medium leading-[1.5]" style={{ color: partInk(pill.color), background: partTint(pill.color) }}>
+                  {pill.label}
+                </span>
+              )}
+              {s.comment && !longComment && (
                 <span className={NOTE}>
                   {" "}
                   <SlantWords text={s.comment} />
@@ -106,10 +119,10 @@ function SeqLine({
   );
 }
 
-/** A song's whole sequence, in lines. */
-export function SequenceLines({ steps: all, highlight }: { steps: SeqStep[]; highlight: string | null }) {
+/** A song's whole sequence, in lines; or (`flow`) run on, each line as full as the width allows. */
+export function SequenceLines({ steps: all, highlight, flow = false, pills = false }: { steps: SeqStep[]; highlight: string | null; flow?: boolean; pills?: boolean }) {
   const { head, body: steps, tail } = looseParts(all);
-  const ls = lines(steps);
+  const ls = flow ? [steps] : lines(steps);
   return ls.map((l, i) => (
     <SeqLine
       key={l[0]?.id ?? i}
@@ -119,6 +132,8 @@ export function SequenceLines({ steps: all, highlight }: { steps: SeqStep[]; hig
       highlight={highlight}
       head={i === 0 ? head?.name : undefined}
       tail={i === ls.length - 1 ? tail?.name : undefined}
+      flow={flow}
+      pills={pills}
     />
   ));
 }
