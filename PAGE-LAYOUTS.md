@@ -749,13 +749,15 @@ the session editor's song bank: sticky at 72px, at most the window's height less
 showing): on the left the songs' own songsheets (the song, then its secondary) as inline PDF previews,
 with no heading (the songsheet has the title); on
 phones and tablets they're in a **Songsheets** pull-up (the song bank's bottom sheet, opened from a
-floating "Songsheets" button at the bottom right, closed by its ✕). On the right the new sheet: a white
+floating "Songsheets" button at the bottom right, closed by its ✕), where they run edge to edge
+(no side padding, square corners). On the right the new sheet: a white
 page (black text, 1px border, 20px padding, 32px from 640px, at least 576px tall), the title bold
 ("A Pure Heart (E) + Agnus Dei (A)"), then the lyric sections down the left (14px, headers bold
 ending in ":", a secondary song's "Chorus (Agnus Dei)") and the chord box at the top right (38% wide,
 1px black border, 11px bold: tempo, the key underlined, a blank line before each section, the
 secondary's key underlined before its first section when it differs); on phones the chord box is
-above the lyrics. Editing, each section has a 1px dashed light grey border, a six-dot grip at its left
+above the lyrics, and the page runs edge to edge (out through the 16px gutter, square, lines above
+and below only). Editing, each section has a 1px dashed light grey border, a six-dot grip at its left
 and an × at its right; clicking it selects it (the border 2px, dashed, in the accent orange; a click
 on the page elsewhere clears it). Sections drag up and down their own list (lyrics or chords) with a
 mouse from anywhere on them, by touch from the grip. Right-clicking a chord section opens a menu with

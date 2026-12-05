@@ -485,9 +485,6 @@ export function CustomSheetEditor({
         <aside className={`hidden min-w-0 lg:block ${PANE}`}>{sheetsPanel}</aside>
         <div className={`min-w-0 space-y-2 ${PANE}`}>
           <SheetPreview item={item} second={second} sheet={shown} editing={editing} api={sheetApi} />
-          {!editing && !shown.lyrics.length && !shown.chords.length && (
-            <p className="text-sm text-muted">Press the pencil, then add lyrics and chords from the songsheets in the order they&apos;re sung.</p>
-          )}
           {!editing && (shown.lyrics.length > 0 || shown.chords.length > 0) && (
             <p className="text-xs text-muted">
               {unpublished
@@ -516,7 +513,8 @@ export function CustomSheetEditor({
                 </svg>
               </button>
             </div>
-            <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-4">{sheetsPanel}</div>
+            {/* The songsheets edge to edge, as wide as the screen. */}
+            <div className="min-h-0 flex-1 overflow-y-auto pb-4 [&_canvas]:rounded-none">{sheetsPanel}</div>
             </div>
           </BottomSheet>
         ) : (
@@ -793,7 +791,8 @@ function SheetPreview({ item, second, sheet, editing, api }: { item: PlanItem; s
         // A press on the page itself (not a section) clears the selection.
         if (editing && !(e.target as HTMLElement).closest("[data-part]")) api.onSelect(null);
       }}
-      className="min-h-[24rem] rounded-lg border border-border bg-white p-5 text-black shadow-sm sm:min-h-[36rem] sm:p-8 [overflow-wrap:anywhere]"
+      // Phones: edge to edge, out through the page's 16px gutter, square, lines above and below only.
+      className="min-h-[24rem] rounded-lg border border-border bg-white p-5 text-black shadow-sm max-sm:-mx-4 max-sm:rounded-none max-sm:border-x-0 max-sm:shadow-none sm:min-h-[36rem] sm:p-8 [overflow-wrap:anywhere]"
     >
       <h2 className="text-base font-bold sm:text-lg">{customSheetTitle(item, second)}</h2>
       <div className="mt-3 flex gap-4 max-sm:flex-col-reverse">

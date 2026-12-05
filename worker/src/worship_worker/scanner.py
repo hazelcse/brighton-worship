@@ -53,7 +53,15 @@ TIME_SIG_RE = re.compile(r"time\s*sig(?:nature)?\s*[:=]?\s*(\d{1,2}\s*/\s*\d{1,2
 ORIGINAL_KEY_RE = re.compile(r"original\s*key\s*[:=]?\s*(.+)", re.IGNORECASE)
 ARTIST_RE = re.compile(r"^\s*(?:artist|by)\s*[:=]\s*(.+)", re.IGNORECASE)
 YOUTUBE_RE = re.compile(r"https?://(?:www\.|m\.)?(?:youtube\.com/[^\s<>\"']+|youtu\.be/[^\s<>\"']+)", re.IGNORECASE)
-METADATA_RE = re.compile(r"^\s*(tempo|time\s*sig|original\s*key|artist|youtube|link\s*:|bpm|themes?\s*:|主[题題]\s*:)", re.IGNORECASE)
+METADATA_RE = re.compile(
+    # Also the info box's scripture references, any "… Link:" ("Spotify Link:"), a bare link (or Word's
+    # HYPERLINK field), and a note about the video in brackets: "(YouTube in E key)".
+    r"^\s*\(?\s*(tempo|time\s*sig|original\s*key|artist|youtube|(?:\w+\s+)?link\s*:|bpm|themes?\s*:|主[题題]\s*:|scriptures?\b|bible\s*ref|references?\s*:|[经經]文\s*:|https?://|www\.|hyperlink\b)",
+    re.IGNORECASE,
+)
+# Sections for the band, not lyrics, left out of the lyric sections: "Notes:" (chord shapes, riffs),
+# "Riff Notes", "Music (Notes)", "Bridge Order".
+NOTES_LABEL_RE = re.compile(r"\bnotes?\b|\border\b|备注|備註", re.IGNORECASE)
 # "Theme: Adoration & Praise, Commitment & Dedication" (also "Themes:", "主题:"), usually in a text box.
 THEME_RE = re.compile(r"^\s*(?:themes?|主[题題])\s*:\s*(.+)", re.IGNORECASE)
 KEY_IN_TITLE_RE = re.compile(
@@ -352,20 +360,32 @@ def scan_text(doc: DocText) -> ScanResult:
     for block in doc.blocks:
         current_chart: _ChartSection | None = None
         pending_label: tuple[str, list[str]] | None = None
+        # Unlabelled lyrics carry on the section above them only within one block: a text box's
+        # stray line never joins the body's last section.
+        in_lyric_section = False
         in_sequence = False
         keep_sequence = False
+        # A text box headed "Sequence" (the Chinese sheets'): all of it is the song's order and notes
+        # on it ("Chorus L2L", "(half-time)", "End"), never lyrics or chords.
+        sequence_box = False
+        first_line = True
+        # A text box with chords in it is the chord box: a line in it that isn't chords ("Ending
+        # Music", "(fade off)") is a note on the chart, not a lyric.
+        chord_box = block.kind != "body" and any(chords_in_line(_normalise(r)) for r in block.lines)
         for raw in block.lines:
             line = _normalise(raw).strip()
             if not line:
                 continue
             if block.kind == "body" and title_raw is not None:
                 body_lines.append(line)
+            at_top, first_line = first_line, False
 
             # A "Sequence" list: the song's order, not lyrics. It runs until a line that isn't part of it.
             # A sheet written out again in other keys repeats it: keep the first.
             if SEQUENCE_HEAD_RE.match(line):
                 in_sequence, current_chart, pending_label = True, None, None
                 keep_sequence = not sequence
+                sequence_box = sequence_box or (at_top and block.kind != "body")
                 continue
             if in_sequence:
                 steps = _sequence_steps(line)
@@ -428,7 +448,9 @@ def scan_text(doc: DocText) -> ScanResult:
                     else:
                         lyric_sequence.extend(names)
                         lyric_text.append(rest)
-                        lyric_sections.append({"label": label, "lines": [rest]})
+                        if not (chord_box or sequence_box):
+                            lyric_sections.append({"label": label, "lines": [rest]})
+                            in_lyric_section = True
                         pending_label = None
                 continue
 
@@ -440,6 +462,7 @@ def scan_text(doc: DocText) -> ScanResult:
             if chords and current_chart is not None and MELODY_LABEL_RE.search(current_chart.label):
                 continue
             if chords:
+                in_lyric_section = False
                 if current_chart is None:
                     label, names = pending_label or ("", [])
                     current_chart = new_chart(label, names, [])
@@ -452,13 +475,20 @@ def scan_text(doc: DocText) -> ScanResult:
             if title_raw is None and block.kind == "body":
                 title_raw = line
                 continue
+            lyric_text.append(line)
+            if chord_box or sequence_box:
+                # Read as before (the label still counts), just not offered as a lyric section.
+                if pending_label:
+                    lyric_sequence.extend(pending_label[1])
+                    pending_label = None
+                continue
             if pending_label:
                 lyric_sequence.extend(pending_label[1])
                 lyric_sections.append({"label": pending_label[0], "lines": []})
                 pending_label = None
-            elif not lyric_sections:
+            elif not in_lyric_section:
                 lyric_sections.append({"label": "", "lines": []})
-            lyric_text.append(line)
+            in_lyric_section = True
             lyric_sections[-1]["lines"].append(line)
 
     # --- title ----------------------------------------------------------------
@@ -585,7 +615,7 @@ def scan_text(doc: DocText) -> ScanResult:
         issues=issues,
         lyrics="\n".join(lyric_text),
         themes=themes,
-        lyric_sections=lyric_sections,
+        lyric_sections=[s for s in lyric_sections if s["lines"] and not NOTES_LABEL_RE.search(s["label"])],
         chart_sections=[{"label": c.label, "lines": c.lines} for c in chart if c.lines],
     )
 
