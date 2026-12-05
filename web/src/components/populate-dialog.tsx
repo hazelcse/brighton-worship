@@ -13,7 +13,13 @@ function thisQuarter() {
   return { quarter: Math.floor(now.getMonth() / 3) + 1, year: now.getFullYear() };
 }
 
-type What = "members" | "sessions" | "absences";
+/** The Import JSON absences format, shown under its explanation (read by importAbsencesJson). */
+const ABSENCES_JSON_EXAMPLE = `[
+  { "name": "Jane Smith", "start_date": "05/01/2027", "end_date": "12/01/2027", "reason": "Holiday" },
+  { "name": "John Doe", "start_date": "17/01/2027" }
+]`;
+
+type What ="members" | "sessions" | "absences";
 const CHOICES: { value: What; label: string }[] = [
   { value: "members", label: "Members" },
   { value: "sessions", label: "Past sessions" },
@@ -291,6 +297,7 @@ export function PopulateDialog({ open, onClose }: { open: boolean; onClose: () =
                   Adds the absences in a JSON file: entries with name, start_date and end_date (dd/mm/yyyy) and reason. No end date means one day; no reason means &ldquo;Absence&rdquo;. Names are
                   matched to members of the team above (or anyone, for every team). Unknown names, bad dates and absences already saved are skipped.
                 </p>
+                <pre className="overflow-x-auto rounded-lg bg-background px-3 py-2 text-xs leading-5 text-muted">{ABSENCES_JSON_EXAMPLE}</pre>
                 <input ref={fileRef} type="file" accept=".json,application/json" onChange={(e) => setFile(e.target.files?.[0] ?? null)} className={fileInput} />
               </>
             )}
