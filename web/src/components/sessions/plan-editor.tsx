@@ -8,7 +8,7 @@ import { SequenceView } from "@/components/sessions/sequence-builder";
 import { SequenceText } from "@/components/sessions/sequence-text";
 import { SheetUploadDialog } from "@/components/sessions/sheet-upload-dialog";
 import { PdfViewerDialog } from "@/components/songs/pdf-viewer-dialog";
-import { MAJOR_KEYS, SONG_TYPE_LABEL, keyLabel, leadKey, leadOf, majorKey, ownSheetKeys, ownSheetShownKey, sheetKeyMismatch, stepsFrom, type PlanItem, type PlanLink, type PlanSection, type SongType } from "@/lib/session-plan";
+import { MAJOR_KEYS, SONG_TYPE_LABEL, customSheetVersion, isSecondary, keyLabel, publishedSheet, leadKey, leadOf, majorKey, ownSheetKeys, ownSheetShownKey, sheetKeyMismatch, stepsFrom, type PlanItem, type PlanLink, type PlanSection, type SongType } from "@/lib/session-plan";
 
 const input =
   "h-9 w-full rounded-lg border border-border bg-surface px-3 text-sm outline-none focus:border-accent focus:ring-2 focus:ring-accent/20";
@@ -25,13 +25,124 @@ const NUMBER_TYPE_TEXT: Record<SongType, string> = {
 /** The dustbin in the section and song menus. */
 const TRASH = <path d="M3 6h18M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6M10 11v6M14 11v6" />;
 
+/** "Add secondary song": a song with a second one joined under it. */
+const ADD_SECONDARY = <path d="M5 4v8a3 3 0 0 0 3 3h11M15 11l4 4-4 4" />;
+/** "Remove secondary song": the joining arrow, struck through. */
+const SEPARATE = <path d="M5 4v8a3 3 0 0 0 3 3h3M15 15h4M17 13l2 2-2 2M3 3l18 18" />;
+
+/** "Customise songsheet": a page with a pencil. */
+const CUSTOMISE = (
+  <>
+    <path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h5M14 3l5 5h-5V3Z" />
+    <path d="M19.5 12.5a1.5 1.5 0 0 1 2 2L16 20l-3 1 1-3Z" />
+  </>
+);
+
+/** A row of a song or transition menu: icon, then its name. */
+function MenuItem({ icon, text, onClick, danger = false }: { icon: React.ReactNode; text: string; onClick: () => void; danger?: boolean }) {
+  return (
+    <button
+      type="button"
+      role="menuitem"
+      onClick={onClick}
+      className={`flex w-full items-center gap-3 px-4 py-2.5 text-left text-sm hover:bg-background ${danger ? "text-danger" : ""}`}
+    >
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden className="shrink-0">
+        {icon}
+      </svg>
+      {text}
+    </button>
+  );
+}
+
+/**
+ * From 640px, editing: a song's ⋮ at the right of its row (where the × was). "Add secondary song" (or
+ * "Remove secondary song" once it has one), "Customise songsheet", then "Delete song". On phones the
+ * same choices are in the long-press menu (ItemMenu).
+ */
+function SongRowMenu({
+  title,
+  onSecondary,
+  onSeparate,
+  onCustomise,
+  onDelete,
+}: {
+  title: string;
+  onSecondary?: () => void;
+  onSeparate?: () => void;
+  onCustomise: () => void;
+  onDelete: () => void;
+}) {
+  // Fixed to the window under the button (right edges lined up), so the song's card can't clip it.
+  const [at, setAt] = useState<{ top: number; right: number } | null>(null);
+  const open = at !== null;
+  const ref = useRef<HTMLDivElement>(null);
+  const button = useRef<HTMLButtonElement>(null);
+  const place = useCallback(() => {
+    const r = button.current?.getBoundingClientRect();
+    if (r) setAt({ top: r.bottom + 4, right: Math.max(8, document.documentElement.clientWidth - r.right) });
+  }, []);
+  useEffect(() => {
+    if (!open) return;
+    const close = (e: PointerEvent) => ref.current && !ref.current.contains(e.target as Node) && setAt(null);
+    const esc = (e: KeyboardEvent) => e.key === "Escape" && setAt(null);
+    const shut = () => setAt(null);
+    document.addEventListener("pointerdown", close);
+    document.addEventListener("keydown", esc);
+    window.addEventListener("scroll", shut, true);
+    window.addEventListener("resize", shut);
+    ref.current?.querySelector<HTMLButtonElement>("[role=menuitem]")?.focus();
+    return () => {
+      document.removeEventListener("pointerdown", close);
+      document.removeEventListener("keydown", esc);
+      window.removeEventListener("scroll", shut, true);
+      window.removeEventListener("resize", shut);
+    };
+  }, [open]);
+  const pick = (fn: () => void) => () => {
+    setAt(null);
+    fn();
+  };
+  return (
+    <div ref={ref} className="max-sm:hidden">
+      <button
+        type="button"
+        aria-label={`${title || "Song"}: more`}
+        title="More"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        ref={button}
+        onClick={() => (open ? setAt(null) : place())}
+        className={`flex size-7 items-center justify-center rounded-md text-muted hover:bg-background hover:text-foreground ${open ? "bg-background text-foreground" : ""}`}
+      >
+        {/* Vertical three dots */}
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden>
+          <circle cx="12" cy="5" r="1.8" />
+          <circle cx="12" cy="12" r="1.8" />
+          <circle cx="12" cy="19" r="1.8" />
+        </svg>
+      </button>
+      {at && (
+        <div role="menu" style={{ top: at.top, right: at.right }} className="fixed z-50 w-52 overflow-hidden rounded-xl border border-border bg-surface py-1 shadow-lg">
+          {onSecondary && <MenuItem icon={ADD_SECONDARY} text="Add secondary song" onClick={pick(onSecondary)} />}
+          {onSeparate && <MenuItem icon={SEPARATE} text="Remove secondary song" onClick={pick(onSeparate)} />}
+          <MenuItem icon={CUSTOMISE} text="Customise songsheet" onClick={pick(onCustomise)} />
+          <div className="border-t border-border" />
+          <MenuItem icon={TRASH} text="Delete song" onClick={pick(onDelete)} danger />
+        </div>
+      )}
+    </div>
+  );
+}
+
 /** How long a finger has to rest on a song or transition (editing) to open its menu. */
 const LONG_PRESS_MS = 500;
 
 /**
  * Touch, editing: the menu a long press on a song or transition opens, where the finger was (kept
  * on screen). A song's: "Change song" (opens the song bank), "Unlink from song bank" (a bank song
- * only), then "Delete song"; a transition's just
+ * only), "Add secondary song" (or "Remove secondary song"), "Customise songsheet", then "Delete song";
+ * a transition's just
  * "Delete transition". On phones the delete replaces the row's ×, and a hold on
  * the title itself picks the row up (let go without moving, it opens this menu).
  */
@@ -42,6 +153,9 @@ function ItemMenu({
   onClose,
   onChange,
   onUnlink,
+  onSecondary,
+  onSeparate,
+  onCustomise,
 }: {
   at: { x: number; y: number };
   label: string;
@@ -51,6 +165,12 @@ function ItemMenu({
   onChange?: () => void;
   /** A song from the song bank: "Unlink from song bank" under it (keeps its details, drops the link). */
   onUnlink?: () => void;
+  /** A song with no secondary song yet: "Add secondary song". */
+  onSecondary?: () => void;
+  /** A song with a secondary song: "Remove secondary song". */
+  onSeparate?: () => void;
+  /** Songs: "Customise songsheet". */
+  onCustomise?: () => void;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -68,7 +188,8 @@ function ItemMenu({
   }, [onClose]);
   const width = 192;
   const left = Math.max(8, Math.min(at.x - width / 2, window.innerWidth - width - 8));
-  const top = Math.min(at.y + 12, window.innerHeight - 20 - 44 * (1 + Number(Boolean(onChange)) + Number(Boolean(onUnlink))));
+  const rows = 1 + [onChange, onUnlink, onSecondary, onSeparate, onCustomise].filter(Boolean).length;
+  const top = Math.min(at.y + 12, window.innerHeight - 20 - 44 * rows);
   return (
     <div ref={ref} role="menu" style={{ left, top, width }} className="fixed z-50 overflow-hidden rounded-xl border border-border bg-surface py-1 shadow-lg">
       {onChange && (
@@ -104,6 +225,36 @@ function ItemMenu({
           </svg>
           Unlink from song bank
         </button>
+      )}
+      {onSecondary && (
+        <MenuItem
+          icon={ADD_SECONDARY}
+          text="Add secondary song"
+          onClick={() => {
+            onClose();
+            onSecondary();
+          }}
+        />
+      )}
+      {onSeparate && (
+        <MenuItem
+          icon={SEPARATE}
+          text="Remove secondary song"
+          onClick={() => {
+            onClose();
+            onSeparate();
+          }}
+        />
+      )}
+      {onCustomise && (
+        <MenuItem
+          icon={CUSTOMISE}
+          text="Customise songsheet"
+          onClick={() => {
+            onClose();
+            onCustomise();
+          }}
+        />
       )}
       <button
         type="button"
@@ -212,6 +363,10 @@ export type EditorApi = {
   toggleOpen: (item: PlanItem) => void;
   updateItem: (id: string, patch: Partial<PlanItem>) => void;
   removeItem: (id: string) => void;
+  /** Join a new blank secondary song to this song, straight after it. */
+  addSecondary: (id: string) => void;
+  /** Go to the song's Customise songsheet page (saving or leaving the edits first). */
+  customiseSheet: (id: string) => void;
   /** One place up/down (keyboard on the drag handle). */
   moveItem: (id: string, dir: -1 | 1) => void;
   /** Put an item at this position in this section. */
@@ -287,7 +442,13 @@ function useDrag(plan: PlanSection[], api: EditorApi) {
   const indexAt = (sectionId: string, id: string, y: number) => {
     const sec = planRef.current.find((s) => s.id === sectionId);
     if (!sec) return 0;
-    return sec.items.filter((i) => i.id !== id).filter((i) => {
+    // A song's secondary song moves with it, so it isn't a place to drop it either.
+    const moving = new Set([id]);
+    for (const s of planRef.current) {
+      const at = s.items.findIndex((i) => i.id === id);
+      if (at >= 0 && isSecondary(s.items, at + 1)) moving.add(s.items[at + 1].id);
+    }
+    return sec.items.filter((i) => !moving.has(i.id)).filter((i) => {
       const r = items.current.get(i.id)?.getBoundingClientRect();
       return r ? r.top + r.height / 2 < y : false;
     }).length;
@@ -722,7 +883,7 @@ const DETAIL_ICONS = {
  * one row each (icon and name left, its box right), filled in from the song bank or songsheet like
  * the rest of the song. Fixed to the window, so the song's card can't clip it.
  */
-function SongDetailsMenu({ item, api }: { item: PlanItem; api: EditorApi }) {
+function SongDetailsMenu({ item, api, part = false }: { item: PlanItem; api: EditorApi; part?: boolean }) {
   const [at, setAt] = useState<{ top: number; left: number } | null>(null);
   const pill = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLDivElement>(null);
@@ -772,7 +933,7 @@ function SongDetailsMenu({ item, api }: { item: PlanItem; api: EditorApi }) {
       <button
         ref={pill}
         type="button"
-        aria-label={`${item.title || "Song"}: lead, type, key, BPM and artist`}
+        aria-label={part ? `${item.title || "Secondary song"}: key and artist` : `${item.title || "Song"}: lead, type, key, BPM and artist`}
         aria-haspopup="dialog"
         aria-expanded={open}
         onClick={() => (open ? setAt(null) : place())}
@@ -792,8 +953,9 @@ function SongDetailsMenu({ item, api }: { item: PlanItem; api: EditorApi }) {
           style={{ top: at.top, left: at.left, width }}
           className="fixed z-50 divide-y divide-border overflow-hidden rounded-xl border border-border bg-surface shadow-lg"
         >
-          {row(DETAIL_ICONS.lead, "Lead", `lead-${item.id}`, <LeadSelect item={item} api={api} id={`lead-${item.id}`} className={pick} />)}
-          {row(
+          {/* A secondary song shares its song's lead, type and BPM: just its key and artist. */}
+          {!part && row(DETAIL_ICONS.lead, "Lead", `lead-${item.id}`, <LeadSelect item={item} api={api} id={`lead-${item.id}`} className={pick} />)}
+          {!part && row(
             DETAIL_ICONS.type,
             "Type",
             `type-${item.id}`,
@@ -807,7 +969,7 @@ function SongDetailsMenu({ item, api }: { item: PlanItem; api: EditorApi }) {
             </select>,
           )}
           {row(DETAIL_ICONS.key, "Key", `key-${item.id}`, <KeyField item={item} api={api} className={pick} />)}
-          {row(
+          {!part && row(
             DETAIL_ICONS.bpm,
             "BPM",
             `bpm-${item.id}`,
@@ -931,8 +1093,11 @@ function AttachedSheet({ item, api, onReplace }: { item: PlanItem; api: EditorAp
   );
 }
 
-function SongEditor({ item, api }: { item: PlanItem; api: EditorApi }) {
+function SongEditor({ item, api, second = null }: { item: PlanItem; api: EditorApi; second?: PlanItem | null }) {
   const detail = item.song_id ? api.details[item.song_id] : null;
+  const secondDetail = second?.song_id ? api.details[second.song_id] : null;
+  // The sequence covers both songs: the secondary song's elements are offered too.
+  const scanned = [...new Set([...(detail?.elements ?? item.sheet?.sections ?? []), ...(secondDetail?.elements ?? second?.sheet?.sections ?? [])])];
   const uploading = api.uploadFor === item.id;
   const setUploading = (on: boolean) => api.setUploadFor(on ? item.id : null);
   /** What the last .docx filled in, to say so under the song. */
@@ -960,8 +1125,24 @@ function SongEditor({ item, api }: { item: PlanItem; api: EditorApi }) {
           {filled.length > 0 && <p className="text-xs text-muted">Filled in from the songsheet: {filled.join(", ")}. Check them in the song&apos;s ⋯ menu and below.</p>}
         </div>
       )}
+      {/* The secondary song's own songsheet (its upload dialog opens from the song bank, as the song's). */}
+      {second && api.uploadFor === second.id && (
+        <SheetUploadDialog
+          sessionId={api.sessionId}
+          item={second}
+          onClose={() => api.setUploadFor(null)}
+          // Its sequence, links and notes are the song's: only its own details are filled in.
+          onAttached={(patch) => api.updateItem(second.id, { ...patch, sequence: null, links: null, notes: "" })}
+        />
+      )}
+      {second?.sheet && (
+        <div className="space-y-1">
+          <AttachedSheet item={second} api={api} onReplace={() => api.setUploadFor(second.id)} />
+          <SheetKeyNote item={second} />
+        </div>
+      )}
       {/* Only your own songsheet gets a note here. */}
-      {item.sheet && <p className="-mt-2 text-xs text-muted">Your own songsheet: the band sees this file, as it is, once the session is published.</p>}
+      {(item.sheet || second?.sheet) && <p className="-mt-2 text-xs text-muted">Your own songsheet: the band sees this file, as it is, once the session is published.</p>}
       <div>
         <span className={label}>Sequence</span>
         {/* Plain text for now; the step builder (instrument links, tags) is kept for later. */}
@@ -969,7 +1150,7 @@ function SongEditor({ item, api }: { item: PlanItem; api: EditorApi }) {
           key={item.id}
           steps={item.sequence ?? []}
           onChange={(sequence) => api.updateItem(item.id, { sequence })}
-          scanned={detail?.elements ?? item.sheet?.sections ?? []}
+          scanned={scanned}
           presets={[{ label: item.sheet ? "Use songsheet's sequence" : "Use song's sequence", steps: detail?.steps ?? sheetSteps }]}
           custom={item.custom_elements}
           onCustom={(custom_elements) => api.updateItem(item.id, { custom_elements })}
@@ -1050,7 +1231,18 @@ function Fold({ open, children }: { open: boolean; children: React.ReactNode }) 
 /** Phones, editing: a row is a thin line across the page instead of a box. */
 const PHONE_LINE = "max-sm:rounded-none max-sm:border-x-0 max-sm:border-t-0 max-sm:border-solid max-sm:border-border";
 
-function ItemRow({ item, api, drag }: { item: PlanItem; api: EditorApi; drag: Drag }) {
+function ItemRow({
+  item,
+  api,
+  drag,
+  second = null,
+}: {
+  item: PlanItem;
+  api: EditorApi;
+  drag: Drag;
+  /** Its secondary song, shown in this row after the title: "Hosanna (E) + Worthy of It All (G)". */
+  second?: PlanItem | null;
+}) {
   const open = api.isOpen(item.id);
   const dragging = drag.drag?.id === item.id;
   const ref = (el: HTMLLIElement | null) => {
@@ -1113,6 +1305,9 @@ function ItemRow({ item, api, drag }: { item: PlanItem; api: EditorApi; drag: Dr
   // go without moving, it opens the menu. The box itself ignores the finger until it's being typed in
   // (.title-box below), so while typing, and from 640px, presses land on the box and none of this runs.
   const titleInput = useRef<HTMLInputElement>(null);
+  const secondInput = useRef<HTMLInputElement>(null);
+  /** The song bank has already been opened for an empty secondary song from its title. */
+  const secondOffered = useRef(false);
   const titleProps = api.editing
     ? {
         onPointerDown: (e: React.PointerEvent) => {
@@ -1239,7 +1434,8 @@ function ItemRow({ item, api, drag }: { item: PlanItem; api: EditorApi; drag: Dr
     }
   };
   const sheetOff = sheetKeyMismatch(item);
-  const selected = api.selectedId === item.id;
+  // The secondary song's title being typed in (or its song in the song bank) counts too.
+  const selected = api.selectedId === item.id || (second !== null && api.selectedId === second.id);
   const n = api.numbers[item.id];
   // Just the number, no circle, coloured by praise / worship (there's no type badge, at any width).
   const number = (
@@ -1251,6 +1447,9 @@ function ItemRow({ item, api, drag }: { item: PlanItem; api: EditorApi; drag: Dr
       {item.type && <span className="sr-only"> ({SONG_TYPE_LABEL[item.type]})</span>}
     </span>
   );
+  const onSecondary = !second ? () => api.addSecondary(item.id) : undefined;
+  const onSeparate = second ? () => api.removeItem(second.id) : undefined;
+  const secondKey = second?.key ? `(${keyLabel(second.key, second.transpose_to)})` : null;
   const sheetOffBadge = sheetOff && (
     <span title={`The songsheet is in ${sheetOff}`} className="ml-1.5 shrink-0 rounded bg-amber-100 px-1 text-xs font-medium text-amber-900">
       sheet in {sheetOff}
@@ -1258,7 +1457,10 @@ function ItemRow({ item, api, drag }: { item: PlanItem; api: EditorApi; drag: Dr
   );
   const keyText = item.key && ` (${keyLabel(item.key, item.transpose_to)})`;
   return (
-    <li ref={ref} className={`overflow-hidden rounded-lg border bg-surface transition-shadow ${selected && api.editing ? "border-accent" : "border-border"} ${api.editing ? PHONE_LINE : ""} ${lift}`}>
+    <li
+      ref={ref}
+      className={`overflow-hidden rounded-lg border bg-surface transition-shadow ${selected && api.editing ? "border-accent" : "border-border"} ${api.editing ? PHONE_LINE : ""} ${lift}`}
+    >
       <div className={`flex items-center gap-2 px-2 py-1.5 max-sm:gap-0.5 max-sm:pl-1.5 ${api.editing ? "max-sm:py-2" : ""}`}>
         {api.editing && <Grip item={item} drag={drag} api={api} />}
         {api.editing ? (
@@ -1324,11 +1526,58 @@ function ItemRow({ item, api, drag }: { item: PlanItem; api: EditorApi; drag: Dr
             <span className="min-w-0 truncate max-sm:text-sm">
               <span className={`font-medium ${item.title ? "" : "text-muted"}`}>{item.title || "Song to be chosen"}</span>
               {keyText && <span className="font-medium">{keyText}</span>}
+              {second && (
+                <span className="font-medium">
+                  {" + "}
+                  {second.title || "Song to be chosen"}
+                  {secondKey && ` ${secondKey}`}
+                </span>
+              )}
               {sheetOffBadge}
             </span>
           </button>
         )}
         {api.editing && <SongDetailsMenu item={item} api={api} />}
+        {/* The secondary song: "+", its title (typed in place, like the song's), key and its own ⋯ (key and artist). */}
+        {api.editing && second && (
+          <>
+            <span aria-hidden className="ml-1.5 shrink-0 select-none font-medium text-muted max-sm:ml-1 max-sm:text-sm">
+              +
+            </span>
+            <span
+              onClick={(e) => {
+                if (!(e.target instanceof HTMLInputElement)) secondInput.current?.focus();
+              }}
+              className="relative ml-1.5 min-w-0 shrink select-none overflow-hidden [-webkit-touch-callout:none] max-sm:ml-1"
+            >
+              <span aria-hidden className="invisible block whitespace-pre py-1 pr-0.5 font-medium max-sm:text-sm">
+                {second.title || "Secondary song"}
+              </span>
+              <input
+                ref={secondInput}
+                value={second.title}
+                onChange={(e) => api.updateItem(second.id, { title: e.target.value })}
+                onFocus={() => {
+                  // Like the song's own title: the first tap on an empty one opens the song bank for it.
+                  const empty = !second.title.trim() && !second.song_id && !second.sheet;
+                  if (empty && !secondOffered.current) {
+                    secondOffered.current = true;
+                    api.pickFromBank(second);
+                  } else api.onSelect(second);
+                }}
+                placeholder="Secondary song"
+                aria-label={`Song ${n ?? ""} secondary song title`}
+                className="title-box absolute inset-0 w-full select-text rounded px-0 py-1 font-medium outline-none placeholder:font-normal placeholder:text-muted max-sm:text-sm"
+              />
+            </span>
+            {secondKey && (
+              <span onClick={toggle} className="ml-1 shrink-0 select-none font-medium max-sm:text-sm">
+                {secondKey}
+              </span>
+            )}
+            <SongDetailsMenu item={second} api={api} part />
+          </>
+        )}
         {/* The rest of the row, never narrower than the lead and chevron (the title gives way): opens and closes the song (announced by the number's button). */}
         <button
           type="button"
@@ -1343,23 +1592,25 @@ function ItemRow({ item, api, drag }: { item: PlanItem; api: EditorApi; drag: Dr
             <ChevronIcon open={open} />
           </span>
         </button>
-        {/* From 640px; on phones a long press on the song opens Delete song instead. */}
-        {api.editing && (
-          <button type="button" aria-label="Remove song" onClick={() => api.removeItem(item.id)} className={`${smallBtn} hover:text-danger max-sm:hidden`}>
-            ✕
-          </button>
-        )}
+        {/* From 640px; on phones a long press on the song opens the same choices. */}
+        {api.editing && <SongRowMenu title={item.title} onSecondary={onSecondary} onSeparate={onSeparate} onCustomise={() => api.customiseSheet(item.id)} onDelete={() => api.removeItem(item.id)} />}
       </div>
       {menuAt && api.editing && (
         <ItemMenu
           at={menuAt}
           label="Delete song"
           onChange={() => api.pickFromBank(item)}
-          onUnlink={item.song_id ? () => api.updateItem(item.id, { song_id: null }) : undefined} onDelete={() => api.removeItem(item.id)} onClose={closeMenu} />
+          onUnlink={item.song_id ? () => api.updateItem(item.id, { song_id: null }) : undefined}
+          onSecondary={onSecondary}
+          onSeparate={onSeparate}
+          onCustomise={() => api.customiseSheet(item.id)}
+          onDelete={() => api.removeItem(item.id)}
+          onClose={closeMenu}
+        />
       )}
       {api.editing ? (
         <Fold open={open}>
-          <SongEditor item={item} api={api} />
+          <SongEditor item={item} api={api} second={second} />
         </Fold>
       ) : (
         open && <SongDetails item={item} api={api} />
@@ -1382,10 +1633,20 @@ function SheetIcon() {
  * view, and every song's at the bottom of the simplified view (with its own `className`).
  */
 /** A session songsheet button's sheet: a song that changes key gets a second one (`to`) unless its songsheet already covers the change. */
-export type SessionSheet = { item: PlanItem; key: string | null; label: string | null; to: boolean };
+export type SessionSheet = {
+  item: PlanItem;
+  key: string | null;
+  label: string | null;
+  to: boolean;
+  /** A customised songsheet: a version of what it shows, for its address (see customSheetVersion). */
+  custom?: string;
+  /** Its name on its button: a customised one with a secondary song names both. */
+  name?: string;
+};
 
 /** Where a session songsheet opens: the song's own upload, or the bank song's sheet in the session's key. */
-export function sessionSheetSrc(sessionId: string, { item, key, to }: SessionSheet): string {
+export function sessionSheetSrc(sessionId: string, { item, key, to, custom }: SessionSheet): string {
+  if (custom) return `/api/sessions/${sessionId}/songsheets/${item.id}?v=${custom}`;
   return item.sheet && !item.song_id
     ? uploadSrc(sessionId, item, key)
     : // The key is in the address so a changed key never shows the old sheet.
@@ -1394,8 +1655,28 @@ export function sessionSheetSrc(sessionId: string, { item, key, to }: SessionShe
 
 /** The songsheets of these items, in order: one per song with a sheet, or two for one that changes key (unless one covers both). */
 export function sessionSheets(items: PlanItem[], sheetKeys: Record<string, string[]>): SessionSheet[] {
-  const songs = items.filter((i) => i.kind === "song" && (i.song_id || i.sheet));
+  // A published customised songsheet replaces its song's sheets, and its secondary song's.
+  const replaced = new Set<string>();
+  const customs = new Map<string, SessionSheet>();
+  items.forEach((i, n) => {
+    const live = publishedSheet(i);
+    if (i.kind !== "song" || !live || isSecondary(items, n)) return;
+    const second = isSecondary(items, n + 1) ? items[n + 1] : null;
+    if (second) replaced.add(second.id);
+    const keys = [...new Set([keyLabel(i.key, i.transpose_to), second ? keyLabel(second.key, second.transpose_to) : null].filter(Boolean))];
+    customs.set(i.id, {
+      item: i,
+      key: i.key,
+      label: keys.join("/") || null,
+      to: false,
+      custom: customSheetVersion(i, second, live),
+      name: second ? `${i.title || "Song"} + ${second.title || "Song"}` : undefined,
+    });
+  });
+  const songs = items.filter((i) => i.kind === "song" && !replaced.has(i.id) && (customs.has(i.id) || i.song_id || i.sheet));
   return songs.flatMap((i) => {
+    const custom = customs.get(i.id);
+    if (custom) return [custom];
     // The worship leader's own songsheet: a PDF as it is, labelled with the key it's written in; a
     // Word sheet in the song's key, plus a second copy in the key it changes to (C→E), like a bank song's.
     if (!i.song_id) {
@@ -1443,7 +1724,7 @@ export function SectionSongsheets({
             className="inline-flex max-w-full items-center gap-1.5 rounded-lg border border-border bg-surface px-2.5 py-1.5 text-sm hover:border-accent hover:text-accent"
           >
             <SheetIcon />
-            <span className="truncate">{sh.item.title}</span>
+            <span className="truncate">{sh.name ?? sh.item.title}</span>
             {sh.label && <span className="shrink-0 rounded bg-background px-1.5 text-xs font-medium">{sh.label}</span>}
           </button>
         ))}
@@ -1451,7 +1732,7 @@ export function SectionSongsheets({
       {open && (
         <PdfViewerDialog
           src={sessionSheetSrc(sessionId, open)}
-          title={`${open.item.title}${open.label ? ` (${open.label})` : ""}`}
+          title={`${open.name ?? open.item.title}${open.label ? ` (${open.label})` : ""}`}
           onClose={() => setOpen(null)}
         />
       )}
@@ -1521,9 +1802,12 @@ export function PlanEditor({ plan, api }: { plan: PlanSection[]; api: EditorApi 
             </div>
             {s.items.length ? (
               <ol className={`space-y-2 ${api.editing ? "max-sm:space-y-0 max-sm:border-t max-sm:border-border" : ""}`}>
-                {s.items.map((item) => (
-                  <ItemRow key={item.id} item={item} api={api} drag={drag} />
-                ))}
+                {/* A secondary song has no row of its own: it's in its song's (see ItemRow). */}
+                {s.items.map((item, i) =>
+                  isSecondary(s.items, i) ? null : (
+                    <ItemRow key={item.id} item={item} api={api} drag={drag} second={isSecondary(s.items, i + 1) ? s.items[i + 1] : null} />
+                  ),
+                )}
               </ol>
             ) : (
               <p className="rounded-lg border border-dashed border-border px-3 py-4 text-center text-sm text-muted">

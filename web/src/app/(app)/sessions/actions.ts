@@ -7,17 +7,20 @@ import { redirect } from "next/navigation";
 import { getCurrentUser, type CurrentUser } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { buildsAnySession, canonical, loadWorkbench, normalisePlan, sameAsPublished, sessionAccess, sessionLinks, type Workbench } from "@/lib/sessions";
-import { prepareSessionSongsheets } from "@/lib/session-songsheets";
+import { prepareSessionSongsheets, songSheetSections, uploadSheetSections } from "@/lib/session-songsheets";
 import { createHash } from "node:crypto";
 import { describeLinkChanges, describePlanChanges } from "@/lib/plan-changes";
 import {
   LOCK_STALE_MS,
+  cleanCustomSheet,
   cleanSheet,
   cleanSteps,
   defaultPlan,
   majorKey,
   sessionSheetProblem,
   songSteps,
+  tidySecondaries,
+  isSecondary,
   type PlanItem,
   type PlanLink,
   type PlanSection,
@@ -182,6 +185,17 @@ async function takeLock(userId: string, id: string): Promise<boolean> {
   return Boolean(data?.length);
 }
 
+/**
+ * Whether the user already holds a live lock on this session: they're editing it in another tab or
+ * window (or closed one in the last couple of minutes). One-off actions (publishing, reverting) take
+ * the lock and let it go afterwards, which would cut that editing off, so they wait instead.
+ */
+function editingElsewhere(row: { locked_by: string | null; locked_at: string | null }, userId: string): boolean {
+  return row.locked_by === userId && Boolean(row.locked_at) && Date.now() - new Date(row.locked_at!).getTime() < LOCK_STALE_MS;
+}
+
+const EDITING_ELSEWHERE = "You're editing this session in another tab or window. Save or stop editing there first (if you closed it, try again in a couple of minutes).";
+
 async function busyMessage(userId: string, id: string) {
   const loaded = await loadWorkbench(id, userId);
   const name = loaded?.workbench.lockedBy?.name ?? "The other worship leader";
@@ -267,7 +281,9 @@ const cleanSessionLinks = (raw: unknown): PlanLink[] => (Array.isArray(raw) ? cl
 /** Check and tidy a plan sent from the browser. */
 function cleanPlan(raw: unknown): PlanSection[] {
   if (!Array.isArray(raw) || raw.length > 30) throw new Error("The plan couldn't be read. Reload the page.");
-  return raw.map((s): PlanSection => {
+  // A secondary song only stays one straight after its main song, and shares that song's sequence,
+  // links, notes and lead (its own are kept empty).
+  return shareWithSecondaries(tidySecondaries(raw.map((s): PlanSection => {
     const items = Array.isArray(s?.items) ? s.items : [];
     if (items.length > 40) throw new Error("A section can have at most 40 items.");
     return {
@@ -300,10 +316,26 @@ function cleanPlan(raw: unknown): PlanSection[] {
           notes: str(i.notes, 2000),
           // An attached songsheet is for a typed-in song, not one from the bank.
           sheet: i.kind !== "transition" && !i.song_id ? cleanSheet(i.sheet) : null,
+          ...(i.kind !== "transition" && i.secondary === true ? { secondary: true as const } : {}),
+          ...(() => {
+            const custom = i.kind !== "transition" ? cleanCustomSheet(i.custom_sheet) : null;
+            return custom ? { custom_sheet: custom } : {};
+          })(),
         };
       }),
     };
-  });
+  })));
+}
+
+/** Empty each secondary song's own sequence, links, notes and lead: its song's are used. */
+function shareWithSecondaries(plan: PlanSection[]): PlanSection[] {
+  return plan.map((s) => ({
+    ...s,
+    items: s.items.map((i, n) =>
+      // Its songsheet is customised with its song's (one sheet for both).
+      isSecondary(s.items, n) ? { ...i, sequence: null, custom_elements: [], links: null, notes: "", lead_id: null, lead_name: null, custom_sheet: undefined } : i,
+    ),
+  }));
 }
 
 /** Check a plan from the browser against the library and the band, dropping what no longer fits. */
@@ -342,7 +374,7 @@ async function tidyPlan(row: { id: string; roster_session_id: string | null; own
 async function publishedPlan(id: string): Promise<PlanSection[]> {
   const { data } = await createAdminClient()
     .from("worship_session_sections")
-    .select("id, name, position, worship_session_items(id, position, kind, song_id, lead_id, lead_name, title, type, bpm, key, artist, sequence, custom_elements, links, notes, sheet, transpose_to)")
+    .select("id, name, position, worship_session_items(id, position, kind, song_id, lead_id, lead_name, title, type, bpm, key, artist, sequence, custom_elements, links, notes, sheet, transpose_to, secondary, custom_sheet)")
     .eq("session_id", id);
   return normalisePlan(data ?? []);
 }
@@ -427,6 +459,7 @@ export async function publishSession(id: string): Promise<SaveResult> {
     const user = await signedIn();
     const row = await editablePlan(user, id);
     if (row.owner_id) return { ok: false, lostLock: false, message: "A personal session isn't published." };
+    if (editingElsewhere(row, user.id)) return { ok: false, lostLock: false, message: EDITING_ELSEWHERE };
     if (!(await takeLock(user.id, id))) return { ok: false, lostLock: false, message: await busyMessage(user.id, id) };
     const db = createAdminClient();
     const now = new Date().toISOString();
@@ -496,7 +529,8 @@ export async function publishSession(id: string): Promise<SaveResult> {
 export async function revertToPublished(id: string): Promise<SaveResult> {
   try {
     const user = await signedIn();
-    await editablePlan(user, id);
+    const row = await editablePlan(user, id);
+    if (editingElsewhere(row, user.id)) return { ok: false, lostLock: false, message: EDITING_ELSEWHERE };
     if (!(await takeLock(user.id, id))) return { ok: false, lostLock: false, message: await busyMessage(user.id, id) };
     const { error } = await createAdminClient()
       .from("worship_sessions")
@@ -634,6 +668,113 @@ export async function readSessionSheetKey(id: string, formData: FormData): Promi
     const problem = sessionSheetProblem(file);
     if (problem) throw new Error(problem);
     return { ok: true, key: await readSheetKey(file) };
+  } catch (e) {
+    return { ok: false, message: message(e) };
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Customised songsheets
+// ---------------------------------------------------------------------------
+
+/** One song's sections for the songsheet editor's Add lyrics / Add chords, chords in the session's key. */
+export type SongSections = {
+  title: string;
+  key: string | null;
+  lyrics: { label: string; lines: string[] }[];
+  chords: { label: string; lines: string[] }[];
+  /** Why it has none to offer (a PDF songsheet, no songsheet, the scan failed). */
+  note: string | null;
+};
+
+/**
+ * The sections a song's songsheets have, for customising its songsheet: the song's own, then its
+ * secondary song's (if it has one). Read from the worship leaders' copy of the plan.
+ */
+export async function getSheetSections(sessionId: string, itemId: string): Promise<{ song: SongSections; second: SongSections | null } | { error: string }> {
+  try {
+    const user = await signedIn();
+    await editablePlan(user, sessionId);
+    const loaded = await loadWorkbench(sessionId, user.id, { withRevision: true });
+    if (!loaded) return { error: "This session doesn't exist any more." };
+    const plan = loaded.workbench.revision?.plan ?? loaded.workbench.plan;
+    const section = plan.find((s) => s.items.some((i) => i.id === itemId));
+    if (!section) return { error: "This song isn't in the session any more." };
+    const n = section.items.findIndex((i) => i.id === itemId);
+    const item = section.items[n];
+    const second = isSecondary(section.items, n + 1) ? section.items[n + 1] : null;
+    const sections = async (i: PlanItem): Promise<SongSections> => {
+      const base = { title: i.title || "Song to be chosen", key: majorKey(i.key), lyrics: [], chords: [] };
+      try {
+        if (i.song_id) {
+          const s = await songSheetSections(i.song_id, i.key);
+          return { ...base, lyrics: s.lyrics, chords: s.chords, note: s.lyrics.length || s.chords.length ? null : "No sections found on its songsheet." };
+        }
+        if (i.sheet) {
+          if (i.sheet.format !== "docx") return { ...base, note: "Its songsheet is a PDF, so there are no sections to add from it." };
+          const s = await uploadSheetSections(sessionId, i.sheet, i.key);
+          return { ...base, lyrics: s.lyrics, chords: s.chords, note: s.lyrics.length || s.chords.length ? null : "No sections found on its songsheet." };
+        }
+        return { ...base, note: "It has no songsheet yet." };
+      } catch (e) {
+        console.error("sheet sections", e);
+        return { ...base, note: "Couldn't read its songsheet. Try again in a moment." };
+      }
+    };
+    const [a, b] = await Promise.all([sections(item), second ? sections(second) : Promise.resolve(null)]);
+    return { song: a, second: b };
+  } catch (e) {
+    return { error: message(e) };
+  }
+}
+
+/**
+ * Publish a song's customised songsheet: its saved working copy becomes the published copy, which is
+ * what replaces the song's songsheets in the session and Presentation (an empty working copy takes
+ * the published one away). Written to the plan the band sees and to the worship leaders' revised
+ * draft (if they have one) alike, so publishing a songsheet never leaves the session with changes of its own.
+ */
+export async function publishCustomSheet(sessionId: string, itemId: string): Promise<{ ok: true } | { ok: false; message: string }> {
+  try {
+    const user = await signedIn();
+    const plan = await editablePlan(user, sessionId);
+    if (editingElsewhere(plan, user.id)) return { ok: false, message: EDITING_ELSEWHERE };
+    if (!(await takeLock(user.id, sessionId))) return { ok: false, message: await busyMessage(user.id, sessionId) };
+    const db = createAdminClient();
+    try {
+      const [{ data: s }, { data: row }] = await Promise.all([
+        db.from("worship_sessions").select("status, draft_plan").eq("id", sessionId).single(),
+        db
+          .from("worship_session_items")
+          .select("id, custom_sheet, worship_session_sections!inner(session_id)")
+          .eq("id", itemId)
+          .eq("worship_session_sections.session_id", sessionId)
+          .maybeSingle(),
+      ]);
+      const rawDraft = s?.status === "published" && Array.isArray(s.draft_plan) ? (s.draft_plan as { items?: Record<string, unknown>[] }[]) : null;
+      const draftItem = rawDraft?.flatMap((sec) => sec.items ?? []).find((i) => i.id === itemId) ?? null;
+      if (!draftItem && !row) return { ok: false, message: "Save the session with this song in it first." };
+      // The working copy as the worship leaders last saved it.
+      const working = cleanCustomSheet(draftItem ? draftItem.custom_sheet : row!.custom_sheet);
+      const content = working && (working.lyrics.length || working.chords.length) ? { lyrics: working.lyrics, chords: working.chords } : null;
+      const publish = (raw: unknown) => {
+        const c = cleanCustomSheet(raw);
+        return cleanCustomSheet({ lyrics: c?.lyrics ?? [], chords: c?.chords ?? [], ...(content ? { published: content } : {}) });
+      };
+      if (rawDraft && draftItem) {
+        const next = rawDraft.map((sec) => ({ ...sec, items: (sec.items ?? []).map((i) => (i.id === itemId ? { ...i, custom_sheet: publish(i.custom_sheet) } : i)) }));
+        const { error } = await db.from("worship_sessions").update({ draft_plan: next }).eq("id", sessionId);
+        if (error) throw error;
+      }
+      if (row) {
+        const { error } = await db.from("worship_session_items").update({ custom_sheet: publish(row.custom_sheet) }).eq("id", itemId);
+        if (error) throw error;
+      }
+    } finally {
+      await db.from("worship_sessions").update({ locked_by: null, locked_at: null }).eq("id", sessionId).eq("locked_by", user.id);
+    }
+    revalidatePath(`/sessions/${sessionId}`);
+    return { ok: true };
   } catch (e) {
     return { ok: false, message: message(e) };
   }

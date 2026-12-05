@@ -6,7 +6,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { ROLE_LABEL, addDays, defaultRehearsalTime, defaultStartTime, hhmm, todayYmd } from "@/lib/roster";
 import type { ReminderSession } from "@/lib/reminder";
 import { cleanPersonalBand, type PersonalBandMember } from "@/lib/personal-session";
-import { LOCK_STALE_MS, cleanSheet, keyLabel, partCues, type BuildStage, type PartCue, type PlanLink, type PlanSection, type PlanStatus, type SeqStep, type SongType } from "@/lib/session-plan";
+import { LOCK_STALE_MS, cardSongs, cleanCustomSheet, cleanSheet, keyLabel, tidySecondaries, partCues, type BuildStage, type PartCue, type PlanLink, type PlanSection, type PlanStatus, type SeqStep, type SongType } from "@/lib/session-plan";
 import type { CurrentUser } from "@/lib/auth";
 import { sheetKeysFor } from "@/lib/session-songsheets";
 import { loadTeams, type Team } from "@/lib/teams";
@@ -221,7 +221,7 @@ export async function loadUpcomingPlans(
   const { data: rows } = await db
     .from("worship_sessions")
     .select(
-      "id, roster_session_id, status, draft_updated_at, worship_session_sections(position, worship_session_items(position, kind, title, key, transpose_to))",
+      "id, roster_session_id, status, draft_updated_at, worship_session_sections(position, worship_session_items(position, kind, title, key, transpose_to, secondary))",
     )
     .in("roster_session_id", ids)
     .in("status", ["published", "draft"]);
@@ -230,16 +230,12 @@ export async function loadUpcomingPlans(
   const plans = (rows ?? []).filter((p) =>
     p.status === "published" ? everyone || confirmed.has(p.roster_session_id!) : builds(p.roster_session_id!),
   );
-  type Sec = { position: number; worship_session_items: { position: number; kind: string; title: string; key: string | null; transpose_to: string | null }[] };
+  type Sec = Parameters<typeof cardSongs>[0][number];
   return plans
     .map((p) => {
       const s = sessions.get(p.roster_session_id!)!;
       const role = confirmed.get(s.id) ?? null;
-      const songs = ((p.worship_session_sections ?? []) as Sec[])
-        .sort((a, b) => a.position - b.position)
-        .flatMap((sec) => [...sec.worship_session_items].sort((a, b) => a.position - b.position))
-        .filter((i) => i.kind === "song" && i.title)
-        .map((i) => ({ title: i.title, key: keyLabel(i.key, i.transpose_to) }));
+      const songs = cardSongs((p.worship_session_sections ?? []) as Sec[]);
       const draft = p.status === "draft";
       const revised = !draft && builds(s.id) && Boolean(p.draft_updated_at);
       return {
@@ -267,21 +263,17 @@ export async function loadPersonalSessions(userId: string): Promise<PersonalCard
   const sharedIds = (shares ?? []).map((s) => s.session_id as string);
   const { data, error } = await db
     .from("worship_sessions")
-    .select("id, owner_id, service_name, worship_session_sections(position, worship_session_items(position, kind, title, key, transpose_to))")
+    .select("id, owner_id, service_name, worship_session_sections(position, worship_session_items(position, kind, title, key, transpose_to, secondary))")
     .or(`owner_id.eq.${userId}${sharedIds.length ? `,id.in.(${sharedIds.join(",")})` : ""}`)
     .order("updated_at", { ascending: false });
   if (error) throw error;
   const owners = await names(db, [...new Set((data ?? []).map((p) => p.owner_id as string).filter((o) => o !== userId))]);
-  type Sec = { position: number; worship_session_items: { position: number; kind: string; title: string; key: string | null; transpose_to: string | null }[] };
+  type Sec = Parameters<typeof cardSongs>[0][number];
   return (data ?? []).map((p) => ({
     id: p.id as string,
     name: p.service_name as string,
     sharedBy: p.owner_id === userId ? null : (owners.get(p.owner_id as string) ?? "Someone"),
-    songs: ((p.worship_session_sections ?? []) as Sec[])
-      .sort((a, b) => a.position - b.position)
-      .flatMap((sec) => [...sec.worship_session_items].sort((a, b) => a.position - b.position))
-      .filter((i) => i.kind === "song" && i.title)
-      .map((i) => ({ title: i.title, key: keyLabel(i.key, i.transpose_to) })),
+    songs: cardSongs((p.worship_session_sections ?? []) as Sec[]),
   }));
 }
 
@@ -404,6 +396,10 @@ export type PlanRevisionNotice = { id: string; publishedAt: string; publishedBy:
 
 /** A plan as stored (tables or a saved revision), tidied into the editor's shape. */
 export function normalisePlan(raw: unknown): PlanSection[] {
+  return tidySecondaries(normaliseRaw(raw));
+}
+
+function normaliseRaw(raw: unknown): PlanSection[] {
   type Item = Omit<PlanSection["items"][number], "bpm"> & { position?: number; bpm: number | string | null };
   type Sec = { id: string; name: string; position?: number; items?: Item[]; worship_session_items?: Item[] };
   const secs = (Array.isArray(raw) ? raw : []) as Sec[];
@@ -428,8 +424,16 @@ export function normalisePlan(raw: unknown): PlanSection[] {
       links: i.links ?? null,
       notes: i.notes ?? "",
       sheet: cleanSheet(i.sheet),
+      ...(i.secondary ? { secondary: true as const } : {}),
+      ...withCustomSheet(i.custom_sheet),
     })),
   }));
+}
+
+/** A customised songsheet as a plan item's field: left out when there's none. */
+function withCustomSheet(raw: unknown) {
+  const sheet = cleanCustomSheet(raw);
+  return sheet ? { custom_sheet: sheet } : {};
 }
 
 /** JSON with keys sorted, so two plans compare equal however their keys were stored (jsonb reorders them). */
@@ -473,7 +477,7 @@ export async function loadWorkbench(id: string, userId: string, { withRevision =
   const { data: s } = await db
     .from("worship_sessions")
     .select(
-      "id, date, service, service_name, owner_id, personal_band, roster_session_id, status, locked_by, locked_at, updated_at, updated_by, links, draft_plan, draft_links, draft_updated_at, draft_updated_by, worship_session_sections(id, name, position, worship_session_items(id, position, kind, song_id, lead_id, lead_name, title, type, bpm, key, transpose_to, artist, sequence, custom_elements, links, notes, sheet))",
+      "id, date, service, service_name, owner_id, personal_band, roster_session_id, status, locked_by, locked_at, updated_at, updated_by, links, draft_plan, draft_links, draft_updated_at, draft_updated_by, worship_session_sections(id, name, position, worship_session_items(id, position, kind, song_id, lead_id, lead_name, title, type, bpm, key, transpose_to, artist, sequence, custom_elements, links, notes, sheet, secondary, custom_sheet))",
     )
     .eq("id", id)
     .maybeSingle();
@@ -1325,7 +1329,7 @@ export async function loadServiceDetail(viewerId: string, team: Team, sessionId:
     const { data: ws } = await db
       .from("worship_sessions")
       .select(
-        "id, worship_session_sections(id, name, position, worship_session_items(id, position, kind, song_id, lead_id, lead_name, title, type, bpm, key, transpose_to, artist, sequence, custom_elements, links, notes, sheet))",
+        "id, worship_session_sections(id, name, position, worship_session_items(id, position, kind, song_id, lead_id, lead_name, title, type, bpm, key, transpose_to, artist, sequence, custom_elements, links, notes, sheet, secondary, custom_sheet))",
       )
       .eq("roster_session_id", worship.session.rosterSessionId)
       .eq("status", "published")

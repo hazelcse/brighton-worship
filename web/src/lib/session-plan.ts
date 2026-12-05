@@ -61,9 +61,258 @@ export type PlanItem = {
   notes: string;
   /** The worship leader's own songsheet for this song (null = none; a bank song uses the library's). */
   sheet: UploadedSheet | null;
+  /**
+   * A secondary song: merged into the song right above it, e.g. sing Hosanna for most of it and end
+   * with Worthy of It All. It has its own title, key and songsheet, shown in that song's row and title
+   * line ("Hosanna (E) + Worthy of It All (G)"); the sequence, links and notes are that song's (its
+   * own stay empty). Only set when true (see isSecondary for when it holds).
+   */
+  secondary?: true;
+  /**
+   * The worship leader's customised songsheet for this song (and its secondary song): the sections
+   * they picked from the songsheets, in order. When set it's the song's songsheet for the band, in
+   * place of the library's (or their uploaded one). Only set when it has something in it.
+   */
+  custom_sheet?: CustomSheet;
 };
 
 export type PlanSection = { id: string; name: string; items: PlanItem[] };
+
+// ---------------------------------------------------------------------------
+// Customised songsheets
+// ---------------------------------------------------------------------------
+
+/** One section picked for a customised songsheet, as written on the songsheet it came from. */
+export type SheetPart = {
+  id: string;
+  /** Whose songsheet it's from: the song's, or its secondary song's. */
+  from: "song" | "secondary";
+  /** The section's name on that songsheet, e.g. "Chorus" (a secondary song's shows as "Chorus (Agnus Dei)"). */
+  label: string;
+  lines: string[];
+  /** Chords only: the key they're written in (the song's key when they were added, or the one they were transposed to). */
+  key?: string | null;
+  /** Typed in by the worship leader ("Add own lyrics / chords"), not from a songsheet. */
+  own?: true;
+  /** Chords only: put in another key on purpose (Transpose), so a key different from the song's isn't a mistake. */
+  transposed?: true;
+};
+
+/** What a customised songsheet shows: lyric sections down the left, chord box sections on the right. */
+export type SheetContent = { lyrics: SheetPart[]; chords: SheetPart[] };
+
+/**
+ * A song's customised songsheet: the worship leaders' working copy (what the Customise songsheet
+ * page edits) and, once they've published it, the published copy, which is what replaces the song's
+ * songsheets in the session and Presentation. Publishing again replaces it.
+ */
+export type CustomSheet = SheetContent & { published?: SheetContent };
+
+/** The published copy of a song's customised songsheet, if there is one: what the band sees in place of its songsheets. */
+export function publishedSheet(item: Pick<PlanItem, "custom_sheet">): SheetContent | null {
+  const p = item.custom_sheet?.published;
+  return p && (p.lyrics.length || p.chords.length) ? p : null;
+}
+
+/** Whether the working copy differs from what's published (or there's a working copy and nothing published yet). */
+export function sheetHasUnpublished(sheet: CustomSheet | undefined | null): boolean {
+  const content = (c: SheetContent | null | undefined) => JSON.stringify(c && (c.lyrics.length || c.chords.length) ? { lyrics: c.lyrics, chords: c.chords } : null);
+  return content(sheet) !== content(sheet?.published);
+}
+
+/** Check and tidy a customised songsheet (from the browser or the database); null if there's nothing in it. */
+export function cleanCustomSheet(raw: unknown): CustomSheet | null {
+  if (!raw || typeof raw !== "object") return null;
+  const o = raw as Record<string, unknown>;
+  const parts = (v: unknown, chords: boolean): SheetPart[] =>
+    (Array.isArray(v) ? v : []).slice(0, 60).flatMap((x): SheetPart[] => {
+      if (!x || typeof x !== "object") return [];
+      const p = x as Record<string, unknown>;
+      const lines = (Array.isArray(p.lines) ? p.lines : []).slice(0, 80).map((l) => (typeof l === "string" ? l.slice(0, 300) : "")).filter((l) => l.trim());
+      const label = typeof p.label === "string" ? p.label.trim().slice(0, 80) : "";
+      if (!label && !lines.length) return [];
+      return [
+        {
+          id: typeof p.id === "string" && UUID_RE.test(p.id) ? p.id : newId(),
+          from: p.from === "secondary" ? "secondary" : "song",
+          label,
+          lines,
+          ...(chords ? { key: typeof p.key === "string" ? majorKey(p.key) : null } : {}),
+          ...(p.own === true ? { own: true as const } : {}),
+          ...(chords && p.transposed === true ? { transposed: true as const } : {}),
+        },
+      ];
+    });
+  const content = (v: unknown): SheetContent => {
+    const x = v && typeof v === "object" ? (v as Record<string, unknown>) : {};
+    return { lyrics: parts(x.lyrics, false), chords: parts(x.chords, true) };
+  };
+  const has = (c: SheetContent | null) => Boolean(c && (c.lyrics.length || c.chords.length));
+  const sheet = content(o);
+  const published = o.published ? content(o.published) : null;
+  if (!has(sheet) && !has(published)) return null;
+  return has(published) ? { ...sheet, published: published! } : sheet;
+}
+
+/** A section's heading on the sheet: a secondary song's says whose it is, "Chorus (Agnus Dei)". */
+export function partHeading(part: SheetPart, second: Pick<PlanItem, "title"> | null): string {
+  if (part.from !== "secondary") return part.label;
+  const whose = second?.title.trim() || "Secondary song";
+  return part.label ? `${part.label} (${whose})` : whose;
+}
+
+/** The sheet's title: "A Pure Heart (E)", or with a secondary song "A Pure Heart (E) + Agnus Dei (A)". */
+export function customSheetTitle(item: PlanItem, second: PlanItem | null): string {
+  const one = (i: PlanItem) => {
+    const key = keyLabel(i.key, i.transpose_to);
+    return `${i.title.trim() || "Song to be chosen"}${key ? ` (${key})` : ""}`;
+  };
+  return second ? `${one(item)} + ${one(second)}` : one(item);
+}
+
+/**
+ * For each chord section, the key line to put before it ("A Major"), or null: whenever its key
+ * differs from the one before it (the sheet starts in the song's key), e.g. the secondary song's
+ * chords, or a section transposed to another key.
+ */
+export function chordKeyLines(item: PlanItem, second: PlanItem | null, chords: SheetPart[]): (string | null)[] {
+  let current = majorKey(item.key);
+  return chords.map((p) => {
+    const key = majorKey(p.key ?? null) ?? majorKey((p.from === "secondary" ? second : item)?.key ?? null);
+    if (!key || key === current) return null;
+    current = key;
+    return `${key} Major`;
+  });
+}
+
+const SHARPS = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
+const FLATS = ["C", "Db", "D", "Eb", "E", "F", "Gb", "G", "Ab", "A", "Bb", "B"];
+const NOTE_PC: Record<string, number> = Object.fromEntries([...SHARPS.map((n, i) => [n, i]), ...FLATS.map((n, i) => [n, i]), ["Cb", 11], ["Fb", 4], ["E#", 5], ["B#", 0]]);
+/** A chord: root, then only chord-like letters (so "Chorus", "Bridge" or "to" are never chords), then an optional bass note. */
+const CHORD_RE = /^(\(?)([A-G])([#b]?)((?:maj|min|dim|aug|sus|add|m|M|\+|°|ø|\d|[#b]|\(|\))*)(?:\/([A-G])([#b]?))?(\)?)$/;
+
+/** Chord lines moved from one key to another, chord by chord (spelled with flats in flat keys). Everything else stays as it is. */
+export function transposeChordLines(lines: string[], from: string | null, to: string | null): string[] {
+  const shift = semitonesBetween(from, to);
+  if (!shift) return lines;
+  const names = ["F", "Bb", "Eb", "Ab", "Db"].includes(majorKey(to) ?? "") ? FLATS : SHARPS;
+  const note = (n: string) => names[(NOTE_PC[n] + shift) % 12];
+  return lines.map((line) =>
+    line.replace(/[^\s|:]+/g, (tok) => {
+      const m = CHORD_RE.exec(tok);
+      if (!m) return tok;
+      const [, open, root, acc, quality, bass, bassAcc, close] = m;
+      return `${open}${note(root + acc)}${quality}${bass ? `/${note(bass + bassAcc)}` : ""}${close}`;
+    }),
+  );
+}
+
+/** What the worker lays out as the PDF (see worker/custom_sheet.py). */
+export function customSheetLayout(item: PlanItem, second: PlanItem | null, sheet: SheetContent) {
+  const mainKey = majorKey(item.key);
+  const keyLines = chordKeyLines(item, second, sheet.chords);
+  return {
+    title: customSheetTitle(item, second),
+    tempo: item.bpm,
+    key_line: mainKey ? `${mainKey} Major` : null,
+    lyrics: sheet.lyrics.map((p) => ({ label: partHeading(p, second), lines: p.lines })),
+    chords: sheet.chords.map((p, i) => ({ label: partHeading(p, second), lines: p.lines, key_line: keyLines[i] })),
+  };
+}
+
+/** A short fingerprint of what a customised songsheet shows, for its address (a changed sheet is never served from an old copy). */
+export function customSheetVersion(item: PlanItem, second: PlanItem | null, sheet: SheetContent): string {
+  const text = JSON.stringify(customSheetLayout(item, second, sheet));
+  let h = 5381;
+  for (let i = 0; i < text.length; i++) h = ((h << 5) + h + text.charCodeAt(i)) | 0;
+  return (h >>> 0).toString(36);
+}
+
+// ---------------------------------------------------------------------------
+// Secondary songs
+// ---------------------------------------------------------------------------
+
+/**
+ * Whether items[i] really is a secondary song: one flagged so, straight after a song that isn't one
+ * itself (one secondary per song). A flag anywhere else is ignored (see tidySecondaries).
+ */
+export function isSecondary(items: PlanItem[], i: number): boolean {
+  const prev = items[i - 1];
+  return Boolean(items[i]?.kind === "song" && items[i].secondary && prev?.kind === "song" && !prev.secondary);
+}
+
+/** The secondary song joined to items[i], if it has one. */
+export function secondaryOf(items: PlanItem[], i: number): PlanItem | null {
+  return isSecondary(items, i + 1) ? items[i + 1] : null;
+}
+
+/** The item as a song of its own: its secondary flag taken off. */
+export function unjoined(item: PlanItem): PlanItem {
+  const out = { ...item };
+  delete out.secondary;
+  return out;
+}
+
+/** The plan with every secondary flag that no longer holds (e.g. its song was moved away) taken off. */
+export function tidySecondaries(plan: PlanSection[]): PlanSection[] {
+  let changed = false;
+  const next = plan.map((s) => {
+    if (!s.items.some((i, n) => i.secondary && !isSecondary(s.items, n))) return s;
+    changed = true;
+    return {
+      ...s,
+      // Left to right, so a run of flags keeps only the first (the next then follows a secondary).
+      items: s.items.reduce<PlanItem[]>((out, i) => {
+        const ok = i.secondary && i.kind === "song" && out.length > 0 && out[out.length - 1].kind === "song" && !out[out.length - 1].secondary;
+        out.push(i.secondary && !ok ? unjoined(i) : i);
+        return out;
+      }, []),
+    };
+  });
+  return changed ? next : plan;
+}
+
+/**
+ * A song with its secondary song joined into its title line, as every view shows it: "Hosanna (E) +
+ * Worthy of It All" with the secondary's key as the key, so "title (key)" reads "Hosanna (E) + Worthy
+ * of It All (G)". Everything else (sequence, links, notes, lead, BPM) is the main song's.
+ */
+export function joinedTitle(item: PlanItem, second: PlanItem): PlanItem {
+  const first = keyLabel(item.key, item.transpose_to);
+  return {
+    ...item,
+    title: `${item.title.trim() || "Song to be chosen"}${first ? ` (${first})` : ""} + ${second.title.trim() || "Song to be chosen"}`,
+    key: second.key,
+    transpose_to: second.transpose_to,
+  };
+}
+
+/** The plan as it reads: each secondary song folded into its song's title line (see joinedTitle). */
+export function withSecondariesJoined(plan: PlanSection[]): PlanSection[] {
+  return plan.map((s) => ({
+    ...s,
+    items: s.items.flatMap((item, i) => {
+      if (isSecondary(s.items, i)) return [];
+      const second = secondaryOf(s.items, i);
+      return [second ? joinedTitle(item, second) : item];
+    }),
+  }));
+}
+
+/**
+ * Each song's number through the whole plan; a secondary song has its main song's number. Transitions
+ * aren't numbered.
+ */
+export function songNumbers(plan: PlanSection[]): Map<string, number> {
+  const out = new Map<string, number>();
+  let n = 0;
+  for (const s of plan)
+    s.items.forEach((item, i) => {
+      if (item.kind !== "song") return;
+      out.set(item.id, isSecondary(s.items, i) ? n : ++n);
+    });
+  return out;
+}
 
 /**
  * A songsheet the worship leader attached to a song themselves (a PDF, or a .docx turned into one),
@@ -508,4 +757,30 @@ export function keyUp(key: string | null | undefined, n: number): string | null 
 export function sheetKeyMismatch(item: Pick<PlanItem, "key" | "sheet">): string | null {
   const shown = ownSheetShownKey(item);
   return shown && item.key && majorKey(shown) !== majorKey(item.key) ? shown : null;
+}
+
+/** A session item as the session cards read it. */
+type CardItem = { position: number; kind: string; title: string; key: string | null; transpose_to: string | null; secondary?: boolean | null };
+
+/**
+ * The songs a session card lists, in order, each "Title" with its key; a secondary song joined into
+ * its song's ("Hosanna + Worthy of It All" in "E/G"). Songs with no title yet are left out.
+ */
+export function cardSongs(sections: { position: number; worship_session_items: CardItem[] }[]): { title: string; key: string | null }[] {
+  const out: { title: string; key: string | null }[] = [];
+  for (const sec of [...sections].sort((a, b) => a.position - b.position)) {
+    let prev: CardItem | null = null;
+    for (const i of [...sec.worship_session_items].sort((a, b) => a.position - b.position)) {
+      const joins = i.kind === "song" && i.secondary && prev?.kind === "song" && !prev.secondary;
+      const last = out[out.length - 1];
+      if (joins && prev!.title && last && i.title) {
+        last.title = `${last.title} + ${i.title}`;
+        // Both keys together, "E/A" (just "E" when they're the same).
+        const keys = [...new Set([last.key, keyLabel(i.key, i.transpose_to)].filter(Boolean))];
+        last.key = keys.length ? keys.join("/") : null;
+      } else if (i.kind === "song" && i.title) out.push({ title: i.title, key: keyLabel(i.key, i.transpose_to) });
+      prev = i;
+    }
+  }
+  return out;
 }

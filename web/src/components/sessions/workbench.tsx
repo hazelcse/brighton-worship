@@ -27,7 +27,23 @@ import { PersonalBand, PersonalTitle } from "@/components/sessions/personal-head
 import { RehearsalDates } from "@/components/sessions/rehearsal-dates";
 import { AutoRefresh } from "@/components/auto-refresh";
 import { ROLE_SHORT } from "@/lib/roster";
-import { LOCK_RENEW_MS, keyLabel, majorKey, partCues, blankSong, blankTransition, newId, type PlanItem, type PlanLink, type PlanSection } from "@/lib/session-plan";
+import {
+  LOCK_RENEW_MS,
+  keyLabel,
+  majorKey,
+  partCues,
+  blankSong,
+  blankTransition,
+  newId,
+  isSecondary,
+  secondaryOf,
+  songNumbers,
+  tidySecondaries,
+  unjoined,
+  type PlanItem,
+  type PlanLink,
+  type PlanSection,
+} from "@/lib/session-plan";
 import type { PlanRevisionNotice, Workbench as WorkbenchData } from "@/lib/sessions";
 
 const btn = "inline-flex h-9 items-center rounded-lg px-3 text-sm font-medium disabled:opacity-60";
@@ -138,35 +154,73 @@ function BankResizer({ grid, width }: { grid: React.RefObject<HTMLDivElement | n
   );
 }
 
-/** Take an item out and put it at this position in this section. */
+/**
+ * Take an item out and put it at this position in this section. A song takes its secondary song with
+ * it; nothing lands between a song and its secondary. A secondary moved on its own becomes a song of
+ * its own.
+ */
 function placeAt(plan: PlanSection[], id: string, sectionId: string, index: number): PlanSection[] {
-  const item = plan.flatMap((s) => s.items).find((i) => i.id === id);
-  if (!item) return plan;
+  const home = plan.find((s) => s.items.some((i) => i.id === id));
+  if (!home) return plan;
+  const hi = home.items.findIndex((i) => i.id === id);
+  const item = home.items[hi];
+  const second = secondaryOf(home.items, hi);
+  const moving = isSecondary(home.items, hi) ? [unjoined(item)] : second ? [item, second] : [item];
+  const ids = new Set(moving.map((i) => i.id));
   return plan.map((s) => {
-    const items = s.items.filter((i) => i.id !== id);
-    if (s.id === sectionId) items.splice(Math.max(0, Math.min(index, items.length)), 0, item);
+    const items = s.items.filter((i) => !ids.has(i.id));
+    if (s.id === sectionId) {
+      let at = Math.max(0, Math.min(index, items.length));
+      if (isSecondary(items, at)) at++;
+      items.splice(at, 0, ...moving);
+    }
     return { ...s, items };
   });
 }
 
-/** Move an item one place up/down through the whole plan, crossing into the next section at the edges. */
+/**
+ * Move an item one place up/down through the whole plan, crossing into the next section at the edges.
+ * A song and its secondary move together, past a whole song (and its secondary) at a time.
+ */
 function moveThrough(plan: PlanSection[], id: string, dir: -1 | 1): PlanSection[] {
   const next = plan.map((s) => ({ ...s, items: [...s.items] }));
   const si = next.findIndex((s) => s.items.some((i) => i.id === id));
   if (si < 0) return plan;
   const items = next[si].items;
   const ii = items.findIndex((i) => i.id === id);
-  const j = ii + dir;
-  if (j >= 0 && j < items.length) {
-    [items[ii], items[j]] = [items[j], items[ii]];
+  // A secondary song moves with its song.
+  if (isSecondary(items, ii)) return plan;
+  const unit = items.splice(ii, secondaryOf(items, ii) ? 2 : 1);
+  if (dir === -1 ? ii > 0 : ii < items.length) {
+    let at = dir === -1 ? ii - 1 : ii + 1;
+    if (isSecondary(items, at)) at += dir;
+    items.splice(at, 0, ...unit);
     return next;
   }
   const target = si + dir;
   if (target < 0 || target >= next.length) return plan;
-  const [item] = items.splice(ii, 1);
-  if (dir === -1) next[target].items.push(item);
-  else next[target].items.unshift(item);
+  if (dir === -1) next[target].items.push(...unit);
+  else next[target].items.unshift(...unit);
   return next;
+}
+
+/** Take an item out, with its secondary song (it's part of the same row). */
+function removeFrom(plan: PlanSection[], id: string): PlanSection[] {
+  return plan.map((s) => {
+    const i = s.items.findIndex((x) => x.id === id);
+    if (i < 0) return s;
+    const second = secondaryOf(s.items, i);
+    return { ...s, items: s.items.filter((x) => x.id !== id && x !== second) };
+  });
+}
+
+/** The row an item is shown in: a secondary song's is its song's. */
+function rowOf(plan: PlanSection[], id: string): PlanItem | null {
+  for (const s of plan) {
+    const i = s.items.findIndex((x) => x.id === id);
+    if (i >= 0) return isSecondary(s.items, i) ? s.items[i - 1] : s.items[i];
+  }
+  return null;
 }
 
 type AddWhat = "song" | "transition" | "section" | "session-link";
@@ -224,7 +278,7 @@ function AddMenu({ onAdd }: { onAdd: (what: AddWhat) => void }) {
 }
 
 /** A round icon button (pencil, floppy disk, undo arrow, ×), named for screen readers and on hover. */
-function IconButton({
+export function IconButton({
   label,
   onClick,
   disabled,
@@ -310,7 +364,7 @@ function ChangesBox({ changes, onClose }: { changes: PlanRevisionNotice[]; onClo
 }
 
 /** Leaving edit mode with unsaved changes: save them or throw them away (clicking outside or Esc carries on editing). */
-function SavePrompt({ busy, onSave, onDiscard, onKeep }: { busy: boolean; onSave: () => void; onDiscard: () => void; onKeep: () => void }) {
+export function SavePrompt({ busy, onSave, onDiscard, onKeep }: { busy: boolean; onSave: () => void; onDiscard: () => void; onKeep: () => void }) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     if (!ref.current?.open) ref.current?.showModal();
@@ -541,7 +595,8 @@ export function Workbench({
 
   const change = useCallback((fn: (p: PlanSection[]) => PlanSection[]) => {
     setDraft((p) => {
-      const next = fn(p);
+      // A secondary song left anywhere but straight after its song becomes a song of its own.
+      const next = tidySecondaries(fn(p));
       latest.current = next;
       return next;
     });
@@ -741,12 +796,8 @@ export function Workbench({
   };
 
   // ---- the plan -------------------------------------------------------------
-  const numbers = useMemo(() => {
-    const out: Record<string, number> = {};
-    let n = 0;
-    for (const s of plan) for (const i of s.items) if (i.kind === "song") out[i.id] = ++n;
-    return out;
-  }, [plan]);
+  // A secondary song has its main song's number.
+  const numbers = useMemo(() => Object.fromEntries(songNumbers(plan)), [plan]);
 
   const selected = useMemo(() => plan.flatMap((s) => s.items).find((i) => i.id === selectedId) ?? null, [plan, selectedId]);
 
@@ -757,13 +808,19 @@ export function Workbench({
       setOpenedSheet(null);
       // Projection has no song bank to show the song in.
       if (!item || item.kind !== "song" || projection) return;
+      // Its secondary song's elements are offered in the shared sequence too.
+      for (const s of plan) {
+        const i = s.items.findIndex((x) => x.id === item.id);
+        const second = i >= 0 ? secondaryOf(s.items, i) : null;
+        if (second?.song_id) loadDetail(second.song_id);
+      }
       if (item.song_id) showDetail(item.song_id);
       else if (editing) {
         setDetailId(null);
         setQuery(item.title);
       }
     },
-    [editing, showDetail, projection],
+    [editing, showDetail, projection, plan, loadDetail],
   );
 
   /**
@@ -774,11 +831,11 @@ export function Workbench({
     if (detailId) return null;
     if (openedSheet) {
       const { item } = openedSheet;
-      const own = Boolean(item.sheet && !item.song_id);
+      const own = Boolean(item.sheet && !item.song_id && !openedSheet.custom);
       return {
-        title: item.title || "Untitled song",
+        title: openedSheet.name ?? (item.title || "Untitled song"),
         artist: item.artist ?? null,
-        badge: own ? "Uploaded songsheet" : null,
+        badge: openedSheet.custom ? "Customised songsheet" : own ? "Uploaded songsheet" : null,
         keyLabel: openedSheet.label,
         fileName: own ? item.sheet!.file_name : undefined,
         src: sessionSheetSrc(initial.id, openedSheet),
@@ -911,7 +968,9 @@ export function Workbench({
       const afterIdx = sectionId ? -1 : p.findIndex((s) => s.items.some((i) => i.id === selectedId));
       return p.map((s, si) => {
         if (sectionId ? s.id !== sectionId : afterIdx >= 0 ? si !== afterIdx : si !== p.length - 1) return s;
-        const at = !sectionId && afterIdx >= 0 ? s.items.findIndex((i) => i.id === selectedId) + 1 : s.items.length;
+        let at = !sectionId && afterIdx >= 0 ? s.items.findIndex((i) => i.id === selectedId) + 1 : s.items.length;
+        // After the selected song's secondary, not between them.
+        if (isSecondary(s.items, at)) at++;
         return { ...s, items: [...s.items.slice(0, at), item, ...s.items.slice(at)] };
       });
     });
@@ -936,10 +995,31 @@ export function Workbench({
     if (what === "transition") return insert(blankTransition());
     // A new song opens with the song bank, ready to search or upload your own songsheet (its first row).
     insert(blankSong());
+    openBankForNew();
+  }
+
+  /** The song bank, cleared and ready to search for the song just added. */
+  function openBankForNew() {
     setDetailId(null);
     setQuery("");
     openPanel();
     setFocusSearch((n) => n + 1);
+  }
+
+  /** "Add secondary song": a blank song joined to this one, straight after it, open with the song bank. */
+  function addSecondary(id: string) {
+    setShowDiff(false);
+    const item: PlanItem = { ...blankSong(), secondary: true };
+    change((p) =>
+      p.map((s) => {
+        const i = s.items.findIndex((x) => x.id === id);
+        if (i < 0 || s.items[i].kind !== "song" || isSecondary(s.items, i) || secondaryOf(s.items, i)) return s;
+        return { ...s, items: [...s.items.slice(0, i + 1), item, ...s.items.slice(i + 1)] };
+      }),
+    );
+    // Its title is in the song's row: the song stays as it is, the song bank opens for the secondary.
+    select(item);
+    openBankForNew();
   }
 
   function applySong(song: BankSong) {
@@ -972,7 +1052,15 @@ export function Workbench({
     updateItem,
     removeItem: (id) => {
       if (id === selectedId) setSelectedId(null);
-      change((p) => p.map((s) => ({ ...s, items: s.items.filter((i) => i.id !== id) })));
+      change((p) => removeFrom(p, id));
+    },
+    addSecondary,
+    // The songsheet page works on the saved draft: unsaved edits get the save-or-leave prompt first.
+    customiseSheet: (id) => {
+      const href = `/sessions/${initial.id}/songsheet/${id}`;
+      if (dirty) setLeaving({ href });
+      else
+        void discardAndStop().then(() => router.push(href));
     },
     moveItem: (id, dir) => change((p) => moveThrough(p, id, dir)),
     moveTo: (id, sectionId, index) => change((p) => placeAt(p, id, sectionId, index)),
@@ -1019,7 +1107,10 @@ export function Workbench({
       ? () => newEditsText({ service: initial.serviceName, date: initial.date, before: diff.before, after: plan, linksBefore: diff.linksBefore, linksAfter: links, names: bandName })
       : undefined;
 
-  const target = editing && selected?.kind === "song" ? { label: `song ${numbers[selected.id]}`, songId: selected.song_id } : null;
+  const target =
+    editing && selected?.kind === "song"
+      ? { label: `song ${numbers[selected.id]}${selected.secondary ? "'s secondary song" : ""}`, songId: selected.song_id }
+      : null;
   const otherEditor = !editing && initial.lockedBy ? initial.lockedBy.name : null;
 
   // The same panel twice: the desktop column (">" collapses it) and the phone sheet ("✕" closes it).
@@ -1053,8 +1144,10 @@ export function Workbench({
       onUpload={
         target && selected
           ? () => {
-              // The dialog lives in the song's editor, so open the song first; on phones the sheet closes.
-              if (!openIds.has(selected.id)) toggleOpen(selected);
+              // The dialog lives in the song's editor (a secondary song's: its song's), so open the song
+              // first; on phones the sheet closes.
+              const row = rowOf(plan, selected.id) ?? selected;
+              if (!openIds.has(row.id)) toggleOpen(row);
               setMobileOpen(false);
               setUploadFor(selected.id);
             }

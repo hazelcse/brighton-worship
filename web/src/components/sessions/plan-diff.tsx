@@ -4,7 +4,7 @@ import { Fragment, type ReactNode } from "react";
 import { FreeText, SlantWords } from "@/components/sessions/slant";
 import { alignStepIds } from "@/lib/seq-align";
 import { lines } from "@/lib/seq-lines";
-import { PART_ROLES, keyLabel, leadOf, shortName, type PlanItem, type PlanLink, type PlanSection, type SeqStep } from "@/lib/session-plan";
+import { PART_ROLES, keyLabel, leadOf, shortName, withSecondariesJoined, type PlanItem, type PlanLink, type PlanSection, type SeqStep } from "@/lib/session-plan";
 
 /*
  * "Show changes": the session as a run sheet (like the simplified view), with what the last
@@ -326,8 +326,8 @@ function Transition({ row }: { row: Row<PlanItem> }) {
 }
 
 export function PlanDiff({
-  before,
-  after,
+  before: rawBefore,
+  after: rawAfter,
   linksBefore,
   linksAfter,
   leadName,
@@ -338,6 +338,9 @@ export function PlanDiff({
   linksAfter: PlanLink[];
   leadName: (id: string | null) => string | null;
 }) {
+  // A secondary song is in its song's title line: "1. Hosanna (E) + Worthy of It All (G)".
+  const before = withSecondariesJoined(rawBefore);
+  const after = withSecondariesJoined(rawAfter);
   const oldItems = new Map(before.flatMap((s) => s.items).map((i) => [i.id, i]));
   const newItems = new Set(after.flatMap((s) => s.items).map((i) => i.id));
   const newSections = new Set(after.map((s) => s.id));

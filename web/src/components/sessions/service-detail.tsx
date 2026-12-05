@@ -5,7 +5,7 @@ import { SequenceView } from "@/components/sessions/sequence-builder";
 import { ServiceLinkButton } from "@/components/roster/service-link";
 import { WidePage } from "@/components/wide-page";
 import { formatDate } from "@/lib/roster";
-import { keyLabel, type PlanSection } from "@/lib/session-plan";
+import { keyLabel, withSecondariesJoined, type PlanSection } from "@/lib/session-plan";
 import { loadServiceDetail } from "@/lib/sessions";
 import type { Team } from "@/lib/teams";
 
@@ -20,7 +20,8 @@ function SessionPlan({
   plan: PlanSection[];
   leads: Map<string, string>;
 }) {
-  const sections = plan
+  // A secondary song is in its song's line: "HOSANNA (E) + WORTHY OF IT ALL — G".
+  const sections = withSecondariesJoined(plan)
     .map((sec) => ({ ...sec, items: sec.items.filter((i) => i.title) }))
     .filter((sec) => sec.items.length);
   if (!sections.length)

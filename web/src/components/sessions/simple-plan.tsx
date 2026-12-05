@@ -4,7 +4,7 @@ import { Fragment } from "react";
 import { FreeText, SlantWords } from "@/components/sessions/slant";
 import { NotesText } from "@/components/sessions/notes-text";
 import { SectionSongsheets, type SessionSheet } from "@/components/sessions/plan-editor";
-import { isLongComment, keyLabel, looseParts, partInfo, partInk, partsPill, partsPlayedBy, partTint, type PlanItem, type PlanSection, type SeqStep } from "@/lib/session-plan";
+import { isLongComment, keyLabel, withSecondariesJoined, looseParts, partInfo, partInk, partsPill, partsPlayedBy, partTint, type PlanItem, type PlanSection, type SeqStep } from "@/lib/session-plan";
 import { label, lines } from "@/lib/seq-lines";
 
 /** Comments: Gmail's grey, as in the copied email (slanted rather than italic, see FONTS.md). */
@@ -206,11 +206,12 @@ export function SimplePlan({
   /** Open a songsheet in the right-hand panel instead of a popup. */
   onOpenSheet?: (sheet: SessionSheet) => void;
 }) {
-  const sections = plan.filter((s) => s.items.length > 0);
+  // A secondary song is in its song's title line: "1. Hosanna (E) + Worthy of It All (G)".
+  const sections = withSecondariesJoined(plan).filter((s) => s.items.length > 0);
   if (!sections.length) return <p className="rounded-xl border border-dashed border-border bg-surface p-6 text-sm text-muted">Nothing planned yet.</p>;
   const sheets = sheetsFor && (
     // Every song's songsheet in one place under the run sheet,
-    <SectionSongsheets sessionId={sheetsFor} items={sections.flatMap((s) => s.items)} sheetKeys={sheetKeys} onOpen={onOpenSheet} className="rounded-xl border border-border bg-surface p-3 sm:p-4" />
+    <SectionSongsheets sessionId={sheetsFor} items={plan.flatMap((s) => s.items)} sheetKeys={sheetKeys} onOpen={onOpenSheet} className="rounded-xl border border-border bg-surface p-3 sm:p-4" />
   );
   return (
     <>

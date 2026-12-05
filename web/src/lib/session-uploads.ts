@@ -117,6 +117,13 @@ export async function storeSessionSheet(sessionId: string, file: File, fromKey: 
 
 const DOCX_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
 
+/** A worship leader's Word songsheet as uploaded (its kept original), or null if there isn't one. */
+export async function loadSessionDocx(sessionId: string, sheet: UploadedSheet): Promise<Blob | null> {
+  if (sheet.format !== "docx") return null;
+  const { data } = await createAdminClient().storage.from(BUCKET).download(`${folder(sessionId)}/${sheet.id}.docx`);
+  return data ?? null;
+}
+
 /**
  * An attached songsheet as a PDF, or null if it's gone. For a Word sheet with its original kept,
  * `key` (the song's key) other than the key it's written in gives it transposed to that key: made

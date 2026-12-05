@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import {
   acquireLock,
   getSongDetail,
@@ -19,7 +19,7 @@ import { SequenceLines } from "@/components/sessions/simple-plan";
 import { usePinchZoom } from "@/components/sessions/use-pinch-zoom";
 import { LeavePrompt } from "@/components/sessions/workbench";
 import { PdfSheet } from "@/components/songs/pdf-viewer-dialog";
-import { LOCK_RENEW_MS, keyLabel, leadOf, stepsFrom, type PlanItem, type PlanLink, type PlanSection, type SeqStep } from "@/lib/session-plan";
+import { LOCK_RENEW_MS, isSecondary, keyLabel, leadOf, stepsFrom, withSecondariesJoined, type PlanItem, type PlanLink, type PlanSection, type SeqStep } from "@/lib/session-plan";
 
 /** How far down the part of the screen above the sequence a song has to reach to be the one you're on. */
 const READING_LINE = 0.35;
@@ -522,7 +522,21 @@ function Slides({
   editing: boolean;
   onChangeItem: (id: string, patch: Partial<PlanItem>) => void;
 }) {
-  const songs = session.plan.flatMap((s) => s.items).filter((i) => i.kind === "song");
+  // A song and its secondary song are one: one title ("Hosanna (E) + Worthy of It All (G)"), one
+  // sequence, and both their songsheets.
+  const songs = withSecondariesJoined(session.plan)
+    .flatMap((s) => s.items)
+    .filter((i) => i.kind === "song");
+  /** Every song (secondary ones too) -> the place of the song it's shown with. */
+  const songAt = useMemo(() => {
+    const out = new Map<string, number>();
+    let n = -1;
+    for (const s of session.plan)
+      s.items.forEach((item, i) => {
+        if (item.kind === "song") out.set(item.id, isSecondary(s.items, i) ? n : ++n);
+      });
+    return out;
+  }, [session.plan]);
   // The songs (and their songsheets) are the plan's; the sequences, the edited ones where there are.
   const edited = new Map((sequences ?? []).flatMap((s) => s.items).map((i) => [i.id, i]));
   const withSequence = (item: PlanItem): PlanItem => {
@@ -539,7 +553,10 @@ function Slides({
     );
   };
   // One sheet is fetched at a time, in order (some have to be transposed first).
-  const sheets = sessionSheets(songs, session.sheetKeys);
+  const sheets = sessionSheets(
+    session.plan.flatMap((s) => s.items),
+    session.sheetKeys,
+  );
   const [settled, setSettled] = useState(0);
   const [height, setHeight] = useState<number | null>(220);
   const [collapsed, setCollapsed] = useState(false);
@@ -569,15 +586,14 @@ function Slides({
   // What's scrolled through: the standard set's songs, or the own set's pages; and the song each is.
   const blocks = useCallback(() => {
     const els = Array.from(pages.current?.querySelectorAll<HTMLElement>(own ? "[data-pdf-page]" : "[data-song]") ?? []);
-    const ids = session.plan.flatMap((s) => s.items).filter((i) => i.kind === "song").map((i) => i.id);
     let last = 0;
     return els.map((el, i) => {
       // A page past the standard set's last (or of a song since taken out) goes with the song before it.
-      const song = own ? ids.indexOf(session.ownSet?.pages[i] ?? "") : i;
+      const song = own ? (songAt.get(session.ownSet?.pages[i] ?? "") ?? -1) : i;
       if (song >= 0) last = song;
       return { el, song: last };
     });
-  }, [own, session]);
+  }, [own, session, songAt]);
   /** Just switched sets: the song to stay on until the viewer scrolls. */
   const pending = useRef<number | null>(null);
   const keep = () => {
@@ -695,7 +711,7 @@ function Slides({
               <PdfSheet key={session.ownSet.id} src={`/api/sessions/${planId}/own-set?v=${session.ownSet.id}`} title="Your own set" zoom={zoom} onSettled={() => {}} />
             )}
             {!own && songs.map((item, i) => {
-              const mine = sheets.filter((s) => s.item.id === item.id);
+              const mine = sheets.filter((s) => songAt.get(s.item.id) === i);
               return (
                 <section
                   key={item.id}
@@ -707,15 +723,15 @@ function Slides({
                     const order = sheets.indexOf(s);
                     return order <= settled ? (
                       <PdfSheet
-                        key={s.to ? "to" : "from"}
+                        key={`${s.item.id}${s.to ? "-to" : ""}`}
                         src={sessionSheetSrc(planId, s)}
-                        title={`${item.title || "Songsheet"}${s.label ? ` (${s.label})` : ""}`}
+                        title={`${s.name ?? (s.item.title || "Songsheet")}${s.label ? ` (${s.label})` : ""}`}
                         zoom={zoom}
                         onSettled={() => setSettled((v) => Math.max(v, order + 1))}
                       />
                     ) : (
-                      <div key={s.to ? "to" : "from"} className="flex aspect-[8.5/11] w-full items-center justify-center rounded-lg bg-surface text-sm text-muted">
-                        {item.title}
+                      <div key={`${s.item.id}${s.to ? "-to" : ""}`} className="flex aspect-[8.5/11] w-full items-center justify-center rounded-lg bg-surface text-sm text-muted">
+                        {s.name ?? s.item.title}
                       </div>
                     );
                   })}

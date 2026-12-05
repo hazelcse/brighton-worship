@@ -3,7 +3,7 @@ import { cache } from "react";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { todayYmd } from "@/lib/roster";
 import { ROLE_LABEL, type TeamGroup } from "@/lib/team-config";
-import { keyLabel } from "@/lib/session-plan";
+import { cardSongs } from "@/lib/session-plan";
 import { loadTeams, type Team } from "@/lib/teams";
 
 /**
@@ -62,7 +62,7 @@ const projectionFor = cache(async (viewerId: string, isLead: boolean, teamId: st
     db
       .from("worship_sessions")
       .select(
-        "id, published_at, published_by, roster_sessions!inner(id, date, name, kind, link_id, cancelled, rosters!inner(team_id, status)), worship_session_sections(position, worship_session_items(position, kind, title, key, transpose_to))",
+        "id, published_at, published_by, roster_sessions!inner(id, date, name, kind, link_id, cancelled, rosters!inner(team_id, status)), worship_session_sections(position, worship_session_items(position, kind, title, key, transpose_to, secondary))",
       )
       .eq("status", "published")
       .in("roster_sessions.rosters.team_id", worshipTeams.map((t) => t.id))
@@ -86,7 +86,7 @@ const projectionFor = cache(async (viewerId: string, isLead: boolean, teamId: st
   const myRole = new Map((mine ?? []).map((m) => [m.session_id as string, m.role as string]));
 
   type Rs = { id: string; date: string; name: string; kind: string | null; link_id: string | null; rosters: { team_id: string } };
-  type Sec = { position: number; worship_session_items: { position: number; kind: string; title: string; key: string | null; transpose_to: string | null }[] };
+  type Sec = Parameters<typeof cardSongs>[0][number];
   const rows = (plans ?? []).map((p) => ({ plan: p, rs: p.roster_sessions as unknown as Rs }));
 
   // Which of them were republished with changes, and who published them.
@@ -111,11 +111,7 @@ const projectionFor = cache(async (viewerId: string, isLead: boolean, teamId: st
       // Only services the team serves at (its standard kinds, or ad hoc ones linked to it).
       if (!crewing.length && (kind === "custom" || !servedKinds.has(kind))) return [];
       const publishedAt = (plan.published_at as string | null) ?? null;
-      const songs = ((plan.worship_session_sections ?? []) as Sec[])
-        .sort((a, b) => a.position - b.position)
-        .flatMap((sec) => [...sec.worship_session_items].sort((a, b) => a.position - b.position))
-        .filter((i) => i.kind === "song" && i.title)
-        .map((i) => ({ title: i.title, key: keyLabel(i.key, i.transpose_to) }));
+      const songs = cardSongs((plan.worship_session_sections ?? []) as Sec[]);
       return [
         {
           id: plan.id as string,

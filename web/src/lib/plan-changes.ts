@@ -1,5 +1,5 @@
 import { alignStepIds } from "@/lib/seq-align";
-import { PART_ROLES, keyLabel, leadKey, type PlanItem, type PlanLink, type PlanSection, type SeqStep } from "@/lib/session-plan";
+import { PART_ROLES, keyLabel, leadKey, isSecondary, songNumbers, type PlanItem, type PlanLink, type PlanSection, type SeqStep } from "@/lib/session-plan";
 
 /** The whole session's links added, removed or renamed, as sentences for the band (matched by address). */
 export function describeLinkChanges(before: PlanLink[], after: PlanLink[]): string[] {
@@ -33,28 +33,30 @@ export function describePlanChanges(before: PlanSection[], after: PlanSection[],
   let removed = songsBefore.filter((s) => !newById.has(s.item.id));
   const added = songsAfter.filter((s) => !oldById.has(s.item.id));
   for (const a of added) {
-    const swapped = removed.find((r) => r.n === a.n);
+    const swapped = removed.find((r) => r.n === a.n && r.secondary === a.secondary);
     if (swapped) {
       removed = removed.filter((r) => r !== swapped);
-      out.push(`${ordinal(a.n)} song has been switched to ${label(a.item, a.n)}`);
+      out.push(`${cap(slot(a))} has been switched to ${label(a.item, a.n)}`);
     } else {
-      out.push(`${cap(label(a.item, a.n))} has been added as the ${ordinal(a.n)} song`);
+      out.push(`${cap(label(a.item, a.n))} has been added as the ${slot(a)}`);
     }
   }
   for (const r of removed) out.push(`${cap(label(r.item, r.n))} has been removed`);
 
   // Songs kept: moved, changed to another song, or changed in themselves.
   const kept = songsAfter.filter((s) => oldById.has(s.item.id));
-  const moved = outOfOrder(kept.map((s) => s.item.id), (id) => oldById.get(id)!.n);
+  const moved = outOfOrder(kept.map((s) => s.item.id), (id) => oldById.get(id)!.pos);
   for (const now of kept) {
     const was = oldById.get(now.item.id)!;
     const a = was.item;
     const b = now.item;
     if (a.song_id !== b.song_id || a.title.trim() !== b.title.trim()) {
-      out.push(`${ordinal(now.n)} song has been switched to ${label(b, now.n)}`);
+      out.push(`${cap(slot(now))} has been switched to ${label(b, now.n)}`);
       continue;
     }
-    if (moved.has(b.id)) out.push(`${cap(label(b, now.n))} has been switched to the ${ordinal(now.n)} song`);
+    if (moved.has(b.id)) out.push(`${cap(label(b, now.n))} has been switched to the ${slot(now)}`);
+    else if (was.secondary !== now.secondary)
+      out.push(now.secondary ? `${cap(label(b, now.n))} is now sung as part of the ${ordinal(now.n)} song` : `${cap(label(b, now.n))} is now a song of its own`);
     out.push(...songChanges(a, b, label(b, now.n), names));
   }
 
@@ -72,13 +74,21 @@ export function describePlanChanges(before: PlanSection[], after: PlanSection[],
   return out;
 }
 
-type Numbered = { item: PlanItem; n: number };
+/** n: the song's number (a secondary song has its main song's); pos: its place among all the songs. */
+type Numbered = { item: PlanItem; n: number; pos: number; secondary: boolean };
 
 /** Songs in order, numbered through the whole plan as the session page numbers them. */
 function songs(plan: PlanSection[]): Numbered[] {
-  let n = 0;
-  return plan.flatMap((s) => s.items).flatMap((item) => (item.kind === "song" ? [{ item, n: ++n }] : []));
+  const nums = songNumbers(plan);
+  const secondary = new Set(plan.flatMap((s) => s.items.filter((_, i) => isSecondary(s.items, i)).map((i) => i.id)));
+  return plan
+    .flatMap((s) => s.items)
+    .filter((item) => item.kind === "song")
+    .map((item, pos) => ({ item, n: nums.get(item.id) ?? 0, pos, secondary: secondary.has(item.id) }));
 }
+
+/** "2nd song", or for a secondary song "2nd song's secondary song". */
+const slot = (s: Numbered) => `${ordinal(s.n)} song${s.secondary ? "'s secondary song" : ""}`;
 
 /** "Holy Forever (G)"; a song not picked yet is "the 3rd song". */
 function label(i: PlanItem, n: number): string {

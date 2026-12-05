@@ -16,6 +16,7 @@ from . import drive_sync, ingest
 from .scanner import SCANNER_VERSION, scan_docx
 from .preview import docx_to_pdf
 from .transpose import transpose_docx, transposed_file_name
+from .custom_sheet import build_custom_sheet
 
 load_dotenv()
 
@@ -237,6 +238,56 @@ def session_sheet(file: UploadFile) -> dict:
         "youtube_links": r.youtube_links,
         "pdf_base64": base64.b64encode(pdf).decode("ascii"),
     }
+
+
+# ---------------------------------------------------------------------------
+# Customised songsheets (a worship leader's own sheet for one session)
+# ---------------------------------------------------------------------------
+
+
+def _sections(data: bytes, target_key: str | None, from_key: str | None) -> dict:
+    """The sheet's lyric sections and chord box sections as written, the chords in target_key."""
+    if target_key:
+        try:
+            data, _ = transpose_docx(data, target_key=target_key, from_key=from_key or None)
+        except ValueError:
+            pass  # no key to transpose from: the chords as written
+    r = scan_docx(data)
+    return {
+        "key": r.key_regions[0].key if r.key_regions else None,
+        "lyrics": r.lyric_sections,
+        "chords": r.chart_sections,
+    }
+
+
+@app.post("/sheet-sections/song/{song_id}", dependencies=[Depends(require_token)])
+def song_sheet_sections(song_id: str, target_key: str | None = Form(default=None)) -> dict:
+    """A library song's lyric and chord box sections, its chords in target_key."""
+    try:
+        data, _, confirmed_key = ingest.songsheet_bytes(ingest.client(), song_id)
+    except LookupError as e:
+        raise HTTPException(status_code=404, detail=str(e)) from e
+    return _sections(data, target_key, confirmed_key)
+
+
+@app.post("/sheet-sections/upload", dependencies=[Depends(require_token)])
+def upload_sheet_sections(
+    file: UploadFile,
+    target_key: str | None = Form(default=None),
+    from_key: str | None = Form(default=None),
+) -> dict:
+    """A worship leader's own Word songsheet's lyric and chord box sections (not stored)."""
+    return _sections(_read_docx(file), target_key, from_key)
+
+
+@app.post("/custom-sheet", dependencies=[Depends(require_token)])
+def custom_sheet(sheet: dict) -> Response:
+    """A customised songsheet laid out in the songsheet format, as a PDF (see custom_sheet.py)."""
+    try:
+        pdf = docx_to_pdf(build_custom_sheet(sheet))
+    except Exception as e:  # noqa: BLE001
+        raise HTTPException(status_code=500, detail="The customised songsheet couldn't be made into a PDF.") from e
+    return Response(content=pdf, media_type="application/pdf")
 
 
 @app.post("/docx-to-pdf", dependencies=[Depends(require_token)])

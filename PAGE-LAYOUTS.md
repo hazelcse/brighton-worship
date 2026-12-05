@@ -514,13 +514,30 @@ Editing, a song row (from 640px, and phones where not said above): tapping the n
 the title is a box typed into in place (as wide as its text, Chinese included; cut off only when the row is full: the key, ⋯ pill and
 lead's name always keep their room and never overlap), the key after it. A
 long press (touch) or right-click (mouse) opens "Change song" (swap arrows; opens the song bank
-for it), "Unlink from song bank" (broken-link icon; a bank song only, keeps its details) and
-"Delete song". Opening a song with nothing in it (no title, bank song or sheet), the
+for it), "Unlink from song bank" (broken-link icon; a bank song only, keeps its details), "Add
+secondary song" (a joining arrow; or "Remove secondary song", the arrow struck through, once it has
+one), "Customise songsheet" (a page with a pencil), and "Delete song". From 640px a borderless 28px ⋮ at the right of each song's row (where the ×
+was) opens a 208px menu under it (fixed to the window, right edges lined up) with "Add secondary
+song" / "Remove secondary song", "Customise songsheet", a rule, then "Delete song" in red; transitions keep their ×.
+"Customise songsheet" goes to the song's **Customise songsheet** page (below), after the save-or-leave
+prompt if there are unsaved edits (editing stops either way).
+**Secondary songs**: a second song merged into a song (e.g. sing Hosanna, then end with Worthy of
+It All). No row of its own: in the song's row, after the song's ⋯ pill, a muted "+", the secondary's
+title (typed in place like the song's, placeholder "Secondary song"; the first tap on an empty one
+opens the song bank "for song N's secondary song"), its key, and its own ⋯ pill (just Key and
+Artist). The song and its secondary share one sequence (the secondary's elements offered too),
+links, notes, lead, type and BPM; the secondary keeps its own key and songsheet (its uploaded one
+shows in the opened song, and both are in the Songsheets buttons and Presentation; a published customised
+songsheet replaces both with one button, "Hosanna + Worthy of It All  E/G"). Deleting the
+song deletes both; they always move together. Every view, the copy, Show changes and Presentation show
+one title line: "1. Hosanna (E) + Worthy of It All (G) - 72bpm [Anna]"; session cards (and
+Projection's) show "Hosanna + Worthy of It All" with both keys as the key, "E/G" (one key if they're
+the same). Opening a song with nothing in it (no title, bank song or sheet), the
 first tap on its title, or adding one with "+ New song", also opens the song bank, whose first row
 is "Upload your own songsheet". The opened song's editor has no title box or search button. Song numbers: no circle at any width, the number bold (14px on phones, 16px from 640px) coloured by type (orange praise, sky worship, violet both; text colour if unset), and no praise / worship badge in the row. Phone song rows are tighter: 6px in from the line's
-left, no × (holding a finger on a song for half a second opens a small menu where the finger is,
-"Delete song" with the section menu's dustbin; transitions the same, "Delete transition"; the ×
-stays from 640px), no grip, 6px from the number to the title, the title and key 14px; or, in the simplified view, the run sheet, laid out like the copied email in Gmail but in Spline Sans Mono (the copy itself stays Arial): 14px (13px on phones; the email is 13px) #222, lines 1.4 apart, no box at any width (no border, background or side padding, 4px top and bottom; Show changes the same), long words and free text wrapping, section names bold and underlined, song lines bold, comments #666666 and slanted, a blank line's space between blocks, links / sequence / notes indented 12px (Show changes and the copied email too; the plain-text copy two spaces), 8px more space between the sequence and the links above it and the notes under it (Show changes too); each song's links, in Gmail's link blue #1155cc, under its title and above its sequence,
+left, no ⋮ (holding a finger on a song for half a second opens the long-press menu above where the
+finger is, "Delete song" with the section menu's dustbin; transitions the same, "Delete
+transition"; the ⋮ and the transitions' × stay from 640px), no grip, 6px from the number to the title, the title and key 14px; or, in the simplified view, the run sheet, laid out like the copied email in Gmail but in Spline Sans Mono (the copy itself stays Arial): 14px (13px on phones; the email is 13px) #222, lines 1.4 apart, no box at any width (no border, background or side padding, 4px top and bottom; Show changes the same), long words and free text wrapping, section names bold and underlined, song lines bold, comments #666666 and slanted, a blank line's space between blocks, links / sequence / notes indented 12px (Show changes and the copied email too; the plain-text copy two spaces), 8px more space between the sequence and the links above it and the notes under it (Show changes too); each song's links, in Gmail's link blue #1155cc, under its title and above its sequence,
 one "Name: address" per line, no bullets, the song's notes under its sequence at the elements' size, under a bold "Notes:" on a line of its own, lines starting "• " as a dot list (in the notes box, "- " at the start of a line turns into "• "; Enter on a bullet starts the next, Enter on an empty one ends the list), and transitions in italics between the songs, unnumbered; once published, a separate card under it
 holds every song's **Songsheets** buttons, the same buttons as under each set in the full view, in the app's own font) (item cards, 2 → 4 field columns).
 Songsheet buttons (either view) open the sheet in the song bank panel, where a bank song's
@@ -705,6 +722,48 @@ beside "Save to tracking": it turns into "Delete for good?" with a red Delete an
 takes the session off Pending for good without tracking it, and the next one opens.
 - Deleting tracked sessions (Tracking's delete) removes them for good: ones from a roster don't come
   back to Pending (`roster_sessions.tracking_removed`).
+
+#### Customise songsheet (`/sessions/[id]/songsheet/[itemId]`)
+
+For the session's worship leaders only (others get a 404). Wide like the session editor
+(`<WidePage />`). View mode: "← Session" on the left and the pencil (Edit) on the right of one row,
+with **Publish** right of the pencil while the saved songsheet differs from the published one (from
+640px the session's orange accent "Publish" button; on phones its paper-plane icon on the accent),
+then the title "Customise songsheet" with a pill: amber "Not published" / "Unpublished changes", or
+green "Published". Edits save to a working copy; only the published copy replaces the song's
+songsheets (in the session and Presentation), so saving never changes what the band sees until
+Publish (publishing an emptied sheet takes the published one away). Editing: the session editor's toolbar under the title (on phones
+at the top of the screen, full width, hairline under it). From 640px **Add lyrics** (lines with a
+plus) and **Add chords** (a music note), 36px bordered buttons with their names, on the left, and × and
+the floppy disk at the right; on phones × and the floppy disk on the left and the Add buttons (icons
+only) at the right. Each opens a 288px menu under it (phones: the screen's width less 16px each side) listing the
+sections scanned from the songsheets, each with its first line muted; with a secondary song they sit
+under small uppercase headers, one per song, then a rule and **Add own lyrics** / **Add own chords**
+(a pencil; adds a blank section with a heading box and a text box, selected, its heading focused;
+Enter moves to the text box). The menu stays open: each click adds the section (the same one as
+often as wanted); lyrics go straight after the selected lyric section (which the new one then
+becomes), else at the end; chords always at the end. Esc or a click outside closes it. Same lock, × save prompt, leave prompt,
+autosave on a lapsed lock and release on leaving as the session editor.
+Below, from 1024px two equal columns 16px apart, each scrolling on its own (held under the nav like
+the session editor's song bank: sticky at 72px, at most the window's height less 96px, no scrollbar
+showing): on the left the songs' own songsheets (the song, then its secondary) as inline PDF previews,
+with no heading (the songsheet has the title); on
+phones and tablets they're in a **Songsheets** pull-up (the song bank's bottom sheet, opened from a
+floating "Songsheets" button at the bottom right, closed by its ✕). On the right the new sheet: a white
+page (black text, 1px border, 20px padding, 32px from 640px, at least 576px tall), the title bold
+("A Pure Heart (E) + Agnus Dei (A)"), then the lyric sections down the left (14px, headers bold
+ending in ":", a secondary song's "Chorus (Agnus Dei)") and the chord box at the top right (38% wide,
+1px black border, 11px bold: tempo, the key underlined, a blank line before each section, the
+secondary's key underlined before its first section when it differs); on phones the chord box is
+above the lyrics. Editing, each section has a 1px dashed light grey border, a six-dot grip at its left
+and an × at its right; clicking it selects it (the border 2px, dashed, in the accent orange; a click
+on the page elsewhere clears it). Sections drag up and down their own list (lyrics or chords) with a
+mouse from anywhere on them, by touch from the grip. Right-clicking a chord section opens a menu with
+**Transpose** (up/down arrows), which opens the 12 keys in a 4-column grid (its current key filled);
+picking one rewrites that section's chords in the key, and an underlined key line ("F Major") goes
+before any chord section whose key differs from the one before it. In the app's font (the PDF the band
+gets is laid out by the worker in the songsheet format's Arial / Times New Roman). Once published it
+replaces the song's (and its secondary's) songsheets for this session.
 
 ### Songs
 

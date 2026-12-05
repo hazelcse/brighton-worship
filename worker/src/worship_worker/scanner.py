@@ -124,6 +124,10 @@ class ScanResult:
     issues: list[Issue] = field(default_factory=list)
     lyrics: str = ""  # the lyric lines as plain text, one per line (for searching the library)
     themes: list[str] = field(default_factory=list)  # from a "Theme:" line, e.g. ["Adoration & Praise", "Easter"]
+    # Each lyric section as written, in order: {"label": "Verse 1", "lines": [...]} (for a customised sheet)
+    lyric_sections: list[dict] = field(default_factory=list)
+    # Each chord box section as written, in order: {"label": "Intro/Verse 1/2", "lines": ["||: G | Em7 :||"]}
+    chart_sections: list[dict] = field(default_factory=list)
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -262,6 +266,7 @@ class _ChartSection:
     chords: list[Chord] = field(default_factory=list)
     explicit_key: str | None = None
     group: int = 0  # parallel charts / key regions get separate groups
+    lines: list[str] = field(default_factory=list)  # the chord lines as written
 
 
 def scan_text(doc: DocText) -> ScanResult:
@@ -317,6 +322,7 @@ def scan_text(doc: DocText) -> ScanResult:
     title_raw: str | None = None
     lyric_sequence: list[str] = []
     lyric_text: list[str] = []
+    lyric_sections: list[dict] = []  # {"label", "lines"}, in order
     chart: list[_ChartSection] = []
     current_key: str | None = None
     any_explicit_key = False
@@ -417,10 +423,12 @@ def scan_text(doc: DocText) -> ScanResult:
                     chords = chords_in_line(rest)
                     if chords:
                         current_chart = new_chart(label, names, list(chords))
+                        current_chart.lines.append(rest)
                         pending_label = None
                     else:
                         lyric_sequence.extend(names)
                         lyric_text.append(rest)
+                        lyric_sections.append({"label": label, "lines": [rest]})
                         pending_label = None
                 continue
 
@@ -437,6 +445,7 @@ def scan_text(doc: DocText) -> ScanResult:
                     current_chart = new_chart(label, names, [])
                     pending_label = None
                 current_chart.chords.extend(chords)
+                current_chart.lines.append(line)
                 continue
 
             # A lyric (or title) line.
@@ -445,8 +454,12 @@ def scan_text(doc: DocText) -> ScanResult:
                 continue
             if pending_label:
                 lyric_sequence.extend(pending_label[1])
+                lyric_sections.append({"label": pending_label[0], "lines": []})
                 pending_label = None
+            elif not lyric_sections:
+                lyric_sections.append({"label": "", "lines": []})
             lyric_text.append(line)
+            lyric_sections[-1]["lines"].append(line)
 
     # --- title ----------------------------------------------------------------
     title = None
@@ -572,6 +585,8 @@ def scan_text(doc: DocText) -> ScanResult:
         issues=issues,
         lyrics="\n".join(lyric_text),
         themes=themes,
+        lyric_sections=lyric_sections,
+        chart_sections=[{"label": c.label, "lines": c.lines} for c in chart if c.lines],
     )
 
 

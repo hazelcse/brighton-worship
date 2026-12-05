@@ -2,7 +2,7 @@ import { alignStepIds } from "@/lib/seq-align";
 import { label, lines } from "@/lib/seq-lines";
 import { noteBlocks } from "@/lib/notes";
 import { noteParts, unbracket } from "@/lib/seq-text";
-import { isLongComment, keyLabel, leadKey, looseParts, type PlanItem, type PlanLink, type PlanSection, type SeqStep } from "@/lib/session-plan";
+import { isLongComment, keyLabel, leadKey, looseParts, withSecondariesJoined, type PlanItem, type PlanLink, type PlanSection, type SeqStep } from "@/lib/session-plan";
 
 /*
  * The simplified view as text, for worship leaders to copy into a message or email: the published
@@ -207,7 +207,9 @@ function songNumbers(plan: PlanSection[]): Map<string, number> {
 }
 
 /** The run sheet; with `before`, what's new since it is red and what it had that's gone is left out. */
-function runSheet(title: string, plan: PlanSection[], links: PlanLink[], names: Names, before: Before): PlanCopy {
+function runSheet(title: string, rawPlan: PlanSection[], links: PlanLink[], names: Names, before: Before): PlanCopy {
+  // A secondary song is in its song's title line: "1. Hosanna (E) + Worthy of It All (G)".
+  const plan = withSecondariesJoined(rawPlan);
   const nums = songNumbers(plan);
   const blocks: Line[][] = [[line(title, { style: "bold" })]];
   const ls = links.filter((l) => l.url);
@@ -250,7 +252,7 @@ export function newEditsText({
   names: Names;
 }): PlanCopy {
   return runSheet(`${heading(service, date)} (updated)`, after, linksAfter, names, {
-    items: new Map(before.flatMap((s) => s.items).map((i) => [i.id, i])),
+    items: new Map(withSecondariesJoined(before).flatMap((s) => s.items).map((i) => [i.id, i])),
     sections: new Map(before.map((s) => [s.id, s])),
     links: new Map(linksBefore.filter((l) => l.url).map((l) => [l.url, l])),
   });
