@@ -124,8 +124,7 @@ the whole screen, white (`bg-surface`), minimal, no page-width column. Side padd
 (sm) → 80px (lg) → 112px (xl). From lg, two columns, vertically centred, the pair centred on the screen with a
 96px gap between them (128px from xl): on the **left**, "Brighton"
 over the team word in *italic*, each on its own line, left-aligned, semibold, 60px → 96px (sm) →
-128px (xl), with the **Log in** pill under it (`bg-ink`, rounded-full, 16px, 40px gap) and the 12–5am
-"go to sleep" message under that; on the **right**, a line-drawn amber picture that follows the
+128px (xl), with the **Log in** pill under it (`bg-ink`, rounded-full, 16px, 40px gap); on the **right**, a line-drawn amber picture that follows the
 team word: a **handheld singing mic** for Worship, a **film camera** (two reels) for Media (256px,
 320px from xl). It **tilts back and forth between -6° and 6°, one jump every 0.75s** (still under reduced motion) and
 flips in when the word changes. Below lg (phones, narrow tablets) there's no picture: just the title
@@ -158,7 +157,15 @@ title `font-display text-3xl`, form, "Log out" link.
 ### Home
 
 **`/home`**: narrow column **672px** (`mx-auto max-w-2xl space-y-5`). Title "Hi (name),". Then
-the dark countdown card (`rounded-xl bg-ink p-6`), then broadcasts and notices together
+the dark countdown card (`rounded-xl bg-ink p-6`; on the day of an EM / CM Sunday service they're
+serving at, its contents are replaced, in Singapore time: 12am-5am before a morning one, one of
+the "go to sleep" messages picked at random per visit (those serving CM also get the Chinese ones) (`sunday-message.tsx`; it stays put through
+the 30-second refreshes), its headline in the countdown's sentence size (a Bible reference beside it
+in 14px) and a line naming the service and its time in its small line; 6am-9am, one of the "rise and shine"
+messages, picked the same way (some only for CM, the band, or worship leaders and vocalists); after the service, 10:30am-12pm for CM and 1pm-2:30pm for EM, one of
+the "thank you" messages, picked the same way (some only for CM or the media crew), and tapping the card shakes it (the phone
+buzzes where it can) and shoots little 👍 out of it from where it was tapped (`thanks-card.tsx`;
+no shake under reduced motion)), then broadcasts and notices together
 (`space-y-3`: broadcast cards, then the accent-tinted notices list), then the next session's card
 (songs, then band in two columns once the card is wide enough; a Youth Worship session with
 pre-service and ministry time splits the band block into three headed parts, **Pre-service**,
@@ -200,7 +207,7 @@ switches root to that team first.
 "Next quarter" card; on the right, for editors, a dark 40px **calendar icon** menu (new roster, ad-hoc, broadcast) and, 8px after it, everyone's dark **+** menu, each item with an icon:
 "New absence" (calendar with a ×), which opens the calendar's absence form in a popup right here, "New swap" (two arrows), a
 popup to pick one of your coming services, who to ask and optionally a date of theirs to swap, sent
-as the same direct request as the Requests board's, and "New takeover" (person and arrow), the same popup without the swap date (it asks them to take the service over), on the same line as the roster button on every
+as the same direct request as the Requests board's, and "New takeover" (person and arrow), a popup to offer to take over someone else's service: a search box for the person's name (typing filters a dropdown of team members serving in a part you play), then a dropdown of that person's coming services you could take over (you play the part, are free that day and not already serving), and "Offer to take over"; the person is asked to agree (✓) or not (✗) under Requests. All on the same line as the roster button on every
 screen (phones too; there the roster buttons are 40px tall like the + and show only
 "This quarter's roster" / "Next quarter's roster", no dates). When both
 are published (every screen, everyone; max 576px from 640px up) they're
@@ -250,7 +257,7 @@ time** (Vox / AG / Keys + name), pre-service and ministry time only if the viewe
 them (on neither: just the band, no headings), a faint line (`divide-border/50`) between each. Phone rows do the
 same, under 10px headings. A card links to the
 session once its plan is published, otherwise it isn't clickable. Requests is a bordered box with
-a scrolling list; each request has its buttons (✓ / ✗, for band role takeovers too) on the right, unless
+a scrolling list; each request has its buttons (✓ / ✗, for band role takeovers and offers to take over your service too) on the right, unless
 any one request's text and buttons can't share a line, then every request puts its buttons on a
 row of their own underneath, right-aligned (`useStackedRows` in `requests-board.tsx`). Roster updates moved to the nav's inbox. Below 640px the top row stacks.
 

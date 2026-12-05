@@ -16,11 +16,15 @@ import type {
   Proposal,
   RequestsBoard as Board,
   SwapOption,
+  TakeoverOfferItem,
 } from "@/lib/serving";
 import {
   acceptHandover,
   acceptServe,
   acceptSwap,
+  acceptTakeover,
+  declineTakeover,
+  withdrawTakeover,
   coverWhileAway,
   reaskHandover,
   refuseHandover,
@@ -1093,6 +1097,76 @@ function HandoverInRow({ h }: { h: HandoverItem }) {
   );
 }
 
+/** Someone offering to take over the viewer's place ("+ New takeover"): ✓ agrees, ✗ says no. */
+function OfferInRow({ o }: { o: TakeoverOfferItem }) {
+  const { pending, result, run } = useAction();
+  const what = `${part(o.role)}: ${o.session.name}, ${when(o.session.date)}`;
+  return (
+    <Row
+      title={`${o.from.name} offered to take over your ${part(o.role)}`}
+      sub={
+        <>
+          {o.session.name}, {when(o.session.date)}
+          {rehearsal(o.session)}
+          {result && !result.ok && <span className="ml-2 text-danger">{result.message}</span>}
+        </>
+      }
+    >
+      <button
+        type="button"
+        onClick={() => run(() => acceptTakeover(o.id))}
+        disabled={pending}
+        aria-label={`Let ${o.from.name} take over your ${what}`}
+        title="Agree"
+        className="inline-flex size-9 items-center justify-center rounded-full bg-emerald-50 text-emerald-700 transition hover:bg-emerald-100 disabled:opacity-60"
+      >
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+          <path d="M5 12l5 5l10 -10" />
+        </svg>
+      </button>
+      <button
+        type="button"
+        onClick={() => run(() => declineTakeover(o.id))}
+        disabled={pending}
+        aria-label={`Keep your ${what}`}
+        title="Disagree"
+        className="inline-flex size-9 items-center justify-center rounded-full bg-red-50 text-red-700 transition hover:bg-red-100 disabled:opacity-60"
+      >
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+          <path d="M18 6l-12 12" />
+          <path d="M6 6l12 12" />
+        </svg>
+      </button>
+    </Row>
+  );
+}
+
+/** The viewer's own offer to take over someone's place, waiting for them: the dustbin withdraws it. */
+function OfferMineRow({ o }: { o: TakeoverOfferItem }) {
+  const { pending, result, run } = useAction();
+  const [confirmDown, setConfirmDown] = useState(false);
+  return (
+    <li className="space-y-2 px-4 py-3">
+      <div className="flex items-start gap-2">
+        <div className="min-w-0 flex-1">
+          <p className="text-sm font-medium">
+            Offered to take over {o.to.name}&apos;s {part(o.role)}
+          </p>
+          <p className="text-xs text-muted">
+            {o.session.name}, {when(o.session.date)}
+            {rehearsal(o.session)} · Waiting for them.
+          </p>
+        </div>
+        <WithdrawButton open={confirmDown} label={`Withdraw offer to take over ${o.to.name}'s ${part(o.role)}`} onClick={() => setConfirmDown((v) => !v)} />
+      </div>
+      {confirmDown && (
+        <WithdrawConfirm what="offer" pending={pending} onKeep={() => setConfirmDown(false)} onConfirm={() => run(() => withdrawTakeover(o.id))} />
+      )}
+      {result && !result.ok && <p className="text-xs text-danger">{result.message}</p>}
+    </li>
+  );
+}
+
 /**
  * Your own band leader / talkback handover, as a box under its session in Your requests (like the
  * instrument's request): waiting, or turned down (ask someone else).
@@ -1218,7 +1292,9 @@ export function RequestsBoard({ board, before }: { board: Board; /** Shown above
     !board.mine.length &&
     !board.handoversIn.length &&
     !board.handoversMine.length &&
-    !board.awayUncovered.length;
+    !board.awayUncovered.length &&
+    !board.offersIn.length &&
+    !board.offersMine.length;
   if (empty) {
     return (
       <div className="flex flex-1 items-center justify-center p-6">
@@ -1252,6 +1328,13 @@ export function RequestsBoard({ board, before }: { board: Board; /** Shown above
           ))}
         </Section>
       )}
+      {board.offersIn.length > 0 && (
+        <Section label="Offers to take over">
+          {board.offersIn.map((o) => (
+            <OfferInRow key={o.id} o={o} />
+          ))}
+        </Section>
+      )}
       {board.incoming.length > 0 && (
         <Section label="Asked to cover">
           {board.incoming.map((c) => (
@@ -1264,6 +1347,13 @@ export function RequestsBoard({ board, before }: { board: Board; /** Shown above
         <Section label="Your requests">
           {groupBySession(board.mine, board.handoversMine).map((g) => (
             <MinePlace key={g.id} items={g.items} handovers={g.handovers} />
+          ))}
+        </Section>
+      )}
+      {board.offersMine.length > 0 && (
+        <Section label="Your takeover offers">
+          {board.offersMine.map((o) => (
+            <OfferMineRow key={o.id} o={o} />
           ))}
         </Section>
       )}

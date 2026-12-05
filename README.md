@@ -638,7 +638,8 @@ Saved as rows in `roster_updates`. Who sees each kind (`updatesFor` in `serving.
 |---|---|---|---|---|
 | `declined`: "X cannot serve …" | Someone says they can't serve, adds an absence that clashes, or is away for a moved rehearsal | They made it, or they're in that session's band. The reason is shown only to the person and the lead. | Yes, with reason | Yes, with reason |
 | `asked`, `refused`, `cancelled`: asking someone to cover, turning it down, withdrawing | A cover request is sent, refused or withdrawn (`cancelled` also when a band leader / talkback handover is withdrawn) | They're the asker or the person asked | Yes | Yes |
-| `taken`: "X took over … from Y" | A cover is accepted | Involved, or in that session's band | Yes | Yes |
+| `takeover_offered`, `takeover_declined`: offering to take over someone's place ("+ New takeover") | Someone offers to take over a place, or the person whose place it is says no (withdrawing logs `cancelled`) | They're one of the two people | Yes | Yes |
+| `taken`: "X took over … from Y" | A cover or an offer to take over is accepted | Involved, or in that session's band | Yes | Yes |
 | `swap_proposed`, `swap_declined` | A swap is offered or turned down | They're one of the two people | Only if one of the two | No |
 | `swapped` | A swap is accepted | Involved, or in the band of either session | Yes | No |
 | `band_role_asked`, `band_role_refused`: band leader / talkback handover | A bandmate is asked to take over BL/TB, or says no | They're one of the two people | Yes | Yes |
@@ -687,6 +688,8 @@ the viewer:
 - sessions on a newly published roster they haven't confirmed ("I can serve" / can't)
 - people asking them directly to cover a session, and swap proposals with them
 - bandmates asking them to take over band leader / talkback
+- people offering to take over their place ("+ New takeover"): ✓ agrees (they come off, the other
+  person goes on), ✗ says no; and their own offers still waiting (withdraw with the bin)
 - their own requests still waiting, or turned down
 - sessions they're rostered on while away, with nobody asked to cover yet
 

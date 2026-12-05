@@ -3,9 +3,17 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
-import { addCover, mySwapServices, swapCandidates, swapOptionsForSession } from "@/app/(app)/roster/serving-actions";
+import {
+  addCover,
+  mySwapServices,
+  offerTakeover,
+  swapCandidates,
+  swapOptionsForSession,
+  takeoverPeopleForMe,
+  takeoverServicesOf,
+} from "@/app/(app)/roster/serving-actions";
 import { DirectEditor } from "@/components/roster/requests-board";
-import type { CoverCandidate } from "@/lib/serving";
+import type { Candidate, CoverCandidate, TakeoverService } from "@/lib/serving";
 import { AbsenceForm } from "@/components/schedule/schedule-view";
 import { adhocBandOptions, addAdhocSession, type AdhocPerson, type AdhocPick } from "@/app/(app)/roster/adhoc-actions";
 import { ATTACHED_ROLES, ROLES, ROLE_LABEL, SINGING_ROLES, formatDate, todayYmd } from "@/lib/roster";
@@ -236,16 +244,15 @@ function NewAbsenceDialog({ onClose }: { onClose: () => void }) {
   );
 }
 
-/** A service of the viewer's, for "+ New swap" and "+ New takeover". */
+/** A service of the viewer's, for "+ New swap". */
 export type SwapService = { rosterSessionId: string; date: string; name: string };
 
 /**
  * "+ New swap": pick one of your coming services, then ask someone to take it, offering one of
  * their dates in return (or just asking them to take over). Sends the same direct request as the
- * Requests board's "Ask someone". `takeover` ("+ New takeover"): just asks them to take it over, with no
- * date offered in return.
+ * Requests board's "Ask someone".
  */
-function NewSwapDialog({ services, takeover, onClose }: { services: SwapService[] | null; takeover: boolean; onClose: () => void }) {
+function NewSwapDialog({ services, onClose }: { services: SwapService[] | null; onClose: () => void }) {
   const ref = useRef<HTMLDialogElement>(null);
   const router = useRouter();
   const [picked, setSessionId] = useState("");
@@ -273,12 +280,12 @@ function NewSwapDialog({ services, takeover, onClose }: { services: SwapService[
     <dialog ref={ref} onClose={onClose} aria-labelledby="swap-title" className="m-auto w-[calc(100%-2rem)] max-w-md rounded-2xl bg-surface p-0 text-foreground shadow-2xl">
       <div className="max-h-[88vh] space-y-4 overflow-y-auto p-6">
         <h2 id="swap-title" className="font-display text-2xl font-semibold">
-          {takeover ? "New takeover" : "New swap"}
+          New swap
         </h2>
         {!services ? (
           <p className="text-sm text-muted">Loading your services…</p>
         ) : services.length === 0 ? (
-          <p className="text-sm text-muted">You&apos;re not on any confirmed services coming up, so there&apos;s nothing to {takeover ? "hand over" : "swap"}.</p>
+          <p className="text-sm text-muted">You&apos;re not on any confirmed services coming up, so there&apos;s nothing to swap.</p>
         ) : message?.ok ? (
           <p role="status" className="text-sm">
             Sent. You&apos;ll see their answer under Requests.
@@ -303,7 +310,7 @@ function NewSwapDialog({ services, takeover, onClose }: { services: SwapService[
               </select>
             </label>
             {!loaded ? (
-              <p className="text-sm text-muted">Finding who could {takeover ? "take over" : "swap"}…</p>
+              <p className="text-sm text-muted">Finding who could swap…</p>
             ) : loaded.length === 0 ? (
               <p className="text-sm text-muted">Nobody else on the team can take this one.</p>
             ) : (
@@ -311,7 +318,7 @@ function NewSwapDialog({ services, takeover, onClose }: { services: SwapService[
                 key={sessionId}
                 candidates={loaded}
                 initialTarget={null}
-                load={takeover ? null : (id) => swapOptionsForSession(sessionId, id)}
+                load={(id) => swapOptionsForSession(sessionId, id)}
                 saveLabel="Send request"
                 pending={pending}
                 onCancel={() => ref.current?.close()}
@@ -334,6 +341,221 @@ function NewSwapDialog({ services, takeover, onClose }: { services: SwapService[
             </button>
           </div>
         )}
+      </div>
+    </dialog>
+  );
+}
+
+/** Type to search a list of people; picking one fills the box with their name. */
+function PersonSearch({ people, value, onChange }: { people: Candidate[]; value: string; onChange: (id: string) => void }) {
+  const picked = people.find((p) => p.id === value);
+  const [text, setText] = useState(picked?.name ?? "");
+  const [open, setOpen] = useState(false);
+  const [active, setActive] = useState(0);
+  const q = text.trim().toLowerCase();
+  // Once someone's picked, the box shows their name: list everyone again until they type something else.
+  const matches = picked && text === picked.name ? people : people.filter((p) => p.name.toLowerCase().includes(q));
+  const choose = (p: Candidate) => {
+    onChange(p.id);
+    setText(p.name);
+    setOpen(false);
+  };
+  return (
+    <div className="relative mt-1">
+      <input
+        type="text"
+        role="combobox"
+        aria-expanded={open}
+        aria-controls="takeover-people"
+        aria-autocomplete="list"
+        autoComplete="off"
+        placeholder="Search for a name…"
+        value={text}
+        onFocus={() => setOpen(true)}
+        onBlur={() => setOpen(false)}
+        onChange={(e) => {
+          setText(e.target.value);
+          setOpen(true);
+          setActive(0);
+          if (value) onChange("");
+        }}
+        onKeyDown={(e) => {
+          if (e.key === "ArrowDown") {
+            e.preventDefault();
+            setOpen(true);
+            setActive((i) => Math.min(i + 1, matches.length - 1));
+          } else if (e.key === "ArrowUp") {
+            e.preventDefault();
+            setActive((i) => Math.max(i - 1, 0));
+          } else if (e.key === "Enter" && open && matches[active]) {
+            e.preventDefault();
+            choose(matches[active]!);
+          } else if (e.key === "Escape" && open) {
+            // Close the list, not the dialog.
+            e.preventDefault();
+            e.stopPropagation();
+            setOpen(false);
+          }
+        }}
+        className="h-10 w-full rounded-lg border border-border bg-surface px-3 text-sm outline-none focus:border-accent focus:ring-2 focus:ring-accent/20"
+      />
+      {open && (
+        <ul id="takeover-people" role="listbox" className="absolute z-10 mt-1 max-h-56 w-full overflow-y-auto rounded-lg border border-border bg-surface py-1 shadow-lg">
+          {matches.length === 0 ? (
+            <li className="px-3 py-2 text-sm text-muted">Nobody by that name.</li>
+          ) : (
+            matches.map((p, i) => (
+              <li
+                key={p.id}
+                role="option"
+                aria-selected={p.id === value}
+                // mousedown, so it lands before the box loses focus and the list closes.
+                onMouseDown={(e) => {
+                  e.preventDefault();
+                  choose(p);
+                }}
+                onMouseEnter={() => setActive(i)}
+                className={`cursor-pointer px-3 py-2 text-sm ${i === active ? "bg-background" : ""} ${p.id === value ? "font-medium" : ""}`}
+              >
+                {p.name}
+              </li>
+            ))
+          )}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+/**
+ * "+ New takeover": offer to take over someone else's service. Search for the person, then pick one
+ * of their coming services the viewer could take over (plays the part, free that day, not already
+ * serving). They're asked to agree (✓) or say no (✗) under Requests.
+ */
+function NewTakeoverDialog({ onClose }: { onClose: () => void }) {
+  const ref = useRef<HTMLDialogElement>(null);
+  const router = useRouter();
+  const [people, setPeople] = useState<Candidate[] | null>(null);
+  const [personId, setPersonId] = useState("");
+  const [services, setServices] = useState<{ for: string; list: TakeoverService[] } | null>(null);
+  const [picked, setPicked] = useState("");
+  const [pending, start] = useTransition();
+  const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
+  useEffect(() => {
+    if (!ref.current?.open) ref.current?.showModal();
+    takeoverPeopleForMe().then(setPeople, () => setPeople([]));
+  }, []);
+  useEffect(() => {
+    if (!personId) return;
+    let live = true;
+    takeoverServicesOf(personId).then(
+      (list) => live && setServices({ for: personId, list }),
+      () => live && setServices({ for: personId, list: [] }),
+    );
+    return () => {
+      live = false;
+    };
+  }, [personId]);
+  const loaded = personId && services?.for === personId ? services.list : null;
+  const free = (loaded ?? []).filter((s) => !s.offered);
+  // The first one they can still offer for, until they pick another.
+  const sessionId = picked && free.some((s) => s.id === picked) ? picked : (free[0]?.id ?? "");
+  const name = people?.find((p) => p.id === personId)?.name ?? "";
+  const field = "mt-1 h-10 w-full rounded-lg border border-border bg-surface px-3 text-sm outline-none focus:border-accent";
+  const also = free.find((s) => s.id === sessionId)?.alsoTake ?? [];
+
+  return (
+    <dialog ref={ref} onClose={onClose} aria-labelledby="takeover-title" className="m-auto w-[calc(100%-2rem)] max-w-md rounded-2xl bg-surface p-0 text-foreground shadow-2xl">
+      <div className="max-h-[88vh] space-y-4 overflow-y-auto p-6">
+        <h2 id="takeover-title" className="font-display text-2xl font-semibold">
+          New takeover
+        </h2>
+        {message?.ok ? (
+          <p role="status" className="text-sm">
+            Sent. {name} will be asked to agree; you&apos;ll see it under Requests until they answer.
+          </p>
+        ) : !people ? (
+          <p className="text-sm text-muted">Loading…</p>
+        ) : people.length === 0 ? (
+          <p className="text-sm text-muted">Nobody on your team is serving in a part you play on a published roster coming up.</p>
+        ) : (
+          <>
+            <p className="text-sm text-muted">Offer to take over someone&apos;s service. They&apos;ll be asked to agree.</p>
+            <label className="block text-sm">
+              <span className="font-medium">Person</span>
+              <PersonSearch
+                people={people}
+                value={personId}
+                onChange={(id) => {
+                  setPersonId(id);
+                  setPicked("");
+                  setMessage(null);
+                }}
+              />
+            </label>
+            {personId &&
+              (!loaded ? (
+                <p className="text-sm text-muted">Finding {name}&apos;s services you could take over…</p>
+              ) : free.length === 0 ? (
+                <p className="text-sm text-muted">
+                  {loaded.length
+                    ? `You've already offered to take over each of ${name}'s services you could.`
+                    : `${name} has no services coming up that you could take over (you need to play the part, be free that day and not already be serving).`}
+                </p>
+              ) : (
+                <label className="block text-sm">
+                  <span className="font-medium">Their service</span>
+                  <select
+                    value={sessionId}
+                    onChange={(e) => {
+                      setPicked(e.target.value);
+                      setMessage(null);
+                    }}
+                    className={field}
+                  >
+                    {free.map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {formatDate(s.date, { weekday: "short", day: "numeric", month: "short" })} · {s.name} · {ROLE_LABEL[s.role] ?? s.role}
+                      </option>
+                    ))}
+                  </select>
+                  {also.length > 0 && (
+                    <span className="mt-1 block text-xs text-muted">
+                      Nobody else in the band can do {also.map(partLabel).join(" or ")}, so you&apos;d take over {also.map(partLabel).join(" and ")} too.
+                    </span>
+                  )}
+                </label>
+              ))}
+            {message && !message.ok && <p className="text-sm text-danger">{message.text}</p>}
+          </>
+        )}
+        <div className="flex justify-end gap-2">
+          {message?.ok || !people?.length ? (
+            <button type="button" onClick={() => ref.current?.close()} className="rounded-lg bg-ink px-4 py-2 text-sm font-medium text-ink-foreground hover:bg-ink/90">
+              Done
+            </button>
+          ) : (
+            <>
+              <button type="button" onClick={() => ref.current?.close()} className="rounded-lg border border-border bg-surface px-4 py-2 text-sm font-medium">
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={pending || !personId || !sessionId}
+                onClick={() =>
+                  start(async () => {
+                    const r = await offerTakeover({ sessionId, memberId: personId });
+                    setMessage({ ok: r.ok, text: r.message ?? "" });
+                    if (r.ok) router.refresh();
+                  })
+                }
+                className="rounded-lg bg-ink px-4 py-2 text-sm font-medium text-ink-foreground hover:bg-ink/90 disabled:opacity-60"
+              >
+                Offer to take over
+              </button>
+            </>
+          )}
+        </div>
       </div>
     </dialog>
   );
@@ -364,7 +586,7 @@ const ICONS = {
   ),
   // Two arrows swapping
   swap: <path d="M4 8h14l-3-3M20 16H6l3 3" />,
-  // A person, and an arrow handing over to the right
+  // A person, and an arrow: you stepping in
   takeover: (
     <>
       <circle cx="9" cy="8" r="4" />
@@ -375,8 +597,9 @@ const ICONS = {
 
 /**
  * The Roster page's menus. A calendar button for editors: a new roster, or (the lead) an ad-hoc
- * session or a broadcast. `forMember`: everyone's + button, with New absence, New swap and New
- * takeover (of their `services`; left out, they're loaded when the menu opens). Editors get both.
+ * session or a broadcast. `forMember`: everyone's + button, with New absence, New swap (of their
+ * `services`; left out, they're loaded when the menu opens) and New takeover (offering to take over
+ * someone else's service). Editors get both.
  * `bar`: the + of the phone's top bar (a bare icon at the left, its menu opening from there).
  */
 export function NewMenu({
@@ -519,7 +742,8 @@ export function NewMenu({
       )}
       {adhoc && <AdhocDialog onClose={() => setAdhoc(false)} teamConfig={teamConfig} />}
       {broadcast && <NewBroadcastDialog onClose={() => setBroadcast(false)} />}
-      {swap && <NewSwapDialog services={services} takeover={swap === "takeover"} onClose={() => setSwap(null)} />}
+      {swap === "swap" && <NewSwapDialog services={services} onClose={() => setSwap(null)} />}
+      {swap === "takeover" && <NewTakeoverDialog onClose={() => setSwap(null)} />}
       {absence && <NewAbsenceDialog onClose={() => setAbsence(false)} />}
     </div>
   );

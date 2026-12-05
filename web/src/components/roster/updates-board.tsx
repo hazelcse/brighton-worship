@@ -26,6 +26,8 @@ const DOT: Record<UpdateItem["kind"], string> = {
   member_removed: "bg-teal-300",
   service_linked: "bg-indigo-500",
   service_unlinked: "bg-indigo-300",
+  takeover_offered: "bg-amber-400",
+  takeover_declined: "bg-red-300",
 };
 
 const day = (date: string) => formatDate(date, { weekday: "short", day: "numeric", month: "short" });
@@ -82,6 +84,10 @@ export function updateText(u: UpdateItem): React.ReactNode {
       return <>{b(u.actor)} took over {place} from {b(u.member)}</>;
     case "refused":
       return <>{b(u.actor)} can&apos;t cover {place} for {b(u.member)}</>;
+    case "takeover_offered":
+      return <>{b(u.actor)} offered to take over {place} from {b(u.member)}</>;
+    case "takeover_declined":
+      return <>{b(u.actor)} turned down {b(u.member)}&apos;s offer to take over {place}</>;
     case "swap_proposed":
       return (
         <>

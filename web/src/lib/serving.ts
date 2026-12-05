@@ -132,6 +132,30 @@ export type RequestsBoard = {
   handoversMine: HandoverItem[];
   /** Sessions they're away for but still rostered on, with no request open: they need sorting. */
   awayUncovered: AwayClash[];
+  /** People offering to take over the viewer's place ("+ New takeover"): agree or say no. */
+  offersIn: TakeoverOfferItem[];
+  /** The viewer's own offers to take over someone's place, still waiting. */
+  offersMine: TakeoverOfferItem[];
+};
+
+/** An offer to take over someone's place on a session ("+ New takeover"). */
+export type TakeoverOfferItem = {
+  id: string;
+  role: string;
+  session: SessionInfo;
+  /** Who's offering. */
+  from: Candidate;
+  /** Whose place it is. */
+  to: Candidate;
+};
+
+/** One of a person's coming services the viewer could take over ("+ New takeover"). */
+export type TakeoverService = SessionInfo & {
+  role: string;
+  /** Band leader / talkback that come with the place that the viewer would take over too. */
+  alsoTake: string[];
+  /** The viewer has already offered to take this one over. */
+  offered: boolean;
 };
 
 export type UpdateKind =
@@ -163,7 +187,11 @@ export type UpdateKind =
   // (by hand, or by moving or deleting theirs): told to this team's lead (detail: "Main Media's
   // Baptism"; reason: "deleted" / "moved" / null).
   | "service_linked"
-  | "service_unlinked";
+  | "service_unlinked"
+  // "+ New takeover": someone offered to take over a person's place, and that person said no
+  // (saying yes logs "taken").
+  | "takeover_offered"
+  | "takeover_declined";
 
 /** The kinds a republished roster sends, one per person affected. */
 export const ROSTER_CHANGE_KINDS: UpdateKind[] = ["roster_added", "roster_removed", "roster_part_changed", "roster_session_changed", "roster_band_changed"];
@@ -769,7 +797,7 @@ export async function loadRequestsBoard(userId: string): Promise<RequestsBoard> 
   const today = todayYmd();
   const sessions = await publishedSessions(db);
   const ids = [...sessions.keys()].filter((id) => sessions.get(id)!.date >= today);
-  if (!ids.length) return { pending: [], incoming: [], mine: [], handoversIn: [], handoversMine: [], awayUncovered: [] };
+  if (!ids.length) return { pending: [], incoming: [], mine: [], handoversIn: [], handoversMine: [], awayUncovered: [], offersIn: [], offersMine: [] };
 
   const [people, { data: pendingRows }, { data: covers }, { data: myServing }, { data: myAway }, excused] = await Promise.all([
     activePeople(db),
@@ -876,7 +904,30 @@ export async function loadRequestsBoard(userId: string): Promise<RequestsBoard> 
         bandRoles: await bandRolesToHandOver(s.id, userId, db),
       })),
   );
+  // Offers to take over a place ("+ New takeover"): to the viewer, and the viewer's own. Only while
+  // the person whose place it is is still on it, in that part.
+  const { data: offers } = await db
+    .from("takeover_offers")
+    .select("id, session_id, member_id, role, offered_by")
+    .eq("status", "open")
+    .or(`member_id.eq.${userId},offered_by.eq.${userId}`)
+    .in("session_id", ids);
+  const offerSessions = [...new Set((offers ?? []).map((o) => o.session_id as string))];
+  const { data: places } = offerSessions.length
+    ? await db.from("roster_assignments").select("session_id, member_id, role").in("session_id", offerSessions)
+    : { data: [] };
+  const stillOn = new Set((places ?? []).map((p) => `${p.session_id}|${p.member_id}|${p.role}`));
+  const offersIn: TakeoverOfferItem[] = [];
+  const offersMine: TakeoverOfferItem[] = [];
+  for (const o of offers ?? []) {
+    if (!stillOn.has(`${o.session_id}|${o.member_id}|${o.role}`)) continue;
+    const item = { id: o.id, role: o.role, session: info(sessions.get(o.session_id)!), from: person(o.offered_by)!, to: person(o.member_id)! };
+    if (o.member_id === userId) offersIn.push(item);
+    else offersMine.push(item);
+  }
   return {
+    offersIn: byDate(offersIn),
+    offersMine: byDate(offersMine),
     awayUncovered: byDate(awayUncovered),
     pending: byDate(pending),
     incoming: byDate(incoming),
@@ -884,6 +935,63 @@ export async function loadRequestsBoard(userId: string): Promise<RequestsBoard> 
     handoversIn: byDate(handoversIn),
     handoversMine: byDate(handoversMine),
   };
+}
+
+// ---------------------------------------------------------------------------
+// Offering to take over someone's place ("+ New takeover")
+// ---------------------------------------------------------------------------
+
+/** The viewer's coming places' parts on this team, and the published, coming sessions of the team. */
+async function takeoverScope(db: Db, viewerId: string, teamId: string) {
+  const today = todayYmd();
+  const [sessions, people] = await Promise.all([publishedSessions(db, teamId), activePeople(db)]);
+  const coming = [...sessions.values()].filter((s) => s.date >= today);
+  return { coming, people, plays: new Set(playsOn(people.get(viewerId), teamId)) };
+}
+
+/**
+ * Who the viewer could offer to take over from: everyone else on the team's coming published
+ * sessions in a part the viewer plays there, by name. (Whether each service can really be taken over
+ * is checked once a person is picked: takeoverServices.)
+ */
+export async function takeoverPeople(viewerId: string, teamId: string): Promise<Candidate[]> {
+  const db = createAdminClient();
+  const { coming, people, plays } = await takeoverScope(db, viewerId, teamId);
+  if (!coming.length || !plays.size) return [];
+  const { data } = await db.from("roster_assignments").select("member_id, role").in("session_id", coming.map((s) => s.id));
+  const ids = new Set((data ?? []).filter((a) => a.member_id !== viewerId && plays.has(a.role as string)).map((a) => a.member_id as string));
+  return [...ids]
+    .filter((id) => people.has(id))
+    .map((id) => ({ id, name: people.get(id)!.name }))
+    .sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/**
+ * This person's coming services the viewer could take over: the viewer plays the part (and any band
+ * leader / talkback nobody else in the band can take over), is free that day and isn't already
+ * serving (the same test as being asked to cover).
+ */
+export async function takeoverServices(viewerId: string, teamId: string, personId: string): Promise<TakeoverService[]> {
+  const db = createAdminClient();
+  const { coming, plays } = await takeoverScope(db, viewerId, teamId);
+  if (!coming.length || !plays.size) return [];
+  const byId = new Map(coming.map((s) => [s.id, s]));
+  const [{ data: theirs }, { data: open }] = await Promise.all([
+    db.from("roster_assignments").select("session_id, role").eq("member_id", personId).in("session_id", [...byId.keys()]),
+    db.from("takeover_offers").select("session_id").eq("member_id", personId).eq("offered_by", viewerId).eq("status", "open"),
+  ]);
+  const offered = new Set((open ?? []).map((o) => o.session_id as string));
+  const found = await Promise.all(
+    (theirs ?? [])
+      .filter((a) => plays.has(a.role as string))
+      .map(async (a) => {
+        const me = (await coverOptions(a.session_id, a.role, personId, db)).find((c) => c.id === viewerId);
+        if (!me || me.unavailable) return null;
+        const s = byId.get(a.session_id)!;
+        return { ...info(s), role: a.role as string, alsoTake: me.bandRoles, offered: offered.has(s.id) };
+      }),
+  );
+  return found.filter((x): x is TakeoverService => Boolean(x)).sort((a, b) => a.date.localeCompare(b.date) || a.name.localeCompare(b.name));
 }
 
 /** One open request, as the viewer sees it on the calendar before covering it. */
@@ -990,6 +1098,8 @@ const PRIVATE: UpdateKind[] = [
   "swap_declined",
   "band_role_asked",
   "band_role_refused",
+  "takeover_offered",
+  "takeover_declined",
   ...ROSTER_CHANGE_KINDS,
 ];
 /** Swaps not done yet: leads don't see these unless they're one of the two people. */

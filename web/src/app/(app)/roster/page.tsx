@@ -180,7 +180,7 @@ async function RosterView() {
         title={user.isLead ? "Actionables" : "Requests"}
         // Waiting on them: a request to confirm, someone asking them to cover, a band leader /
         // talkback handover offered to them, or a session they're away for that needs sorting.
-        needsYou={board.pending.length + board.incoming.length + board.handoversIn.length + board.awayUncovered.length > 0}
+        needsYou={board.pending.length + board.incoming.length + board.handoversIn.length + board.awayUncovered.length + board.offersIn.length > 0}
       />
       <Panel title={user.isLead ? "Actionables" : "Requests"} id="requests">
         <RequestsBoard board={board} before={broadcasts.length > 0 && <BroadcastActionables items={broadcasts} />} />

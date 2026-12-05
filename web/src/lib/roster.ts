@@ -241,13 +241,21 @@ export function weekday(s: string): number {
 export const TEAM_TIME_ZONE = "Asia/Singapore";
 
 /** The date ("YYYY-MM-DD") and hour (0-23) at this moment in the team's time zone. */
-export function teamNow(now: Date = new Date()): { ymd: string; hour: number } {
+export function teamNow(now: Date = new Date()): { ymd: string; hour: number; minute: number } {
   const parts = Object.fromEntries(
-    new Intl.DateTimeFormat("en-GB", { timeZone: TEAM_TIME_ZONE, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", hourCycle: "h23" })
+    new Intl.DateTimeFormat("en-GB", {
+      timeZone: TEAM_TIME_ZONE,
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+      hourCycle: "h23",
+    })
       .formatToParts(now)
       .map((p) => [p.type, p.value]),
   );
-  return { ymd: `${parts.year}-${parts.month}-${parts.day}`, hour: Number(parts.hour) };
+  return { ymd: `${parts.year}-${parts.month}-${parts.day}`, hour: Number(parts.hour), minute: Number(parts.minute) };
 }
 
 /** Today's date in Singapore. */

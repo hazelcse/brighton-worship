@@ -22,6 +22,9 @@ import { HomeNotices, type HomeNotice } from "@/components/home-notices";
 import { updateText } from "@/components/roster/updates-board";
 import { loadUpdates, type UpdateItem } from "@/lib/serving";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { sundayGreeting } from "@/lib/night-owl";
+import { ThanksCard } from "@/components/thanks-card";
+import { SundayMessage } from "@/components/sunday-message";
 
 
 /** Roster updates that change who's in a session's band or crew (shown once on the landing page). */
@@ -112,7 +115,7 @@ export async function HomeView({ kind = "worship" }: { kind?: "worship" | "media
   const media = kind === "media";
   if (user.observerGroup && !media) return <ObserverHome userId={user.id} name={(user.fullName || "").trim()} group={user.observerGroup} />;
   const team = viewingTeam(user);
-  const [next, fresh, due, broadcasts, updates, bandSeenAt, overview, projection] = await Promise.all([
+  const [next, fresh, due, broadcasts, updates, bandSeenAt, overview, projection, greeting] = await Promise.all([
     // Brighton Serving (root, outside every team) has no sessions of its own: its overview below covers every team.
     // A media team's next session: their crew, and the songs once the worship team publishes them.
     team ? loadNextSession(user.id, team.id) : Promise.resolve(null),
@@ -128,6 +131,9 @@ export async function HomeView({ kind = "worship" }: { kind?: "worship" | "media
     user.team && media && !user.isRoot && !user.isObserver
       ? loadNewlyPublishedForCrew({ id: user.id, isLead: user.isLead }, user.team)
       : Promise.resolve([]),
+    // On a Sunday they're serving at: "go to sleep" 12am-5am, "rise and shine" 6am-9am, then
+    // "thank you" (10:30am-12pm for CM, 1pm-2:30pm for EM).
+    sundayGreeting(user.id),
   ]);
   const name = (user.fullName || "").trim();
 
@@ -267,7 +273,36 @@ export async function HomeView({ kind = "worship" }: { kind?: "worship" | "media
       {!overview && !next && messages}
       {!overview && next && (
         <>
+          {greeting?.kind === "thanks" ? (
+            // After the service they served at: tapping it shakes the card and shoots out thumbs up.
+            <ThanksCard
+              seed={greeting.seed}
+              service={greeting.name}
+              at={greeting.time ? formatTime(greeting.time) : "the usual time"}
+              cm={greeting.cm}
+              singer={greeting.singer}
+              band={greeting.band}
+            />
+          ) : (
           <section aria-label="Countdown" className="rounded-xl bg-ink p-6 text-ink-foreground">
+            {greeting ? (
+              // On the day of an EM / CM Sunday service they're serving at, this takes the countdown's
+              // place: 12am-5am "go to sleep" (moved from the login page), 6am-9am "rise and shine"
+              // (both 6 Dec 2026, at the owner's request).
+              <div role="status">
+                {/* One of several, picked at random per visit from the ones that suit them. */}
+                <SundayMessage
+                  set={greeting.kind as "sleep" | "rise"}
+                  seed={greeting.seed}
+                  service={greeting.name}
+                  at={greeting.time ? formatTime(greeting.time) : "the usual time"}
+                  cm={greeting.cm}
+                  singer={greeting.singer}
+                  band={greeting.band}
+                />
+              </div>
+            ) : (
+              <>
             <p className="text-xs font-medium uppercase tracking-wider opacity-70">Your next session</p>
             {(() => {
               const c = countdown(todayYmd(), next, next.rehearsalTomorrow);
@@ -294,7 +329,10 @@ export async function HomeView({ kind = "worship" }: { kind?: "worship" | "media
                 </>
               )}
             </p>
+              </>
+            )}
           </section>
+          )}
 
           {messages}
 

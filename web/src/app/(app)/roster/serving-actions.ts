@@ -24,10 +24,14 @@ import {
   releaseCoverAfterAbsence,
   resolveUpdates,
   swapOptions,
+  takeoverPeople,
+  takeoverServices,
   type AbsenceClash,
   type BandRolePick,
   type CoverCandidate,
   type SwapOption,
+  type Candidate,
+  type TakeoverService,
 } from "@/lib/serving";
 
 export type ServeResult = { ok: boolean; message: string | null };
@@ -198,6 +202,8 @@ async function replace(db: Db, sessionId: string, fromId: string, toId: string, 
   await settleBandRoles(db, sessionId, moved[0]!.id as string, ((moved[0]!.also_roles as string[] | null) ?? []), fromId, toId);
   // Their pre-service and ministry time slots (Youth Worship) go with the place.
   await handOverExtras(db, sessionId, fromId, toId);
+  // Anyone else offering to take this place over is too late.
+  await db.from("takeover_offers").update({ status: "cancelled", closed_at: now() }).eq("session_id", sessionId).eq("member_id", fromId).eq("status", "open");
   const { data: session } = await db.from("roster_sessions").select("roster_id").eq("id", sessionId).single();
   await db.from("serve_requests").delete().eq("session_id", sessionId).eq("member_id", fromId);
   await db.from("serve_requests").upsert(
@@ -634,6 +640,126 @@ export async function addCover(input: { sessionId: string; targetId: string; off
     return fail(e);
   }
   return done("Sent.");
+}
+
+// ---------------------------------------------------------------------------
+// Offering to take over someone's place ("+ New takeover")
+// ---------------------------------------------------------------------------
+
+/** "+ New takeover": who the viewer could offer to take over from, on their team. */
+export async function takeoverPeopleForMe(): Promise<Candidate[]> {
+  const user = await signedIn();
+  if (!user.team || user.isRoot || user.isObserver) return [];
+  return takeoverPeople(user.id, user.team.id);
+}
+
+/** "+ New takeover": the picked person's coming services the viewer could take over. */
+export async function takeoverServicesOf(personId: string): Promise<TakeoverService[]> {
+  const user = await signedIn();
+  if (!user.team || user.isRoot || user.isObserver || !personId || personId === user.id) return [];
+  return takeoverServices(user.id, user.team.id, personId);
+}
+
+const CANT_TAKE_OVER =
+  "You can't take this over: you need to play the part (and any band leader / talkback nobody else in the band can take over), be free that day and not already be serving.";
+
+/** Offer to take over someone's place: they're asked to agree (✓) or say no (✗). */
+export async function offerTakeover(input: { sessionId: string; memberId: string }): Promise<ServeResult> {
+  try {
+    const user = await signedIn();
+    if (!chosen(input.memberId) || !input.sessionId) return { ok: false, message: "Choose a person and one of their services." };
+    if (input.memberId === user.id) return { ok: false, message: "That's your own service." };
+    const db = createAdminClient();
+    const { data: place } = await db.from("roster_assignments").select("role").eq("session_id", input.sessionId).eq("member_id", input.memberId).maybeSingle();
+    if (!place) return gone("They're no longer on that service.");
+    const role = place.role as string;
+    if (!(await canCover(input.sessionId, role, input.memberId, user.id))) return { ok: false, message: CANT_TAKE_OVER };
+    const { data: open } = await db
+      .from("takeover_offers")
+      .select("id")
+      .eq("session_id", input.sessionId)
+      .eq("member_id", input.memberId)
+      .eq("offered_by", user.id)
+      .eq("status", "open")
+      .limit(1);
+    if (open?.length) return { ok: false, message: "You've already offered to take this one over. Waiting for them." };
+    const { error } = await db.from("takeover_offers").insert({ session_id: input.sessionId, member_id: input.memberId, role, offered_by: user.id });
+    if (error) throw error;
+    await logUpdate(db, { kind: "takeover_offered", session_id: input.sessionId, role, actor_id: user.id, member_id: input.memberId });
+  } catch (e) {
+    return fail(e);
+  }
+  return done("Sent. They'll be asked to agree.");
+}
+
+async function openOffer(db: Db, offerId: string) {
+  const { data: o } = await db.from("takeover_offers").select("id, session_id, member_id, role, offered_by, status").eq("id", offerId).maybeSingle();
+  if (!o || o.status !== "open") throw new PlaceTaken("This offer is no longer open.");
+  return o;
+}
+
+/** ✓ on an offer to take over your place: you come off the roster and they go on. */
+export async function acceptTakeover(offerId: string): Promise<ServeResult> {
+  try {
+    const user = await signedIn();
+    const db = createAdminClient();
+    const o = await openOffer(db, offerId);
+    if (o.member_id !== user.id) return { ok: false, message: "This offer was made to someone else." };
+    if (!(await canCover(o.session_id, o.role, o.member_id, o.offered_by))) {
+      return { ok: false, message: "They can't take this over any more (they may be away or serving that day)." };
+    }
+    // Claim it first so two answers can't both go through.
+    const { data: claimed } = await db.from("takeover_offers").update({ status: "accepted", closed_at: now() }).eq("id", o.id).eq("status", "open").select("id");
+    if (!claimed?.length) return gone("This offer is no longer open.");
+    try {
+      await replace(db, o.session_id, o.member_id, o.offered_by, o.role);
+    } catch (e) {
+      if (e instanceof PlaceTaken) await db.from("takeover_offers").update({ status: "cancelled" }).eq("id", o.id);
+      throw e;
+    }
+    // Anything they'd asked for this place is settled.
+    await closeOthers(db, o.session_id, o.member_id);
+    await logUpdate(db, { kind: "taken", session_id: o.session_id, role: o.role, actor_id: o.offered_by, member_id: o.member_id });
+    await resolveUpdates(db, { sessionId: o.session_id, actorId: o.member_id, kinds: ["declined", "posted", "asked", "swap_proposed"] });
+    await resolveUpdates(db, { sessionId: o.session_id, kinds: ["takeover_offered"] });
+  } catch (e) {
+    return fail(e);
+  }
+  return done("Done. They're on the roster in your place.");
+}
+
+/** ✗ on an offer to take over your place: you keep it. */
+export async function declineTakeover(offerId: string): Promise<ServeResult> {
+  try {
+    const user = await signedIn();
+    const db = createAdminClient();
+    const o = await openOffer(db, offerId);
+    if (o.member_id !== user.id) return { ok: false, message: "This offer was made to someone else." };
+    const { data } = await db.from("takeover_offers").update({ status: "declined", closed_at: now() }).eq("id", o.id).eq("status", "open").select("id");
+    if (!data?.length) return gone("This offer is no longer open.");
+    await logUpdate(db, { kind: "takeover_declined", session_id: o.session_id, role: o.role, actor_id: user.id, member_id: o.offered_by });
+    await resolveUpdates(db, { sessionId: o.session_id, actorId: o.offered_by, kinds: ["takeover_offered"] });
+  } catch (e) {
+    return fail(e);
+  }
+  return done();
+}
+
+/** Withdraw your own offer to take over someone's place. */
+export async function withdrawTakeover(offerId: string): Promise<ServeResult> {
+  try {
+    const user = await signedIn();
+    const db = createAdminClient();
+    const o = await openOffer(db, offerId);
+    if (o.offered_by !== user.id) return { ok: false, message: "This isn't your offer." };
+    const { data } = await db.from("takeover_offers").update({ status: "cancelled", closed_at: now() }).eq("id", o.id).eq("status", "open").select("id");
+    if (!data?.length) return gone("This offer is no longer open.");
+    await logUpdate(db, { kind: "cancelled", session_id: o.session_id, role: o.role, actor_id: user.id, member_id: o.member_id });
+    await resolveUpdates(db, { sessionId: o.session_id, actorId: user.id, kinds: ["takeover_offered"] });
+  } catch (e) {
+    return fail(e);
+  }
+  return done();
 }
 
 // ---------------------------------------------------------------------------
