@@ -392,15 +392,23 @@ then the songs, then a strip of its own along the bottom (line above, `bg-backgr
 **Upload own set** (a 448px popup like "Upload your own songsheet": PDF or .docx up to 10 MB, one per person per session, only they see it; all three greyed out on a blank
 draft) and **Delete session** (red; asks first; greyed out except on personal sessions). On phones
 the ⋮ is at the card's top right (badges to its left) and its menu opens down. Presentation mode
-(`presentation.tsx`) is full screen: a 48px bar with the service name, "Standard / Own" (12px, the one in view orange; only once they've uploaded their own set; keeps the song, and the browser remembers the choice, Own at first), 36px − and + buttons (phone style only), a 36px phone / desktop switch (from 640px only) and ✕, then every song's songsheet PDF (the
+(`presentation.tsx`) is full screen: a 48px bar with the service name, "Standard / Own" (12px, the one in view orange; only once they've uploaded their own set; keeps the song, and the browser remembers the choice, Own at first), a 36px text-size button (phone style only; it opens a small rounded menu under it with 40px − and +), a 36px phone / desktop switch (from 640px only), a 36px pencil (the session's confirmed worship leaders only; see below) and ✕, then every song's songsheet PDF (the
 published plan's; a song that changes key has both) as one long scroll. On phones, the song bank's draggable sheet
 (`bottom-sheet.tsx`, starting 220px tall; it stays at any height, closing only when dragged below the sequence's
 first line) at the very bottom shows the sequence of the song on screen and changes as you scroll, run on with no line breaks (an element that
-doesn't fit starts the next line; − / + set its and the song title's size: 13px at first, 11–33px in 2px steps, remembered by the browser); pinching
+doesn't fit starts the next line; the text-size menu's − / + set its and the song title's size: 13px at first, 11–33px in 2px steps, remembered by the browser); pinching
 the songsheets (1–4×) or double-tapping them (2× and back) zooms only them, with the bar and sheet staying put
 (`use-pinch-zoom.ts`). From 640px the switch chooses this phone style (full width, at any window size) or the desktop style;
 its icon is the style it switches to, desktop is the default, the browser remembers the choice, and switching keeps your
-place. Phones always get the phone style. Desktop style: the
+place. Phones always get the phone style. **Editing (since 5 Dec 2026):** the pencil takes the session's editing
+lock (the same one as the session page's, so the whole session is being edited; if the other worship leader has it, a
+box under the bar says who). While editing, the pencil is an orange "✓ Save" pill (32px tall), and the sequence of
+the song on screen is the session page's sequence box (`SequenceText`, with its element buttons and "Use song's
+sequence"): in the phone style's sheet (opened to at least 45% of the screen), or in place of the song in the desktop
+style's column (not enlarged while editing). Scrolling to another song edits that one. Save writes the edits to the
+session's draft (a published session's unpublished changes, which the band doesn't see); ✕ or Esc with unsaved edits opens the session page's "Save before you go?" popup (`LeavePrompt`: ✕ / Esc to stay, Leave throws the edits away, Save changes and leave). Its worship leaders see their unpublished changes' sequences here; the songs and songsheets stay the
+plan's. Messages (saved, locked, errors) show in a box under the bar (full width less 8px on phones, 384px at the
+right from 640px). Desktop style: the
 songsheets fill the left half and every song's sequence is in the right half (no panel, no scroll bar), at 35%
 opacity except the song on screen, which is 15% bigger (a scale) and always in the middle, up and down, gliding there as
 the songsheets scroll (like a lyrics screen; since 4 Dec 2026). The top and bottom 18% of the column fade out. A song too tall for the rest starts under the top fade. In both styles a step with
@@ -530,16 +538,14 @@ place (title, key, tempo, lead, links, sequence steps, instruments, step comment
 song that moved has a small amber "Moved" pill. Session links appear at the top only when they changed.
 **Share** (`share-menu.tsx`; a 36px icon left of Edit, three joined dots, bare on phones; whoever can edit, outside
 editing): a 256px dropdown with "Copy simplified version" (greyed out until a rostered session is
-published; a dark "Copied" pill under the icon) and, on the owner's own personal session, "Share with team member":
+published; a dark "Copied" pill under the icon), "Copy changes (new in red)" (worship leaders, whenever
+Show changes has something to compare: the edits, see below; since 5 Dec 2026 it's here instead of tapping
+Show changes' box, which is now plain text) and, on the owner's own personal session, "Share with team member":
 a 384px popup with a name search, a tick per member of the group's worship team, ✕ and Save. They see the session
 under Personal ("Shared by …" in 12px muted over its songs) and edit it, but can't share it; their Delete session only takes it out of their own view (asks first).
-**Tap to copy** (worship leaders, once published, outside editing; no buttons): tapping or clicking
-Show changes' box copies the edits (the simplified view isn't tapped to copy; see Share). The box gets a
-pointer cursor, an accent border on hover, a muted 12px line under it ("Tap or click it to
-copy the edits."), and a dark "Copied" pill in its top right corner
-for 2 seconds ("Couldn't copy" in red if the browser refused). Taps on a link, or that end a text
-selection, don't copy; Enter or Space copies from the keyboard. Each copies what's on the page (the
-revised draft while that's shown). The simplified version is the run sheet (service and date, session links, sections, songs, sequences in the simplified view's
+**Copying** (worship leaders, once published, outside editing; both from Share, nothing is tapped to
+copy): "Copied" shows for 2 seconds ("Couldn't copy" in red if the browser refused). Each copies what's
+on the page (the revised draft while that's shown). The simplified version is the run sheet (service and date, session links, sections, songs, sequences in the simplified view's
 lines, notes, transitions) as formatted text, with plain text alongside for apps that don't take
 formatting: section names bold and underlined, song lines bold, each song's links, sequence and
 notes indented (24px; four spaces in plain text), links kept as links, in Gmail's default "Normal" text (Sans Serif: arial, `font-size: small`, 13px), so it matches an email typed around it. The edits are the

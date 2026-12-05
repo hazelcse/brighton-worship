@@ -16,6 +16,10 @@ say clearly in your summary which font changed, where and why.
 
 ## Past decisions
 
+- 5 Dec 2026: in presentation mode's sequence editor (phone and desktop styles), the typed sequence is
+  **14px** on 28px lines (`text-sm leading-7`, `SequenceText large`), slightly bigger than the session
+  page's 12px, at the owner's request. The element buttons and presets are unchanged.
+
 - 4 Dec 2026: presentation mode's instrument pills (new, owner's request) are medium, 72% of the sequence's text
   size around them.
 
@@ -61,7 +65,7 @@ say clearly in your summary which font changed, where and why.
 
 - 2 Dec 2026: the session's simplified view and Show changes are in the app's **Spline Sans Mono**
   (were Arial, the Gmail look), at the owner's request; sizes, bold and underlines unchanged. The
-  copied email (tap to copy, `plan-text.ts`) is still Arial at Gmail's Normal size.
+  copied email (Share › Copy, `plan-text.ts`) is still Arial at Gmail's Normal size.
 
 - 2 Dec 2026: in the session's full view (`plan-editor.tsx`), on phones a song row's title and key
   are **14px** (`text-sm`, was 16px), still medium, at the owner's request; and the song number,

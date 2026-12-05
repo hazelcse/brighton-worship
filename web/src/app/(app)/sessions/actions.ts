@@ -6,7 +6,7 @@ import { after } from "next/server";
 import { redirect } from "next/navigation";
 import { getCurrentUser, type CurrentUser } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { buildsAnySession, loadWorkbench, normalisePlan, sessionAccess, sessionLinks, type Workbench } from "@/lib/sessions";
+import { buildsAnySession, canonical, loadWorkbench, normalisePlan, sameAsPublished, sessionAccess, sessionLinks, type Workbench } from "@/lib/sessions";
 import { prepareSessionSongsheets } from "@/lib/session-songsheets";
 import { createHash } from "node:crypto";
 import { describeLinkChanges, describePlanChanges } from "@/lib/plan-changes";
@@ -63,13 +63,19 @@ export type SessionPreview = {
   myRole: string | null;
   /** The viewer's own uploaded copy of the set. */
   ownSet: OwnSet | null;
+  /** A confirmed worship leader of it: may edit sequences in presentation mode. */
+  canEdit: boolean;
+  /** Published: saved edits go to its unpublished changes, not straight to the band. */
+  published: boolean;
+  /** For those who can edit a published session: their saved, unpublished changes (null: none). */
+  revision: PlanSection[] | null;
 };
 
 /** null: it's gone, or they can't see it. */
 export async function previewSession(id: string): Promise<SessionPreview | null> {
   const user = await signedIn();
   if (!/^[0-9a-f-]{36}$/i.test(id)) return null;
-  const loaded = await loadWorkbench(id, user.id);
+  const loaded = await loadWorkbench(id, user.id, { withRevision: true });
   if (!loaded) return null;
   const w = loaded.workbench;
   const access = await sessionAccess(user, { id, roster_session_id: loaded.rosterSessionId, owner_id: loaded.ownerId, status: w.status });
@@ -80,6 +86,10 @@ export async function previewSession(id: string): Promise<SessionPreview | null>
     names: Object.fromEntries(w.band.map((m) => [m.id, m.name])),
     myRole: w.myRole,
     ownSet: await ownSetOf(id, user.id),
+    canEdit: access.canEdit,
+    published: w.status === "published",
+    // The unpublished revision is only for the worship leaders who edit it.
+    revision: access.canEdit ? (w.revision?.plan ?? null) : null,
   };
 }
 
@@ -343,21 +353,6 @@ async function publishedLinks(id: string): Promise<PlanLink[]> {
   return sessionLinks(data?.links);
 }
 
-/** JSON with keys sorted, so two plans compare equal however their keys were stored (jsonb reorders them). */
-function canonical(v: unknown): string {
-  if (Array.isArray(v)) return `[${v.map(canonical).join(",")}]`;
-  if (v && typeof v === "object") {
-    const o = v as Record<string, unknown>;
-    return `{${Object.keys(o)
-      .filter((k) => o[k] !== undefined)
-      .sort()
-      .map((k) => `${JSON.stringify(k)}:${canonical(o[k])}`)
-      .join(",")}}`;
-  }
-  return JSON.stringify(v ?? null);
-}
-const sameAs = (a: PlanSection[], b: PlanSection[]) => canonical(normalisePlan(a)) === canonical(normalisePlan(b));
-const sameLinks = (a: PlanLink[], b: PlanLink[]) => canonical(a) === canonical(b);
 
 const revalidateSession = (id: string) => {
   revalidatePath("/sessions");
@@ -396,7 +391,7 @@ export async function saveDraft(id: string, rawPlan: unknown, rawLinks: unknown,
     if (row.status === "published") {
       // Saved back to exactly the published plan and links: there's no revision any more.
       const [before, beforeLinks] = await Promise.all([publishedPlan(id), publishedLinks(id)]);
-      const revised = !sameAs(plan, before) || !sameLinks(links, beforeLinks);
+      const revised = !sameAsPublished(before, beforeLinks, plan, links);
       const { error } = await db
         .from("worship_sessions")
         .update({

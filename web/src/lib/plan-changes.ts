@@ -1,3 +1,4 @@
+import { alignStepIds } from "@/lib/seq-align";
 import { PART_ROLES, keyLabel, leadKey, type PlanItem, type PlanLink, type PlanSection, type SeqStep } from "@/lib/session-plan";
 
 /** The whole session's links added, removed or renamed, as sentences for the band (matched by address). */
@@ -184,7 +185,8 @@ function sequenceChanges(before: SeqStep[] | null, after: SeqStep[] | null, song
 /** Every change to a sequence in words (kept for telling whether anything changed). */
 function sequenceDetails(before: SeqStep[] | null, after: SeqStep[] | null, song: string): string[] {
   const a = before ?? [];
-  const b = after ?? [];
+  // A step deleted and typed back in the same is the same step (see alignStepIds).
+  const b = alignStepIds(a, after ?? []);
   if (!a.length && b.length) {
     return [`A sequence has been added to ${song}`, ...b.flatMap((s) => (s.parts ?? []).map((p) => `There is a new ${partNoun(p)} during ${stepPlace(s)} in ${song}`))];
   }

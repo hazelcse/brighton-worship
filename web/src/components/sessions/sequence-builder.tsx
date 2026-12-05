@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { Fragment, createContext, useContext, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { createPortal, flushSync } from "react-dom";
 import { FreeText, SlantWords } from "@/components/sessions/slant";
 import { backspaceAtStart, barIndex, fieldText, insertAtCursor, neighbour, splitAtBar, noteParts, withLoose, withText, type Cursor, type Part } from "@/lib/seq-text";
@@ -15,6 +15,13 @@ const smallBtn = "rounded-full border border-border px-2.5 py-0.5 text-[11px] fo
 const noSubscribe = () => () => {};
 
 /**
+ * Where the sequence editor's menus are portalled: <body>, or inside a modal <dialog> (presentation
+ * mode), whose top layer would otherwise cover them and make them inert.
+ */
+export const PortalTarget = createContext<HTMLElement | null>(null);
+export const usePortalTarget = () => useContext(PortalTarget);
+
+/**
  * Enter in an "add" box (own element, own tag) adds what's typed. The boxes sit inside the song's
  * Details form, and forms can't nest, so each gets a little form of its own outside the page's
  * (in <body>), joined to it by the box's form attribute. Enter in a form's only box submits it: the
@@ -25,6 +32,7 @@ const noSubscribe = () => () => {};
 export function useEnterToAdd(onEnter: () => void): { formId: string; form: ReactNode } {
   const formId = `add-${useId().replace(/:/g, "")}`;
   const mounted = useSyncExternalStore(noSubscribe, () => true, () => false);
+  const target = usePortalTarget();
   const form = mounted
     ? createPortal(
         <form
@@ -37,7 +45,7 @@ export function useEnterToAdd(onEnter: () => void): { formId: string; form: Reac
             onEnter();
           }}
         />,
-        document.body,
+        target ?? document.body,
       )
     : null;
   return { formId, form };
@@ -98,6 +106,7 @@ export function PartsMenuBody({ selected, onToggle, onClear }: { selected: strin
  */
 function LinkSelect({ selected, onToggle, onClear }: { selected: string[]; onToggle: (role: string) => void; onClear: () => void }) {
   const ROW = 34;
+  const target = usePortalTarget();
   const { at, open, buttonRef, menuRef, toggleOpen } = usePopover(224, 36 + PART_ROLES.length * ROW + 8 + 37);
   const linked = PART_ROLES.filter((p) => selected.includes(p.role));
 
@@ -150,7 +159,7 @@ function LinkSelect({ selected, onToggle, onClear }: { selected: string[]; onTog
           >
             <PartsMenuBody selected={selected} onToggle={onToggle} onClear={onClear} />
           </div>,
-          document.body,
+          target ?? document.body,
         )}
     </div>
   );
@@ -222,6 +231,7 @@ const elementBtn = (solid: boolean) =>
  * plus a tiny ▾, and a click opens a menu of the names as plain words; picking one adds it.
  */
 export function ElementButton({ label, members, scanned, onAdd }: { label: string; members: string[]; scanned: string[]; onAdd: (name: string) => void }) {
+  const target = usePortalTarget();
   const { at, open, buttonRef, menuRef, toggleOpen, close } = usePopover(176, members.length * 32 + 8);
   if (members.length === 1) {
     return (
@@ -271,7 +281,7 @@ export function ElementButton({ label, members, scanned, onAdd }: { label: strin
               </button>
             ))}
           </div>,
-          document.body,
+          target ?? document.body,
         )}
     </>
   );

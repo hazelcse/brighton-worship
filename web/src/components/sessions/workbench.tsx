@@ -354,7 +354,7 @@ function SavePrompt({ busy, onSave, onDiscard, onKeep }: { busy: boolean; onSave
  * stay, save (or just stop editing) and go, or leave anyway: the edits are thrown away and the
  * session is unlocked.
  */
-function LeavePrompt({
+export function LeavePrompt({
   busy,
   dirty,
   personal,
@@ -1009,8 +1009,8 @@ export function Workbench({
 
   const bandName = (id: string | null) => (id ? (initial.band.find((m) => m.id === id)?.name ?? null) : null);
 
-  // Worship leaders, once published: the share menu copies the simplified view, and tapping Show changes
-  // copies the same run sheet with what's new in red. Each copies what's on the page (the revised
+  // Worship leaders, once published: the share menu copies the simplified view, or the same run sheet
+  // with what's new in red (what Show changes compares). Each copies what's on the page (the revised
   // draft while that's shown).
   const canCopy = canEdit && (published || personal) && !editing && !projection;
   const copySimple = canCopy ? () => simplePlanText({ service: initial.serviceName, date: initial.date, plan, links, names: bandName }) : undefined;
@@ -1094,7 +1094,7 @@ export function Workbench({
                 )}
                 {canEdit && (
                 <>
-                  <ShareMenu planId={initial.id} copy={copySimple} canShare={Boolean(personal?.mine)} />
+                  <ShareMenu planId={initial.id} copy={copySimple} copyChanges={copyEdits} canShare={Boolean(personal?.mine)} />
                   <IconButton
                     label={otherEditor ? `${otherEditor} is editing` : "Edit"}
                     onClick={startEditing}
@@ -1298,7 +1298,6 @@ export function Workbench({
             linksBefore={diff.linksBefore}
             linksAfter={links}
             leadName={(id) => (id ? (initial.band.find((m) => m.id === id)?.name ?? null) : null)}
-            copy={copyEdits}
           />
         ) : !editing || editPreview ? (
           <SimplePlan

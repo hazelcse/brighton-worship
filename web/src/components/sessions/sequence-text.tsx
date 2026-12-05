@@ -2,7 +2,7 @@
 
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { ElementButton, PartsMenuBody, groupElements, useEnterToAdd } from "@/components/sessions/sequence-builder";
+import { ElementButton, PartsMenuBody, groupElements, useEnterToAdd, usePortalTarget } from "@/components/sessions/sequence-builder";
 import { PART_ROLES, SUGGESTED_ELEMENTS, copySteps, looseParts, newId, partInfo, partTint, type SeqStep } from "@/lib/session-plan";
 
 /**
@@ -151,8 +151,8 @@ export function typeElement(text: string, cursor: number, name: string): { text:
   return { text: head + after, at: head.length };
 }
 
-/** The box's text style, shared with the copy drawn underneath it so the two line up exactly. */
-const textCls = "p-0 text-xs leading-6";
+/** The box's text style, shared with the copy drawn underneath it so the two line up exactly. `large`: presentation mode (14px on 28px lines). */
+const textStyle = (large?: boolean) => (large ? "p-0 text-sm leading-7" : "p-0 text-xs leading-6");
 
 /** The text cut at each element, the linked ones as tinted spans (data-seg: the element's place). */
 function mirrorPieces(text: string, ranges: [number, number][], body: SeqStep[]) {
@@ -181,6 +181,7 @@ export function SequenceText({
   presets,
   custom,
   onCustom,
+  large,
 }: {
   steps: SeqStep[];
   onChange: (steps: SeqStep[]) => void;
@@ -191,7 +192,10 @@ export function SequenceText({
   /** Elements added for this song in this session. */
   custom: string[];
   onCustom: (elements: string[]) => void;
+  /** Slightly bigger typed text (presentation mode). */
+  large?: boolean;
 }) {
+  const textCls = textStyle(large);
   const [text, setText] = useState(() => formatSequence(steps));
   // The steps this box last sent up (or was given): anything else arriving (another song's, a
   // reload) rewrites the text; its own come back unchanged and leave the typing alone.
@@ -201,6 +205,7 @@ export function SequenceText({
     setText(formatSequence(steps));
   }
   const area = useRef<HTMLTextAreaElement>(null);
+  const portalTarget = usePortalTarget();
   const caretTo = useRef<number | null>(null);
   /** The box has been clicked into, so its cursor is somewhere they put it. */
   const used = useRef(false);
@@ -372,6 +377,7 @@ export function SequenceText({
         createPortal(
           <div
             ref={menu}
+            data-seq-popover=""
             role="group"
             aria-label="Instruments to bring out in the selected part"
             style={{ left: picking.left, top: picking.top }}
@@ -379,7 +385,7 @@ export function SequenceText({
           >
             <PartsMenuBody selected={chosen} onToggle={toggleRole} onClear={() => setParts(() => [])} />
           </div>,
-          document.body,
+          portalTarget ?? document.body,
         )}
 
       <div className="space-y-3.5">

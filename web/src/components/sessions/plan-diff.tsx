@@ -2,8 +2,7 @@
 
 import { Fragment, type ReactNode } from "react";
 import { FreeText, SlantWords } from "@/components/sessions/slant";
-import { useCopyOnClick } from "@/components/sessions/copy-on-click";
-import type { PlanCopy } from "@/components/sessions/plan-text";
+import { alignStepIds } from "@/lib/seq-align";
 import { lines } from "@/lib/seq-lines";
 import { PART_ROLES, keyLabel, leadOf, shortName, type PlanItem, type PlanLink, type PlanSection, type SeqStep } from "@/lib/session-plan";
 
@@ -196,7 +195,9 @@ function Step({ row }: { row: Row<SeqStep> }) {
 }
 
 /** The sequence in the simplified view's lines (|| V1 | C |, then | B | C ||), steps taken out in their old places. */
-function Sequence({ a, b, className = "" }: { a: SeqStep[]; b: SeqStep[]; className?: string }) {
+function Sequence({ a, b: raw, className = "" }: { a: SeqStep[]; b: SeqStep[]; className?: string }) {
+  // A step deleted and typed back in the same isn't a change (see alignStepIds).
+  const b = alignStepIds(a, raw);
   const after = new Set(b.map((s) => s.id));
   const rows = merge(a, b, (id) => !after.has(id));
   if (!rows.length) return null;
@@ -330,17 +331,13 @@ export function PlanDiff({
   linksBefore,
   linksAfter,
   leadName,
-  copy,
 }: {
   before: PlanSection[];
   after: PlanSection[];
   linksBefore: PlanLink[];
   linksAfter: PlanLink[];
   leadName: (id: string | null) => string | null;
-  /** Worship leaders, once published: clicking the box copies this (see useCopyOnClick). */
-  copy?: () => PlanCopy;
 }) {
-  const copier = useCopyOnClick(copy, "the edits");
   const oldItems = new Map(before.flatMap((s) => s.items).map((i) => [i.id, i]));
   const newItems = new Set(after.flatMap((s) => s.items).map((i) => i.id));
   const newSections = new Set(after.map((s) => s.id));
@@ -358,13 +355,10 @@ export function PlanDiff({
   const newN = numberIn(after);
 
   return (
-    <>
     <article
       aria-label="Changes"
-      className={`space-y-[1.15em] py-1 text-[13px] leading-[1.4] text-[#222222] dark:text-[#c9c4bc] [overflow-wrap:anywhere] sm:text-[14px] ${copier.className}`}
-      {...copier.props}
+      className="space-y-[1.15em] py-1 text-[13px] leading-[1.4] text-[#222222] dark:text-[#c9c4bc] [overflow-wrap:anywhere] sm:text-[14px]"
     >
-      {copier.badge}
       {unchanged && <p className="text-muted">Nothing in the plan changed.</p>}
       {(linksBefore.length > 0 || linksAfter.length > 0) && JSON.stringify(linksBefore) !== JSON.stringify(linksAfter) && (
         <section>
@@ -399,7 +393,5 @@ export function PlanDiff({
         );
       })}
     </article>
-    {copier.hint}
-    </>
   );
 }

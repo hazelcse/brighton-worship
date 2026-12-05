@@ -1,13 +1,25 @@
 "use client";
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
-import { previewSession, type SessionPreview } from "@/app/(app)/sessions/actions";
+import {
+  acquireLock,
+  getSongDetail,
+  previewSession,
+  releaseLock,
+  renewLock,
+  saveDraft,
+  type BankSongDetail,
+  type SessionPreview,
+} from "@/app/(app)/sessions/actions";
 import { BottomSheet } from "@/components/sessions/bottom-sheet";
 import { sessionSheetSrc, sessionSheets } from "@/components/sessions/plan-editor";
+import { PortalTarget } from "@/components/sessions/sequence-builder";
+import { SequenceText } from "@/components/sessions/sequence-text";
 import { SequenceLines } from "@/components/sessions/simple-plan";
 import { usePinchZoom } from "@/components/sessions/use-pinch-zoom";
+import { LeavePrompt } from "@/components/sessions/workbench";
 import { PdfSheet } from "@/components/songs/pdf-viewer-dialog";
-import { keyLabel, leadOf, type PlanItem } from "@/lib/session-plan";
+import { LOCK_RENEW_MS, keyLabel, leadOf, stepsFrom, type PlanItem, type PlanLink, type PlanSection, type SeqStep } from "@/lib/session-plan";
 
 /** How far down the part of the screen above the sequence a song has to reach to be the one you're on. */
 const READING_LINE = 0.35;
@@ -103,28 +115,210 @@ export function Presentation({ planId, name, onClose }: { planId: string; name: 
     }
   };
   const switchLabel = phoneStyle ? "Switch to desktop view" : "Switch to mobile view";
+  // The dialog, once it's there: the sequence editor's menus open inside it.
+  const [dialogEl, setDialogEl] = useState<HTMLDialogElement | null>(null);
   useEffect(() => {
+    setDialogEl(ref.current);
     if (!ref.current?.open) ref.current?.showModal();
   }, []);
+  /** The leaders' saved unpublished changes, whose sequences show instead of the published ones. */
+  const [saved, setSaved] = useState<PlanSection[] | null>(null);
   useEffect(() => {
     let live = true;
     previewSession(planId).then(
-      (p) => live && (p ? setSession(p) : setError("This session can't be opened any more.")),
+      (p) => {
+        if (!live) return;
+        if (!p) return setError("This session can't be opened any more.");
+        setSession(p);
+        setSaved(p.revision);
+      },
       () => live && setError("Couldn't load the session. Try again."),
     );
     return () => {
       live = false;
     };
   }, [planId]);
+
+  // ---- Editing (the session's worship leaders) ----------------------------------------------------
+  // The pencil takes the session's editing lock, like the session page's: the whole session is being
+  // edited, and the other worship leader is told who by if they tap theirs. Saving writes the edits to
+  // the same draft the session page edits (for a published session, its unpublished changes).
+  const [editing, setEditing] = useState(false);
+  const editingRef = useRef(false);
+  /** The plan being edited. */
+  const [draft, setDraft] = useState<PlanSection[] | null>(null);
+  const latest = useRef<PlanSection[]>([]);
+  const links = useRef<PlanLink[]>([]);
+  /** The draft's fingerprint when editing started (acquireLock), sent back with the save. */
+  const base = useRef<string | null>(null);
+  /** Edited since editing started (a ref: only the save and the close ask). */
+  const dirtyRef = useRef(false);
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState<{ text: string; error?: boolean } | null>(null);
+  useEffect(() => {
+    if (!notice || notice.error) return;
+    const t = setTimeout(() => setNotice(null), 6000);
+    return () => clearTimeout(t);
+  }, [notice]);
+
+  const stopEditing = useCallback((text: string | null, error = false) => {
+    editingRef.current = false;
+    dirtyRef.current = false;
+    setEditing(false);
+    setDraft(null);
+    setNotice(text ? { text, error } : null);
+  }, []);
+
+  const startEditing = async () => {
+    setBusy(true);
+    setNotice(null);
+    const res = await acquireLock(planId).catch(() => ({ ok: false as const, lockedBy: null, message: "Couldn't reach the server. Try again." }));
+    setBusy(false);
+    if (!res.ok) return setNotice({ text: res.message, error: true });
+    const w = res.workbench;
+    // The latest of everything, in case the other worship leader saved since this opened.
+    setSession((s) => (s ? { ...s, plan: w.plan, sheetKeys: w.sheetKeys } : s));
+    const start = w.revision?.plan ?? w.plan;
+    setSaved(w.revision?.plan ?? null);
+    latest.current = start;
+    links.current = w.revision?.links ?? w.links;
+    base.current = res.version;
+    setDraft(start);
+    dirtyRef.current = false;
+    editingRef.current = true;
+    setEditing(true);
+  };
+
+  const changeItem = useCallback((itemId: string, patch: Partial<PlanItem>) => {
+    const next = latest.current.map((sec) => ({ ...sec, items: sec.items.map((i) => (i.id === itemId ? { ...i, ...patch } : i)) }));
+    latest.current = next;
+    setDraft(next);
+    dirtyRef.current = true;
+  }, []);
+
+  /** Save the edits and stop editing: true once they're saved (or there were none). */
+  const save = async (): Promise<boolean> => {
+    if (!dirtyRef.current) {
+      await releaseLock(planId);
+      stopEditing(null);
+      return true;
+    }
+    setBusy(true);
+    const edited = latest.current;
+    const res = await saveDraft(planId, edited, links.current, base.current).catch(() => ({ ok: false as const, lostLock: false, message: "Couldn't reach the server. Try again." }));
+    setBusy(false);
+    if (res.ok) {
+      setSaved(edited);
+      stopEditing(session?.published ? "Your edits are saved. The band sees them once they're published from the session's page." : "Your edits are saved.");
+      return true;
+    }
+    if (res.lostLock) stopEditing(res.message, true);
+    else setNotice({ text: res.message, error: true });
+    return false;
+  };
+
+  // Keep the lock while editing. If it went (e.g. the phone slept past the 2-minute timeout), the
+  // edits are saved for them if nobody else has edited since, as on the session page.
+  useEffect(() => {
+    if (!editing) return;
+    let saving = false;
+    const lost = async () => {
+      if (saving || !editingRef.current) return;
+      saving = true;
+      if (!dirtyRef.current) {
+        void releaseLock(planId);
+        return stopEditing(null);
+      }
+      const edited = latest.current;
+      const res = await saveDraft(planId, edited, links.current, base.current).catch(() => ({ ok: false as const, lostLock: false, message: "Couldn't reach the server." }));
+      if (res.ok) {
+        setSaved(edited);
+        stopEditing("You were away long enough for the session to be unlocked, so your edits were saved for you.");
+      } else if (res.lostLock) stopEditing(res.message, true);
+      else {
+        setNotice({ text: `Your edits couldn't be saved (${res.message}). They'll be tried again shortly.`, error: true });
+        saving = false;
+      }
+    };
+    const beat = setInterval(async () => {
+      if (!(await renewLock(planId).catch(() => true))) lost();
+    }, LOCK_RENEW_MS);
+    const onVisible = async () => {
+      if (document.visibilityState === "visible" && !(await renewLock(planId).catch(() => true))) lost();
+    };
+    const onBeforeUnload = (e: BeforeUnloadEvent) => {
+      if (!dirtyRef.current) return;
+      e.preventDefault();
+      e.returnValue = "";
+    };
+    // Gone anyway: the edits are thrown away and the session is unlocked straight away.
+    const onHide = () => editingRef.current && navigator.sendBeacon(`/api/sessions/${planId}/release`);
+    document.addEventListener("visibilitychange", onVisible);
+    window.addEventListener("beforeunload", onBeforeUnload);
+    window.addEventListener("pagehide", onHide);
+    return () => {
+      clearInterval(beat);
+      document.removeEventListener("visibilitychange", onVisible);
+      window.removeEventListener("beforeunload", onBeforeUnload);
+      window.removeEventListener("pagehide", onHide);
+    };
+  }, [editing, planId, stopEditing]);
+  // Closed some other way mid-edit (e.g. leaving the page): the session is unlocked.
+  useEffect(() => () => void (editingRef.current && releaseLock(planId)), [planId]);
+
+  const menuOpen = useRef(false);
+  /** The × or Esc: unsaved edits are only thrown away once they say so. */
+  /** Leaving with unsaved edits (the × or Esc): the session page's "Save before you go?" popup. */
+  const [leaving, setLeaving] = useState(false);
+  const close = () => {
+    if (dirtyRef.current) return setLeaving(true);
+    ref.current?.close();
+  };
+  const saveAndLeave = async () => {
+    if (await save()) {
+      setLeaving(false);
+      ref.current?.close();
+    } else setLeaving(false);
+  };
+  const leaveAnyway = async () => {
+    setBusy(true);
+    await releaseLock(planId).catch(() => {});
+    setBusy(false);
+    stopEditing(null);
+    setLeaving(false);
+    ref.current?.close();
+  };
+  const onClosed = () => {
+    if (editingRef.current) {
+      editingRef.current = false;
+      void releaseLock(planId);
+    }
+    onClose();
+  };
+  // What the sequences show: the edits as they're typed, the leaders' saved changes, or the plan.
+  const sequences = editing ? draft : saved;
+
   return (
     <dialog
       ref={ref}
-      onClose={onClose}
+      onClose={onClosed}
+      // Esc with one of the sequence box's menus open closes just the menu (noted before it goes).
+      onKeyDownCapture={(e) => {
+        menuOpen.current = e.key === "Escape" && Boolean(ref.current?.querySelector("[data-seq-popover]"));
+      }}
+      onCancel={(e) => {
+        // Esc in the leave popup itself is that popup's.
+        if (e.target !== e.currentTarget) return;
+        if (menuOpen.current || dirtyRef.current) e.preventDefault();
+        if (!menuOpen.current && dirtyRef.current) setLeaving(true);
+        menuOpen.current = false;
+      }}
       aria-label={`${name}: presentation mode`}
       className="m-0 h-dvh max-h-none w-screen max-w-none bg-background p-0 text-foreground"
     >
+      <PortalTarget.Provider value={dialogEl}>
       <div className="flex h-full flex-col">
-        <div className="flex h-12 shrink-0 items-center gap-3 border-b border-border bg-surface pl-4 pr-2">
+        <div className="relative flex h-12 shrink-0 items-center gap-3 border-b border-border bg-surface pl-4 pr-2">
           <h2 className="min-w-0 flex-1 truncate text-sm font-medium">{name}</h2>
           {session?.ownSet && (
             <button
@@ -142,20 +336,7 @@ export function Presentation({ planId, name, onClose }: { planId: string; name: 
               <span className={own ? "text-accent" : "text-muted"}>Own</span>
             </button>
           )}
-          {phone && (
-            <>
-              <button type="button" aria-label="Smaller sequence text" title="Smaller sequence text" disabled={size <= SIZE_MIN} onClick={() => resize(-SIZE_STEP)} className="-mr-3 flex size-9 items-center justify-center rounded-full text-muted hover:text-foreground disabled:opacity-40">
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden>
-                  <path d="M5 12h14" />
-                </svg>
-              </button>
-              <button type="button" aria-label="Larger sequence text" title="Larger sequence text" disabled={size >= SIZE_MAX} onClick={() => resize(SIZE_STEP)} className="-mr-3 flex size-9 items-center justify-center rounded-full text-muted hover:text-foreground disabled:opacity-40">
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden>
-                  <path d="M5 12h14M12 5v14" />
-                </svg>
-              </button>
-            </>
-          )}
+          {phone && <FontMenu size={size} onResize={resize} />}
           {wide && (
             <button type="button" aria-label={switchLabel} title={switchLabel} onClick={switchStyle} className="-mr-3 flex size-9 items-center justify-center rounded-full text-muted hover:text-foreground">
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
@@ -167,32 +348,211 @@ export function Presentation({ planId, name, onClose }: { planId: string; name: 
               </svg>
             </button>
           )}
-          <button type="button" aria-label="Close" onClick={() => ref.current?.close()} className="flex size-9 items-center justify-center rounded-full text-muted hover:text-foreground">
+          {/* The pencil (worship leaders): edit the sequences. While editing it's the Save button. */}
+          {session?.canEdit &&
+            (editing ? (
+              <button
+                type="button"
+                onClick={save}
+                disabled={busy}
+                aria-label="Save edits"
+                title="Save edits"
+                className="flex h-8 shrink-0 items-center gap-1.5 rounded-full bg-accent px-3 text-xs font-medium text-accent-foreground hover:bg-accent/90 disabled:opacity-60"
+              >
+                {/* A tick */}
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                  <path d="M5 12.5 10 17 19 7" />
+                </svg>
+                {busy ? "Saving…" : "Save"}
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={startEditing}
+                disabled={busy}
+                aria-label="Edit the sequences"
+                title="Edit the sequences"
+                className="-mr-3 flex size-9 items-center justify-center rounded-full text-muted hover:text-foreground disabled:opacity-40"
+              >
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                  <path d="M12 20h9M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z" />
+                </svg>
+              </button>
+            ))}
+          <button type="button" aria-label="Close" onClick={close} className="flex size-9 items-center justify-center rounded-full text-muted hover:text-foreground">
             <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden>
               <path d="M18 6 6 18M6 6l12 12" />
             </svg>
           </button>
+          {notice && (
+            <div
+              role={notice.error ? "alert" : "status"}
+              className={`absolute inset-x-2 top-full z-50 mt-2 flex items-start gap-2 rounded-lg border bg-surface px-3 py-2 text-sm shadow-lg sm:left-auto sm:w-96 ${notice.error ? "border-danger/40 text-danger" : "border-border"}`}
+            >
+              <p className="min-w-0 flex-1">{notice.text}</p>
+              <button type="button" aria-label="Dismiss" onClick={() => setNotice(null)} className="-mr-1 shrink-0 text-muted hover:text-foreground">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden>
+                  <path d="M18 6 6 18M6 6l12 12" />
+                </svg>
+              </button>
+            </div>
+          )}
         </div>
         {session ? (
-          <Slides planId={planId} session={session} phone={phone} size={size} own={own} />
+          <Slides planId={planId} session={session} phone={phone} size={size} own={own} sequences={sequences} editing={editing} onChangeItem={changeItem} />
         ) : (
           <p role={error ? "alert" : "status"} className="p-4 text-sm text-muted">
             {error ?? "Loading the session…"}
           </p>
         )}
       </div>
+      {leaving && (
+        <LeavePrompt busy={busy} dirty personal={false} onSave={() => void saveAndLeave()} onLeaveAnyway={() => void leaveAnyway()} onKeep={() => setLeaving(false)} />
+      )}
+      </PortalTarget.Provider>
     </dialog>
   );
 }
 
-function Slides({ planId, session, phone, size, own }: { planId: string; session: SessionPreview; phone: boolean; size: number; own: boolean }) {
+/** Phones: the sequence's text size, as − and + in a little menu under a text-size button. */
+function FontMenu({ size, onResize }: { size: number; onResize: (by: number) => void }) {
+  const [open, setOpen] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const away = (e: PointerEvent) => !box.current?.contains(e.target as Node) && setOpen(false);
+    // Esc closes the menu, not presentation mode.
+    const esc = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      e.preventDefault();
+      setOpen(false);
+    };
+    document.addEventListener("pointerdown", away);
+    document.addEventListener("keydown", esc, true);
+    return () => {
+      document.removeEventListener("pointerdown", away);
+      document.removeEventListener("keydown", esc, true);
+    };
+  }, [open]);
+  const step = "flex size-10 items-center justify-center rounded-full text-foreground hover:bg-background disabled:opacity-40";
+  return (
+    <div ref={box} className="relative -mr-3">
+      <button
+        type="button"
+        aria-label="Sequence text size"
+        title="Sequence text size"
+        aria-haspopup="true"
+        aria-expanded={open}
+        onClick={() => setOpen((o) => !o)}
+        className="flex size-9 items-center justify-center rounded-full text-muted hover:text-foreground aria-expanded:text-foreground"
+      >
+        {/* A big and a small T */}
+        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+          <path d="M3 7V5h11v2M8.5 5v14M6.5 19h4M14 12v-1h7v1M17.5 11v8M16 19h3" />
+        </svg>
+      </button>
+      {open && (
+        <div role="group" aria-label="Sequence text size" className="absolute right-0 top-full z-50 mt-1 flex items-center gap-1 rounded-full border border-border bg-surface p-1 shadow-lg">
+          <button type="button" aria-label="Smaller sequence text" title="Smaller" disabled={size <= SIZE_MIN} onClick={() => onResize(-SIZE_STEP)} className={step}>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden>
+              <path d="M5 12h14" />
+            </svg>
+          </button>
+          <button type="button" aria-label="Larger sequence text" title="Larger" disabled={size >= SIZE_MAX} onClick={() => onResize(SIZE_STEP)} className={step}>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden>
+              <path d="M5 12h14M12 5v14" />
+            </svg>
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// Song details (for "Use song's sequence" and the element buttons), fetched once per song.
+const details = new Map<string, Promise<BankSongDetail | null>>();
+const detailOf = (songId: string) => {
+  if (!details.has(songId)) details.set(songId, getSongDetail(songId).catch(() => null));
+  return details.get(songId)!;
+};
+
+/** The sequence of the song on screen, as the session page's sequence box. */
+function EditSequence({ item, onChangeItem, large }: { item: PlanItem; onChangeItem: (id: string, patch: Partial<PlanItem>) => void; large?: boolean }) {
+  const [detail, setDetail] = useState<BankSongDetail | null>(null);
+  useEffect(() => {
+    if (!item.song_id) return;
+    let live = true;
+    detailOf(item.song_id).then((d) => live && setDetail(d));
+    return () => {
+      live = false;
+    };
+  }, [item.song_id]);
+  const sheetSteps: SeqStep[] = item.sheet?.sequence?.length ? stepsFrom(item.sheet.sequence) : [];
+  return (
+    <SequenceText
+      key={item.id}
+      steps={item.sequence ?? []}
+      onChange={(sequence) => onChangeItem(item.id, { sequence })}
+      scanned={detail?.elements ?? item.sheet?.sections ?? []}
+      presets={[{ label: item.sheet ? "Use songsheet's sequence" : "Use song's sequence", steps: detail?.steps ?? sheetSteps }]}
+      custom={item.custom_elements}
+      onCustom={(custom_elements) => onChangeItem(item.id, { custom_elements })}
+      large={large}
+    />
+  );
+}
+
+function Slides({
+  planId,
+  session,
+  phone,
+  size,
+  own,
+  sequences,
+  editing,
+  onChangeItem,
+}: {
+  planId: string;
+  session: SessionPreview;
+  phone: boolean;
+  size: number;
+  own: boolean;
+  /** The edits being made, or the leaders' saved unpublished changes: their sequences show instead. */
+  sequences: PlanSection[] | null;
+  editing: boolean;
+  onChangeItem: (id: string, patch: Partial<PlanItem>) => void;
+}) {
   const songs = session.plan.flatMap((s) => s.items).filter((i) => i.kind === "song");
+  // The songs (and their songsheets) are the plan's; the sequences, the edited ones where there are.
+  const edited = new Map((sequences ?? []).flatMap((s) => s.items).map((i) => [i.id, i]));
+  const withSequence = (item: PlanItem): PlanItem => {
+    const e = edited.get(item.id);
+    return e ? { ...item, sequence: e.sequence } : item;
+  };
+  /** The song on screen's sequence, to edit (or why it can't be). */
+  const editor = (item: PlanItem) => {
+    const e = edited.get(item.id);
+    return e ? (
+      <EditSequence item={e} onChangeItem={onChangeItem} large />
+    ) : (
+      <p className="text-sm text-muted">This song has been taken out in the unpublished changes, so there&apos;s no sequence to edit.</p>
+    );
+  };
   // One sheet is fetched at a time, in order (some have to be transposed first).
   const sheets = sessionSheets(songs, session.sheetKeys);
   const [settled, setSettled] = useState(0);
   const [height, setHeight] = useState<number | null>(220);
   const [collapsed, setCollapsed] = useState(false);
   const [at, setAt] = useState(0);
+  // Editing on a phone: the sequence opens up, with room for the element buttons.
+  const [wasEditing, setWasEditing] = useState(editing);
+  if (editing !== wasEditing) {
+    setWasEditing(editing);
+    if (editing) {
+      setCollapsed(false);
+      setHeight((h) => (h === null ? h : Math.max(h, Math.round(window.innerHeight * 0.45))));
+    }
+  }
   const scroller = useRef<HTMLDivElement>(null);
   const pages = useRef<HTMLDivElement>(null);
   const zoom = usePinchZoom(scroller, pages, phone);
@@ -373,7 +733,7 @@ function Slides({ planId, session, phone, size, own }: { planId: string; session
               <div key={song.id} aria-live="polite" style={{ fontSize: size, lineHeight: LINE }} className="h-full overflow-y-auto overscroll-contain px-4 pb-[calc(1rem+env(safe-area-inset-bottom))] [overflow-wrap:anywhere]">
                 <SongTitle song={song} n={songs.indexOf(song) + 1} names={session.names} />
                 <div ref={sequence} className="mt-2">
-                  <SongSequence song={song} highlight={session.myRole} flow />
+                  {editing && phone ? editor(song) : <SongSequence song={withSequence(song)} highlight={session.myRole} flow />}
                 </div>
               </div>
             </BottomSheet>
@@ -397,11 +757,12 @@ function Slides({ planId, session, phone, size, own }: { planId: string; session
             <div
               key={item.id}
               aria-current={item === song ? "true" : undefined}
-              className={`origin-left transition duration-200 motion-reduce:transition-none ${item === song ? "scale-115" : "opacity-35"}`}
+              // Being edited: full size (not enlarged), so the box and its buttons fit.
+              className={`origin-left transition duration-200 motion-reduce:transition-none ${item === song ? (editing ? "" : "scale-115") : "opacity-35"}`}
             >
               <SongTitle song={item} n={i + 1} names={session.names} />
               <div className="mt-[0.5em]">
-                <SongSequence song={item} highlight={session.myRole} />
+                {editing && item === song && !phone ? editor(item) : <SongSequence song={withSequence(item)} highlight={session.myRole} />}
               </div>
             </div>
           ))}

@@ -6,17 +6,21 @@ import { copyPlan } from "@/components/sessions/copy-on-click";
 import type { PlanCopy } from "@/components/sessions/plan-text";
 
 /**
- * The share icon left of Edit: copies the simplified version, and (a personal session's owner) shares
- * it with other worship team members.
+ * The share icon left of Edit: copies the simplified version, or the changes (the same run sheet with
+ * what's new in red, what Show changes compares), and (a personal session's owner) shares it with
+ * other worship team members.
  */
 export function ShareMenu({
   planId,
   copy,
+  copyChanges,
   canShare,
 }: {
   planId: string;
   /** undefined: a rostered session that isn't published yet, so it can't be copied. */
   copy: (() => PlanCopy) | undefined;
+  /** The run sheet with what's new in red. undefined: nothing to compare (no option). */
+  copyChanges?: () => PlanCopy;
   /** It's the viewer's own personal session. */
   canShare: boolean;
 }) {
@@ -37,10 +41,10 @@ export function ShareMenu({
       document.removeEventListener("keydown", esc);
     };
   }, [open]);
-  async function copyNow() {
+  async function copyNow(what: () => PlanCopy) {
     setOpen(false);
     try {
-      await copyPlan(copy!());
+      await copyPlan(what());
       setState("copied");
     } catch {
       setState("failed");
@@ -71,13 +75,22 @@ export function ShareMenu({
       </button>
       {open && (
         <div role="menu" className="absolute right-0 top-full z-30 mt-2 w-64 overflow-hidden rounded-xl border border-border bg-surface py-1 shadow-lg">
-          <button type="button" role="menuitem" disabled={!copy} title={copy ? undefined : "Publish the session first"} onClick={() => void copyNow()} className={item}>
+          <button type="button" role="menuitem" disabled={!copy} title={copy ? undefined : "Publish the session first"} onClick={() => copy && void copyNow(copy)} className={item}>
             <svg {...icon}>
               <rect x="9" y="9" width="12" height="12" rx="2" />
               <path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1" />
             </svg>
             Copy simplified version
           </button>
+          {copyChanges && (
+            <button type="button" role="menuitem" onClick={() => void copyNow(copyChanges)} className={item}>
+              <svg {...icon}>
+                <rect x="9" y="9" width="12" height="12" rx="2" />
+                <path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1M15 12v6M12 15h6" />
+              </svg>
+              Copy changes (new in red)
+            </button>
+          )}
           {canShare && (
             <button
               type="button"

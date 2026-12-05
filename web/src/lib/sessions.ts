@@ -13,6 +13,7 @@ import { loadTeams, type Team } from "@/lib/teams";
 import { titlePinyin } from "@/lib/songs";
 import { TEAM_GROUPS, type TeamGroup } from "@/lib/team-config";
 import { extraSections, type ExtraSection } from "@/lib/session-extras";
+import { alignPlanSteps } from "@/lib/seq-align";
 
 /**
  * Session building. A session plan belongs to one service on one date (worship_sessions) and is
@@ -431,6 +432,31 @@ export function normalisePlan(raw: unknown): PlanSection[] {
   }));
 }
 
+/** JSON with keys sorted, so two plans compare equal however their keys were stored (jsonb reorders them). */
+export function canonical(v: unknown): string {
+  if (Array.isArray(v)) return `[${v.map(canonical).join(",")}]`;
+  if (v && typeof v === "object") {
+    const o = v as Record<string, unknown>;
+    return `{${Object.keys(o)
+      .filter((k) => o[k] !== undefined)
+      .sort()
+      .map((k) => `${JSON.stringify(k)}:${canonical(o[k])}`)
+      .join(",")}}`;
+  }
+  return JSON.stringify(v ?? null);
+}
+
+/**
+ * A saved draft (a published session's revision) that says exactly what the published plan does: no
+ * point keeping it. A sequence step deleted and typed back in the same counts as the same (alignPlanSteps).
+ */
+export function sameAsPublished(published: PlanSection[], publishedLinks: PlanLink[], draft: PlanSection[], draftLinks: PlanLink[]): boolean {
+  return (
+    canonical(normalisePlan(alignPlanSteps(published, draft))) === canonical(normalisePlan(published)) &&
+    canonical(draftLinks) === canonical(publishedLinks)
+  );
+}
+
 /** Session links as stored, tidied (anything malformed is left out). */
 export function sessionLinks(raw: unknown): PlanLink[] {
   return (Array.isArray(raw) ? raw : [])
@@ -495,7 +521,23 @@ export async function loadWorkbench(id: string, userId: string, { withRevision =
   };
 
   const plan = normalisePlan(s.worship_session_sections);
-  const hasRevision = withRevision && s.status === "published" && Array.isArray(s.draft_plan);
+  let hasRevision = withRevision && s.status === "published" && Array.isArray(s.draft_plan);
+  // A saved draft no different from the published plan (saved before such drafts were cleared, or
+  // left by a step deleted and typed back): it goes, unless someone's editing it right now.
+  if (
+    s.status === "published" &&
+    Array.isArray(s.draft_plan) &&
+    !(s.locked_by && lockIsLive(s.locked_at)) &&
+    sameAsPublished(plan, sessionLinks(s.links), normalisePlan(s.draft_plan), sessionLinks(s.draft_links ?? s.links))
+  ) {
+    hasRevision = false;
+    // Only that draft: not one saved since this was read.
+    await db
+      .from("worship_sessions")
+      .update({ draft_plan: null, draft_links: null, draft_updated_at: null, draft_updated_by: null })
+      .eq("id", s.id)
+      .eq("draft_updated_at", s.draft_updated_at as string);
+  }
 
   const workbench: Workbench = {
     id: s.id,

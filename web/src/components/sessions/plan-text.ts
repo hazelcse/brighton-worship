@@ -1,3 +1,4 @@
+import { alignStepIds } from "@/lib/seq-align";
 import { label, lines } from "@/lib/seq-lines";
 import { noteBlocks } from "@/lib/notes";
 import { noteParts, unbracket } from "@/lib/seq-text";
@@ -123,7 +124,9 @@ const stepSig = (s: SeqStep) => JSON.stringify([s.before ?? "", s.name, s.free ?
  * The sequence in the simplified view's lines: || Intro x2 | V1 | C | ... ||. `old`: the song's
  * steps as last published (null: nothing marked); a step not there, or that reads differently now, is red.
  */
-function sequenceLines(all: SeqStep[], old: SeqStep[] | null): Seg[][] {
+function sequenceLines(steps: SeqStep[], old: SeqStep[] | null): Seg[][] {
+  // A step deleted and typed back in the same isn't new (see alignStepIds).
+  const all = old ? alignStepIds(old, steps) : steps;
   const was = old ? new Map(old.map((s) => [s.id, stepSig(s)])) : null;
   const isNew = (s: SeqStep) => Boolean(was && was.get(s.id) !== stepSig(s));
   const { head, body, tail } = looseParts(all);
