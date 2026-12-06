@@ -16,3 +16,17 @@ export function ownSetProblem(file: { name: string; size: number }): string | nu
   if (file.size === 0) return "This file is empty.";
   return null;
 }
+
+/**
+ * Which set presentation mode shows where there's an own set ("own" or "standard"), remembered in
+ * this browser's localStorage. Uploading a set sets it back to "own", so the new set is what opens,
+ * in place of the standard songsheets and any notes written on them.
+ */
+export const OWN_SET_CHOICE_KEY = "presentation-set";
+export function chooseOwnSet() {
+  try {
+    localStorage.setItem(OWN_SET_CHOICE_KEY, "own");
+  } catch {
+    // Not remembered, then.
+  }
+}

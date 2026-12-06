@@ -13,7 +13,7 @@ import {
 } from "@/app/(app)/sessions/actions";
 import { myAnnotations, saveAnnotation } from "@/app/(app)/sessions/annotation-actions";
 import { BottomSheet } from "@/components/sessions/bottom-sheet";
-import { InkLayer, ToolIsland, readInkSettings, writeInkSettings, type InkSettings } from "@/components/sessions/ink";
+import { InkLayer, ToolIsland, readInkSettings, useTwoFingerTap, writeInkSettings, type InkSettings } from "@/components/sessions/ink";
 import { sessionSheetSrc, sessionSheets } from "@/components/sessions/plan-editor";
 import { PortalTarget } from "@/components/sessions/sequence-builder";
 import { SequenceText } from "@/components/sessions/sequence-text";
@@ -22,6 +22,7 @@ import { usePinchZoom } from "@/components/sessions/use-pinch-zoom";
 import { LeavePrompt } from "@/components/sessions/workbench";
 import { PdfSheet } from "@/components/songs/pdf-viewer-dialog";
 import type { SheetInk, Stroke } from "@/lib/annotations";
+import { OWN_SET_CHOICE_KEY } from "@/lib/own-set";
 import { LOCK_RENEW_MS, isSecondary, keyLabel, leadOf, stepsFrom, withSecondariesJoined, type PlanItem, type PlanLink, type PlanSection, type SeqStep } from "@/lib/session-plan";
 
 /** How far down the part of the screen above the sequence a song has to reach to be the one you're on. */
@@ -64,8 +65,8 @@ function readStyle() {
   }
 }
 
-// Whether the viewer's own set is shown where they've uploaded one, remembered in this browser's localStorage.
-const SET_KEY = "presentation-set";
+// Whether the viewer's Own songsheets are shown (rather than Standard), remembered in this browser's localStorage.
+const SET_KEY = OWN_SET_CHOICE_KEY;
 function readOwn() {
   try {
     return localStorage.getItem(SET_KEY) !== "standard";
@@ -79,8 +80,10 @@ function readOwn() {
  * the songsheets pinch-zoom on their own, and a sheet at the bottom (dragged like the song bank's) shows the sequence of the song on screen.
  * From 640px a button in the bar switches between the phone style and the desktop one: the songsheets take the left half, and every song's sequence is in the
  * right half, fading out at its top and bottom, greyed out but for the one on screen, which is a little bigger and always in the middle.
- * Where the viewer has uploaded their own set (own-set-dialog.tsx), a button in the bar switches between it and
- * the standard one. Its page n is taken to be the same song as the standard set's page n.
+ * Standard / Own in the bar: Standard is always the songsheets as they are, unwritten on. Own is the
+ * viewer's: the set they uploaded (own-set-dialog.tsx), else the standard songsheets with their notes on
+ * them; writing always happens there. An uploaded set's page n is taken to be the same song as the
+ * standard set's page n.
  */
 export function Presentation({ planId, name, onClose }: { planId: string; name: string; onClose: () => void }) {
   const ref = useRef<HTMLDialogElement>(null);
@@ -97,16 +100,17 @@ export function Presentation({ planId, name, onClose }: { planId: string; name: 
       // Not remembered, then.
     }
   };
-  const [ownChosen, setOwnChosen] = useState(readOwn);
-  const own = ownChosen && Boolean(session?.ownSet);
-  const switchSet = () => {
-    setOwnChosen(!own);
+  /** Showing Own (the uploaded set, else the standard songsheets with the viewer's notes); else Standard, unwritten on. */
+  const [own, setOwn] = useState(readOwn);
+  const chooseOwn = (to: boolean) => {
+    setOwn(to);
     try {
-      localStorage.setItem(SET_KEY, own ? "standard" : "own");
+      localStorage.setItem(SET_KEY, to ? "own" : "standard");
     } catch {
       // Not remembered, then.
     }
   };
+  const notes = useAnnotations(planId);
   const [size, setSize] = useState(readSize);
   const resize = (by: number) => {
     const next = Math.max(SIZE_MIN, Math.min(SIZE_MAX, size + by));
@@ -148,8 +152,17 @@ export function Presentation({ planId, name, onClose }: { planId: string; name: 
   // the same draft the session page edits (for a published session, its unpublished changes).
   const [editing, setEditing] = useState(false);
   const editingRef = useRef(false);
-  /** Writing on the songsheets (anyone; each person's own notes). */
+  /** Writing on the songsheets (anyone; each person's own notes, always on Own). */
   const [annotating, setAnnotating] = useState(false);
+  const switchSet = () => {
+    // Standard is never written on.
+    if (own) setAnnotating(false);
+    chooseOwn(!own);
+  };
+  const startAnnotating = () => {
+    if (!own) chooseOwn(true);
+    setAnnotating(true);
+  };
   /** The plan being edited. */
   const [draft, setDraft] = useState<PlanSection[] | null>(null);
   const latest = useRef<PlanSection[]>([]);
@@ -325,12 +338,13 @@ export function Presentation({ planId, name, onClose }: { planId: string; name: 
       <div className="flex h-full flex-col">
         <div className="relative flex h-12 shrink-0 items-center gap-3 border-b border-border bg-surface pl-4 pr-2">
           <h2 className="min-w-0 flex-1 truncate text-sm font-medium">{name}</h2>
-          {session?.ownSet && (
+          {/* Once there's something of their own: an uploaded set, or notes. */}
+          {session && (session.ownSet || notes.any || annotating) && (
             <button
               type="button"
               onClick={switchSet}
-              aria-label={own ? "Showing your own set: switch to the standard set" : "Showing the standard set: switch to your own"}
-              title={own ? "Switch to the standard set" : "Switch to your own set"}
+              aria-label={own ? "Showing your own songsheets: switch to the standard ones, unwritten on" : "Showing the standard songsheets: switch to your own"}
+              title={own ? "Switch to the standard songsheets (unwritten on)" : "Switch to your own songsheets"}
               className="-mr-1 flex h-9 shrink-0 items-center gap-1.5 text-xs font-medium"
             >
               {/* Both words show; the one in view is orange, the other muted, like the Sessions page's Me / Team. */}
@@ -371,7 +385,7 @@ export function Presentation({ planId, name, onClose }: { planId: string; name: 
             ) : (
               <button
                 type="button"
-                onClick={() => setAnnotating(true)}
+                onClick={startAnnotating}
                 aria-label="Write on the songsheets"
                 title="Write on the songsheets"
                 className="-mr-3 flex size-9 items-center justify-center rounded-full text-muted hover:text-foreground"
@@ -436,7 +450,7 @@ export function Presentation({ planId, name, onClose }: { planId: string; name: 
           )}
         </div>
         {session ? (
-          <Slides planId={planId} session={session} phone={phone} size={size} own={own} sequences={sequences} editing={editing} annotating={annotating} onChangeItem={changeItem} />
+          <Slides planId={planId} session={session} phone={phone} size={size} own={own && Boolean(session.ownSet)} inked={own} notes={notes} sequences={sequences} editing={editing} annotating={annotating} onChangeItem={changeItem} />
         ) : (
           <p role={error ? "alert" : "status"} className="p-4 text-sm text-muted">
             {error ?? "Loading the session…"}
@@ -545,6 +559,8 @@ function Slides({
   phone,
   size,
   own,
+  inked,
+  notes,
   sequences,
   editing,
   annotating,
@@ -554,7 +570,11 @@ function Slides({
   session: SessionPreview;
   phone: boolean;
   size: number;
+  /** Showing the uploaded set. */
   own: boolean;
+  /** Showing Own: the viewer's notes are drawn (never on Standard). */
+  inked: boolean;
+  notes: Annotations;
   /** The edits being made, or the leaders' saved unpublished changes: their sequences show instead. */
   sequences: PlanSection[] | null;
   editing: boolean;
@@ -598,8 +618,7 @@ function Slides({
     session.sheetKeys,
   );
   const [settled, setSettled] = useState(0);
-  const notes = useAnnotations(planId);
-  const [ink, setInk] = useState<InkSettings>(() => readInkSettings(phone));
+  const [ink, setInk] = useState<InkSettings>(readInkSettings);
   const changeInk = (s: InkSettings) => {
     setInk(s);
     writeInkSettings(s);
@@ -619,6 +638,8 @@ function Slides({
   const scroller = useRef<HTMLDivElement>(null);
   const pages = useRef<HTMLDivElement>(null);
   const zoom = usePinchZoom(scroller, pages, phone);
+  // Writing: a two-finger tap on the songsheets undoes the last stroke.
+  useTwoFingerTap(scroller, annotating && notes.ready, notes.undo);
   const sequence = useRef<HTMLDivElement>(null);
   // The sequence only closes when it's dragged down past its first line.
   const firstLine = () => {
@@ -747,18 +768,21 @@ function Slides({
   }, [centre]);
 
   /** The handwriting over a songsheet's pages (`sheet`: its key; `fingerprint`: what it is now). */
+  // Only on Own: Standard is never written on.
   const overlay = (sheet: string, fingerprint: string) =>
-    function InkOver(page: number) {
-      return (
-        <InkLayer
-          strokes={notes.strokes(sheet, fingerprint, page)}
-          settings={ink}
-          active={annotating && notes.ready}
-          zoom={zoom}
-          onStroke={(stroke) => notes.add(sheet, fingerprint, page, stroke)}
-        />
-      );
-    };
+    inked
+      ? function InkOver(page: number) {
+          return (
+            <InkLayer
+              strokes={notes.strokes(sheet, fingerprint, page)}
+              settings={ink}
+              active={annotating && notes.ready}
+              zoom={zoom}
+              onStroke={(stroke) => notes.add(sheet, fingerprint, page, stroke)}
+            />
+          );
+        }
+      : undefined;
   if (!songs.length) return <p className="p-4 text-sm text-muted">No songs planned yet.</p>;
   const song = songs[Math.min(at, songs.length - 1)]!;
   return (
@@ -878,6 +902,8 @@ type InkStep = { sheet: string; before: SheetInk | undefined; after: SheetInk | 
  * A songsheet whose fingerprint has changed since (the worship leader changed its song, key or file)
  * shows clean, and its next stroke replaces the old notes; the other songsheets keep theirs.
  */
+type Annotations = ReturnType<typeof useAnnotations>;
+
 function useAnnotations(planId: string) {
   const [all, setAll] = useState<Record<string, SheetInk> | null>(null);
   const store = useRef<Record<string, SheetInk>>({});
@@ -952,6 +978,8 @@ function useAnnotations(planId: string) {
   };
   return {
     ready: all !== null,
+    /** Any notes at all (so there's an Own to switch to). */
+    any: Object.values(all ?? {}).some((ink) => ink.pages.some((p) => p.length)),
     status,
     strokes: (sheet: string, fingerprint: string, page: number) => shown(sheet, fingerprint)?.pages[page] ?? NO_STROKES,
     add: (sheet: string, fingerprint: string, page: number, stroke: Stroke) => {

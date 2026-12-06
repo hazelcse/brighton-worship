@@ -404,7 +404,7 @@ then the songs, then a strip of its own along the bottom (line above, `bg-backgr
 **Upload own set** (a 448px popup like "Upload your own songsheet": PDF or .docx up to 10 MB, one per person per session, only they see it; all three greyed out on a blank
 draft) and **Delete session** (red; asks first; greyed out except on personal sessions). On phones
 the ⋮ is at the card's top right (badges to its left) and its menu opens down. Presentation mode
-(`presentation.tsx`) is full screen: a 48px bar with the service name, "Standard / Own" (12px, the one in view orange; only once they've uploaded their own set; keeps the song, and the browser remembers the choice, Own at first), a 36px text-size button (phone style only; it opens a small rounded menu under it with 40px − and +), a 36px phone / desktop switch (from 640px only), a 36px "Write on the songsheets" button (a pen on a page; everyone; see Writing below), a 36px "Edit the sequences" button (list lines with a pencil; the session's confirmed worship leaders only; see below) and ✕, then every song's songsheet PDF (the
+(`presentation.tsx`) is full screen: a 48px bar with the service name, "Standard / Own" (12px, the one in view orange; once they've uploaded their own set or written on a songsheet; keeps the song, and the browser remembers the choice, Own at first and again after each upload. Standard is always the songsheets as they are, never written on; Own is their uploaded set, or without one the standard songsheets with their notes), a 36px text-size button (phone style only; it opens a small rounded menu under it with 40px − and +), a 36px phone / desktop switch (from 640px only), a 36px "Write on the songsheets" button (a pen on a page; everyone; see Writing below), a 36px "Edit the sequences" button (list lines with a pencil; the session's confirmed worship leaders only; see below) and ✕, then every song's songsheet PDF (the
 published plan's; a song that changes key has both) as one long scroll. On phones, the song bank's draggable sheet
 (`bottom-sheet.tsx`, starting 220px tall; it stays at any height, closing only when dragged below the sequence's
 first line) at the very bottom shows the sequence of the song on screen and changes as you scroll, run on with no line breaks (an element that
@@ -413,16 +413,16 @@ the songsheets (1–4×) or double-tapping them (2× and back) zooms only them, 
 (`use-pinch-zoom.ts`). From 640px the switch chooses this phone style (full width, at any window size) or the desktop style;
 its icon is the style it switches to, desktop is the default, the browser remembers the choice, and switching keeps your
 place. Phones always get the phone style. **Writing on the songsheets (since 7 Dec 2026; `ink.tsx`):** the pen-on-a-page
-button turns into an orange "✓ Done" pill (32px tall, like Save; nothing to save, notes save themselves 0.8s after each
+button switches to Own if Standard is showing (switching to Standard stops writing), then turns into an orange "✓ Done" pill (32px tall, like Save; nothing to save, notes save themselves 0.8s after each
 stroke and straight away on closing) and hides the sequence button (and the other way round while editing sequences). The
 sequence sheet / column stays. A tool island floats 12px from the left of the songsheets (phone style: 12px under the bar;
 desktop style: centred up and down): a rounded-2xl column (surface at 95%, border, shadow-lg, 6px padding) of 40px
 buttons: Pen, Highlighter, Eraser (the chosen one orange; pen and highlighter show their colour in a dot at the bottom
-right), a line, Undo, Redo, a line, Draw with finger (pressed: a light grey fill). Tapping the chosen tool again opens its
+right), a line, Undo, Redo. Tapping the chosen tool again opens its
 224px options box to the island's right: a preview dot, then Pen: Thickness slider and 6 colours; Highlighter: Opacity
 slider (10–80%) and 5 colours; Eraser: Thickness slider. "Saving…" / "Not saved, retrying" shows in a small box under the
-island. A pen (Apple Pencil, S Pen, Surface Pen) or mouse always draws; a finger scrolls and pinches unless Draw with
-finger is on (on at first on phones; the browser remembers the tools). Each person's notes are their own, per session and
+island. Only a pen (Apple Pencil, S Pen, Surface Pen) draws; a mouse or a finger never does: it scrolls and pinches, and a
+quick two-finger tap on the songsheets undoes the last stroke (the browser remembers the tools). Each person's notes are their own, per session and
 songsheet; a songsheet whose song, key, file or customised version changes starts clean, the others keep theirs.
 **Editing (since 5 Dec 2026):** the pencil takes the session's editing
 lock (the same one as the session page's, so the whole session is being edited; if the other worship leader has it, a
@@ -483,9 +483,9 @@ phones; then the time, an "Away on …" list (parts in short, e.g. WL, on phones
 Cancel / Save; on phones the title is 16px on one line, and a × at the top right, which closes the popup, replaces Cancel), title + badges (the badges in one row, to the right of the title when they fit,
 otherwise as a row under it). **Viewing** always shows the simplified view (no eye, no full view;
 the full view with song cards is only the editor's): "← Sessions" on the left and, at the right of
-the same row, the Sessions card's ⋮ (`session-card-menu.tsx`, everyone; a 36px bordered icon like Share, bare on phones, its 224px menu
+the same row, in this order: Edit, Share, the Sessions card's ⋮ (`session-card-menu.tsx`, everyone; a 36px bordered icon like Share, bare on phones, its 224px menu
 opening down: "Show changes" / "Hide changes" first when there's something to compare, then Presentation mode, Download set, Upload own set
-and Delete session, which goes back to Sessions), Share, Edit and Publish
+and Delete session, which goes back to Sessions) and Publish
 (36px; "Publish" text from 640px, a 36px accent paper plane flying right, about 15° up, on
 phones; on phones Edit is a bare icon in the text colour). Worship leaders with a revised draft of a
 published session see the draft, with no banner and no way to switch to the published version. No
@@ -580,7 +580,7 @@ with a thin red line; anything put in is light green (green-100). A whole song o
 out is a tinted block with a 4px green or red bar down its left; a kept one marks each change in
 place (title, key, tempo, lead, links, sequence steps, instruments, step comments, then notes under the sequence), and a
 song that moved has a small amber "Moved" pill. Session links appear at the top only when they changed.
-**Share** (`share-menu.tsx`; a 36px icon between the ⋮ and Edit, three joined dots, bare on phones; whoever can edit, outside
+**Share** (`share-menu.tsx`; a 36px icon between Edit and the ⋮, three joined dots, bare on phones; whoever can edit, outside
 editing): a 256px dropdown with "Copy simplified version" (greyed out until a rostered session is
 published; a dark "Copied" pill under the icon), "Copy changes (new in red)" (worship leaders, whenever
 Show changes has something to compare: the edits, see below; since 5 Dec 2026 it's here instead of tapping

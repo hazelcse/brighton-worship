@@ -6,8 +6,9 @@ import { POINT, type Stroke } from "@/lib/annotations";
 
 /*
  * Handwriting on songsheets in presentation mode: a see-through canvas over each page (InkLayer) and
- * the tool island at the left (ToolIsland). An Apple Pencil or other active pen always draws; a finger
- * scrolls and pinches unless "Draw with finger" is on; a mouse draws. The canvas multiplies over the
+ * the tool island at the left (ToolIsland). Only an Apple Pencil or other active pen draws; a mouse or a
+ * finger never does: it scrolls and pinches, and a two-finger tap undoes the last
+ * stroke (useTwoFingerTap). The canvas multiplies over the
  * page, so a highlighter tints the words under it without hiding them.
  */
 
@@ -21,8 +22,6 @@ export type InkSettings = {
   pen: { c: string; w: number };
   hl: { c: string; o: number };
   er: { w: number };
-  /** Draw with a finger too (phones, or a tablet without a pen). */
-  finger: boolean;
 };
 
 const PEN_COLOURS: [string, string][] = [
@@ -46,11 +45,11 @@ const ERASER_SIZES = { min: 6, max: 80, step: 2 };
 const HL_SIZE = 22;
 
 const SETTINGS_KEY = "presentation-ink";
-export function readInkSettings(phone: boolean): InkSettings {
-  const base: InkSettings = { tool: "pen", pen: { c: PEN_COLOURS[0]![0], w: 3 }, hl: { c: HL_COLOURS[0]![0], o: 0.4 }, er: { w: 24 }, finger: phone };
+export function readInkSettings(): InkSettings {
+  const base: InkSettings = { tool: "pen", pen: { c: PEN_COLOURS[0]![0], w: 3 }, hl: { c: HL_COLOURS[0]![0], o: 0.4 }, er: { w: 24 } };
   try {
     const saved = JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? "null") as Partial<InkSettings> | null;
-    return saved ? { ...base, ...saved, pen: { ...base.pen, ...saved.pen }, hl: { ...base.hl, ...saved.hl }, er: { ...base.er, ...saved.er } } : base;
+    return saved ? { tool: saved.tool ?? base.tool, pen: { ...base.pen, ...saved.pen }, hl: { ...base.hl, ...saved.hl }, er: { ...base.er, ...saved.er } } : base;
   } catch {
     return base;
   }
@@ -120,14 +119,11 @@ function newStroke(s: InkSettings): Stroke {
   return { t: "er", w: s.er.w / UNIT, p: [] };
 }
 
-// What last touched the screen, and when a pen was last on it (shared by every page).
+// What last touched the screen (shared by every page).
 let lastPointer = "";
-let penAt = 0;
-/** For this long after a pen was on the screen, fingers don't draw (a resting palm). */
-const PALM_MS = 1500;
 
 /**
- * The ink over one page. `active`: annotating, so it takes the pen (and, with `finger`, touches).
+ * The ink over one page. `active`: annotating, so it takes the pen (never a finger).
  * `zoom`: how far the page is magnified, so the ink is drawn finer to match.
  */
 export function InkLayer({
@@ -179,8 +175,8 @@ export function InkLayer({
     if (ctx) paint(ctx, strokes, live.current?.stroke ?? null);
   }, [strokes, shown, pxW, pxH]);
 
-  // The pen and the mouse draw; a finger only with `finger` on (else it scrolls). Touch events are
-  // stopped here while drawing, so the page neither scrolls nor pinch-zooms under the pen.
+  // Only a pen draws; a finger scrolls. A pen's touch events are stopped here, so the page
+  // neither scrolls nor pinch-zooms under it.
   useEffect(() => {
     const el = box.current;
     if (!el || !shown || !active) return;
@@ -197,11 +193,10 @@ export function InkLayer({
         if (ctx) paint(ctx, latest.current.strokes, live.current?.stroke ?? null);
       });
     };
-    const draws = (type: string) => type !== "touch" || (latest.current.settings.finger && performance.now() - penAt > PALM_MS);
+    const draws = (type: string) => type === "pen";
 
     const down = (e: PointerEvent) => {
       lastPointer = e.pointerType;
-      if (e.pointerType === "pen") penAt = performance.now();
       if (e.button > 0 || live.current || !draws(e.pointerType)) return;
       e.preventDefault();
       el.setPointerCapture(e.pointerId);
@@ -211,7 +206,6 @@ export function InkLayer({
       redraw();
     };
     const move = (e: PointerEvent) => {
-      if (e.pointerType === "pen") penAt = performance.now();
       const l = live.current;
       if (!l || l.id !== e.pointerId) return;
       const rect = el.getBoundingClientRect();
@@ -227,8 +221,9 @@ export function InkLayer({
       latest.current.onStroke(l.stroke);
     };
     const touch = (e: TouchEvent) => {
-      const stylus = Array.from(e.changedTouches).some((t) => (t as Touch & { touchType?: string }).touchType === "stylus");
-      if (!(stylus || lastPointer === "pen" || live.current || (lastPointer === "touch" && latest.current.settings.finger))) return;
+      // iPadOS says which touches are a Pencil; elsewhere the pointer event just before says so.
+      const kinds = Array.from(e.changedTouches).map((t) => (t as Touch & { touchType?: string }).touchType);
+      if (kinds.includes("direct") || !(kinds.includes("stylus") || lastPointer === "pen")) return;
       if (e.cancelable) e.preventDefault();
       e.stopPropagation();
     };
@@ -256,8 +251,8 @@ export function InkLayer({
     <div
       ref={box}
       aria-hidden
-      style={{ touchAction: active ? (settings.finger ? "none" : "pan-x pan-y") : undefined }}
-      className={`absolute inset-0 select-none [-webkit-touch-callout:none] ${active ? (settings.tool === "er" ? "cursor-cell" : "cursor-crosshair") : "pointer-events-none"}`}
+      style={{ touchAction: active ? "pan-x pan-y" : undefined }}
+      className={`absolute inset-0 select-none [-webkit-touch-callout:none] ${active ? "" : "pointer-events-none"}`}
     >
       {shown && pxW > 0 && <canvas ref={canvas} width={pxW} height={pxH} className="h-full w-full mix-blend-multiply" />}
     </div>
@@ -270,8 +265,8 @@ const icon = { width: 20, height: 20, viewBox: "0 0 24 24", fill: "none", stroke
 
 /**
  * A floating column of tools at the left of the songsheets, like Procreate's: pen, highlighter and
- * eraser (tap the chosen one again for its size, colour or opacity), undo and redo, and Draw with
- * finger. `status`: how the autosave is going.
+ * eraser (tap the chosen one again for its size, colour or opacity), and undo and redo. `status`: how
+ * the autosave is going.
  */
 export function ToolIsland({
   settings,
@@ -342,7 +337,9 @@ export function ToolIsland({
       label: "Eraser",
       svg: (
         <svg {...icon}>
-          <path d="m7 21-4.3-4.3a1 1 0 0 1 0-1.4l10-10a1 1 0 0 1 1.4 0l5.6 5.6a1 1 0 0 1 0 1.4L13 19M22 21H7M5 11l9 9" />
+          {/* One closed outline (rounded corners, no loose ends), the band across it, and the line it sits on. */}
+          <path d="M21 21H8a2 2 0 0 1-1.42-.587l-3.994-3.999a2 2 0 0 1 0-2.828l10-10a2 2 0 0 1 2.829 0l5.999 6a2 2 0 0 1 0 2.828L12.834 21" />
+          <path d="m5.082 11.09 8.828 8.828" />
         </svg>
       ),
     },
@@ -373,7 +370,7 @@ export function ToolIsland({
                 <span
                   aria-hidden
                   style={{ background: t.tool === "pen" ? settings.pen.c : settings.hl.c }}
-                  className="absolute bottom-1 right-1 size-2 rounded-full ring-1 ring-surface"
+                  className="absolute bottom-1 right-1 size-2 rounded-full"
                 />
               )}
             </button>
@@ -390,21 +387,6 @@ export function ToolIsland({
           <svg {...icon}>
             <path d="m15 14 5-5-5-5" />
             <path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13" />
-          </svg>
-        </button>
-        <div aria-hidden className="my-0.5 h-px w-6 bg-border" />
-        <button
-          type="button"
-          aria-pressed={settings.finger}
-          aria-label="Draw with finger"
-          title={settings.finger ? "Drawing with finger (tap to scroll with it instead)" : "Draw with finger (a pen always draws)"}
-          onClick={() => onSettings({ ...settings, finger: !settings.finger })}
-          className={`${button} ${settings.finger ? "bg-foreground/10 text-foreground" : "text-muted hover:bg-background hover:text-foreground"}`}
-        >
-          {/* A pointing hand */}
-          <svg {...icon}>
-            <path d="M18 11V6a2 2 0 0 0-4 0v0M14 10V4a2 2 0 0 0-4 0v2M10 10.5V6a2 2 0 0 0-4 0v8" />
-            <path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15" />
           </svg>
         </button>
 
@@ -506,4 +488,62 @@ function Options({ settings, onSettings }: { settings: InkSettings; onSettings: 
       )}
     </div>
   );
+}
+
+/**
+ * A quick tap with two fingers at once on `el` (not a pinch, not a pen) calls `onTap`: presentation
+ * mode's undo while writing on the songsheets.
+ */
+export function useTwoFingerTap(el: React.RefObject<HTMLElement | null>, on: boolean, onTap: () => void) {
+  const tap = useRef(onTap);
+  useLayoutEffect(() => {
+    tap.current = onTap;
+  });
+  useEffect(() => {
+    const box = el.current;
+    if (!on || !box) return;
+    /** Both fingers down within this of each other, and up again within TAP_MS of the first. */
+    const TOGETHER_MS = 200;
+    const TAP_MS = 400;
+    const SLOP = 15;
+    let gesture: { at: number; most: number; ok: boolean; from: Map<number, { x: number; y: number }> } | null = null;
+    const isPen = (t: Touch) => (t as Touch & { touchType?: string }).touchType === "stylus";
+    const start = (e: TouchEvent) => {
+      if (!gesture) gesture = { at: e.timeStamp, most: 0, ok: true, from: new Map() };
+      const g = gesture;
+      for (const t of Array.from(e.changedTouches)) {
+        if (isPen(t)) g.ok = false;
+        g.from.set(t.identifier, { x: t.clientX, y: t.clientY });
+      }
+      g.most = Math.max(g.most, e.touches.length);
+      if (g.most > 2 || e.timeStamp - g.at > TOGETHER_MS) g.ok = false;
+    };
+    const move = (e: TouchEvent) => {
+      const g = gesture;
+      if (!g) return;
+      for (const t of Array.from(e.changedTouches)) {
+        const from = g.from.get(t.identifier);
+        if (from && Math.hypot(t.clientX - from.x, t.clientY - from.y) > SLOP) g.ok = false;
+      }
+    };
+    const end = (e: TouchEvent) => {
+      const g = gesture;
+      if (!g || e.touches.length) return;
+      gesture = null;
+      if (g.ok && g.most === 2 && e.timeStamp - g.at < TAP_MS) tap.current();
+    };
+    const cancel = () => {
+      gesture = null;
+    };
+    box.addEventListener("touchstart", start, { passive: true });
+    box.addEventListener("touchmove", move, { passive: true });
+    box.addEventListener("touchend", end, { passive: true });
+    box.addEventListener("touchcancel", cancel);
+    return () => {
+      box.removeEventListener("touchstart", start);
+      box.removeEventListener("touchmove", move);
+      box.removeEventListener("touchend", end);
+      box.removeEventListener("touchcancel", cancel);
+    };
+  }, [el, on]);
 }

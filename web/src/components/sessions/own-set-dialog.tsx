@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { previewSession } from "@/app/(app)/sessions/actions";
 import { finishOwnSet, ownSetName, startOwnSet } from "@/app/(app)/sessions/own-set-actions";
-import { DOCX_MIME, ownSetProblem } from "@/lib/own-set";
+import { DOCX_MIME, chooseOwnSet, ownSetProblem } from "@/lib/own-set";
 import { standardSet } from "@/lib/set-pdf";
 
 /**
@@ -60,6 +60,8 @@ export function OwnSetDialog({ planId, name, onClose }: { planId: string; name: 
       if (!pdf) setBusy("Turning it into a PDF…");
       const r = await finishOwnSet(planId, start.uploadId, file.name, pages);
       if (!r.ok) throw new Error(r.message);
+      // The new set is what presentation mode opens on, even if Standard was chosen before.
+      chooseOwnSet();
       setDone(await pageNote(planId, r.set.id, pages.length));
     } catch (e) {
       setError(e instanceof Error ? e.message : "Upload failed. Please try again.");

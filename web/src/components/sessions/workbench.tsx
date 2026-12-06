@@ -1175,16 +1175,8 @@ export function Workbench({
               {projection ? "← Projection" : "← Sessions"}
             </Link>
             <div className="flex items-center gap-2">
-                {/* The Sessions card's ⋮, with Show changes in it. */}
-                <SessionCardMenu
-                  planId={initial.id}
-                  name={initial.serviceName}
-                  personal={initial.personal ? (initial.personal.mine ? "mine" : "shared") : undefined}
-                  changes={diff ? { on: diffing, toggle: () => setShowDiff((v) => !v) } : null}
-                />
                 {canEdit && (
                 <>
-                  <ShareMenu planId={initial.id} copy={copySimple} copyChanges={copyEdits} canShare={Boolean(personal?.mine)} />
                   <IconButton
                     label={otherEditor ? `${otherEditor} is editing` : "Edit"}
                     onClick={startEditing}
@@ -1196,6 +1188,18 @@ export function Workbench({
                     <path d="M12 20h9" />
                     <path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z" />
                   </IconButton>
+                  <ShareMenu planId={initial.id} copy={copySimple} copyChanges={copyEdits} canShare={Boolean(personal?.mine)} />
+                </>
+                )}
+                {/* The Sessions card's ⋮, with Show changes in it. */}
+                <SessionCardMenu
+                  planId={initial.id}
+                  name={initial.serviceName}
+                  personal={initial.personal ? (initial.personal.mine ? "mine" : "shared") : undefined}
+                  changes={diff ? { on: diffing, toggle: () => setShowDiff((v) => !v) } : null}
+                />
+                {canEdit && (
+                <>
                   {!personal && (!published || revision) && (
                     <>
                       <button
