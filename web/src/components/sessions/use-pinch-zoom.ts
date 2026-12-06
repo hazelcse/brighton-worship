@@ -45,15 +45,42 @@ export function usePinchZoom(scroller: RefObject<HTMLElement | null>, content: R
       const [a, b] = [t[0]!, t[1]!];
       return { spread: Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY) || 1, x: (a.clientX + b.clientX) / 2, y: (a.clientY + b.clientY) / 2 };
     };
+    // While pinching: one zoom per frame (touches come faster than the screen redraws), and the
+    // browser told to keep the content on its own layer.
+    let queued: [number, number, number, number, number] | null = null;
+    let frame = 0;
+    const applySoon = (...args: [number, number, number, number, number]) => {
+      queued = args;
+      if (frame) return;
+      frame = requestAnimationFrame(() => {
+        frame = 0;
+        if (queued) apply(...queued);
+        queued = null;
+      });
+    };
+    const flush = () => {
+      cancelAnimationFrame(frame);
+      frame = 0;
+      if (queued) apply(...queued);
+      queued = null;
+    };
+    // Drawn finer for the new zoom only once they've stopped pinching for a moment.
+    let settle: ReturnType<typeof setTimeout> | undefined;
+    const settleSoon = () => {
+      clearTimeout(settle);
+      settle = setTimeout(() => setSettled(zoom), 250);
+    };
     const endPinch = () => {
       if (!pinch) return;
       pinch = null;
+      flush();
+      el.style.willChange = "";
       if (zoom < 1.03 && zoom > 1) {
         const r = box.getBoundingClientRect();
         const p = pointAt(r.left, r.top);
         apply(1, p.x, p.y, r.left, r.top);
       }
-      setSettled(zoom);
+      settleSoon();
     };
 
     const onStart = (e: TouchEvent) => {
@@ -67,13 +94,14 @@ export function usePinchZoom(scroller: RefObject<HTMLElement | null>, content: R
       if (e.cancelable) e.preventDefault();
       const m = two(t);
       pinch = { spread: m.spread, zoom, ...pointAt(m.x, m.y) };
+      el.style.willChange = "transform";
     };
     const onMove = (e: TouchEvent) => {
       if (tap && Math.hypot(e.touches[0]!.clientX - tap.x, e.touches[0]!.clientY - tap.y) > 10) tap.moved = true;
       if (!pinch || e.touches.length !== 2) return;
       if (e.cancelable) e.preventDefault();
       const m = two(e.touches);
-      apply((pinch.zoom * m.spread) / pinch.spread, pinch.x, pinch.y, m.x, m.y);
+      applySoon((pinch.zoom * m.spread) / pinch.spread, pinch.x, pinch.y, m.x, m.y);
     };
     const onEnd = (e: TouchEvent) => {
       if (e.touches.length < 2) endPinch();
@@ -115,12 +143,14 @@ export function usePinchZoom(scroller: RefObject<HTMLElement | null>, content: R
     el.addEventListener("touchend", onEnd, { passive: false });
     el.addEventListener("touchcancel", onCancel);
     return () => {
+      cancelAnimationFrame(frame);
+      clearTimeout(settle);
       resized.disconnect();
       el.removeEventListener("touchstart", onStart);
       el.removeEventListener("touchmove", onMove);
       el.removeEventListener("touchend", onEnd);
       el.removeEventListener("touchcancel", onCancel);
-      el.style.transform = el.style.marginBottom = "";
+      el.style.transform = el.style.marginBottom = el.style.willChange = "";
       setSettled(1);
     };
   }, [scroller, content, on]);

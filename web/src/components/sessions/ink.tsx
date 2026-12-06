@@ -1,7 +1,7 @@
 "use client";
 
 import { getStroke } from "perfect-freehand";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { memo, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { POINT, type Stroke } from "@/lib/annotations";
 
 /*
@@ -68,9 +68,8 @@ function outline(s: Stroke): number[][] {
   const pts: number[][] = [];
   for (let i = 0; i < s.p.length; i += POINT) pts.push([s.p[i]! * UNIT, s.p[i + 1]! * UNIT, s.p[i + 2]!]);
   const size = s.w * UNIT;
-  return s.t === "pen"
-    ? getStroke(pts, { size, thinning: 0.6, smoothing: 0.5, streamline: 0.45, simulatePressure: false, last: true })
-    : getStroke(pts, { size, thinning: 0, smoothing: 0.5, streamline: 0.45, simulatePressure: false, last: true });
+  // Every tool draws an even line: how hard the pen presses makes no difference (7 Dec 2026, at the owner's request).
+  return getStroke(pts, { size, thinning: 0, smoothing: 0.5, streamline: 0.45, simulatePressure: false, last: true });
 }
 
 function toPath(pts: number[][]): Path2D {
@@ -93,23 +92,41 @@ const pathOf = (s: Stroke) => {
   return p;
 };
 
-function paint(ctx: CanvasRenderingContext2D, strokes: Stroke[], live: Stroke | null) {
+/** A canvas's 2D context, asking for low-latency drawing (straight to the screen where the browser can). */
+const ctxOf = (c: HTMLCanvasElement | null) => c?.getContext("2d", { desynchronized: true }) ?? null;
+
+function fillStroke(ctx: CanvasRenderingContext2D, s: Stroke, path: Path2D) {
+  ctx.globalCompositeOperation = s.t === "er" ? "destination-out" : "source-over";
+  ctx.globalAlpha = s.t === "hl" ? s.o : 1;
+  ctx.fillStyle = s.t === "er" ? "#000" : s.c;
+  ctx.fill(path);
+  ctx.globalCompositeOperation = "source-over";
+  ctx.globalAlpha = 1;
+}
+
+/** Draw every stroke afresh (opening a page, undo, a new size). */
+function paint(ctx: CanvasRenderingContext2D, strokes: Stroke[]) {
   const { width, height } = ctx.canvas;
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.clearRect(0, 0, width, height);
   const k = width / UNIT;
   ctx.setTransform(k, 0, 0, k, 0, 0);
-  const draw = (s: Stroke, path: Path2D) => {
-    ctx.globalCompositeOperation = s.t === "er" ? "destination-out" : "source-over";
-    ctx.globalAlpha = s.t === "hl" ? s.o : 1;
-    ctx.fillStyle = s.t === "er" ? "#000" : s.c;
-    ctx.fill(path);
-  };
-  for (const s of strokes) draw(s, pathOf(s));
-  // Still being drawn: worked out afresh each frame.
-  if (live) draw(live, toPath(outline(live)));
-  ctx.globalCompositeOperation = "source-over";
-  ctx.globalAlpha = 1;
+  for (const s of strokes) fillStroke(ctx, s, pathOf(s));
+}
+
+/** The outline's bounds, in canvas pixels, with a little room. */
+function boundsOf(pts: number[][], k: number) {
+  let x0 = Infinity;
+  let y0 = Infinity;
+  let x1 = -Infinity;
+  let y1 = -Infinity;
+  for (const [x, y] of pts) {
+    if (x! < x0) x0 = x!;
+    if (y! < y0) y0 = y!;
+    if (x! > x1) x1 = x!;
+    if (y! > y1) y1 = y!;
+  }
+  return { x: Math.floor(x0 * k) - 2, y: Math.floor(y0 * k) - 2, w: Math.ceil((x1 - x0) * k) + 4, h: Math.ceil((y1 - y0) * k) + 4 };
 }
 
 /** A stroke being drawn with the current settings. */
@@ -121,30 +138,44 @@ function newStroke(s: InkSettings): Stroke {
 
 // What last touched the screen (shared by every page).
 let lastPointer = "";
+/** Chrome and Edge send pen moves sooner as pointerrawupdate; elsewhere pointermove. */
+const MOVE = typeof window !== "undefined" && "onpointerrawupdate" in window ? "pointerrawupdate" : "pointermove";
 
-/**
- * The ink over one page. `active`: annotating, so it takes the pen (never a finger).
- * `zoom`: how far the page is magnified, so the ink is drawn finer to match.
- */
-export function InkLayer({
-  strokes,
-  settings,
-  active,
-  zoom = 1,
-  onStroke,
-}: {
+type InkProps = {
+  /** Which page of which songsheet (and what it is now): a new one is a different layer. */
+  id: string;
   strokes: Stroke[];
   settings: InkSettings;
   active: boolean;
   zoom?: number;
   onStroke: (s: Stroke) => void;
-}) {
+};
+
+/**
+ * The ink over one page. `active`: annotating, so it takes the pen (never a finger).
+ * `zoom`: how far the page is magnified, so the ink is drawn finer to match.
+ *
+ * Kept quick: what's been drawn sits on one canvas, redrawn only when it has to be (a stroke
+ * finished is added to it straight away, not redrawn with the rest); the stroke being drawn is on a
+ * second canvas over it, where only the patch it covers is cleared each frame, and runs a little
+ * ahead to where the pen is going (predicted points, not saved). An eraser rubs the first canvas out
+ * as it goes. A page only re-renders when its own strokes, the tools or the zoom change.
+ */
+export const InkLayer = memo(
+  InkLayerInner,
+  (a, b) => a.id === b.id && a.strokes === b.strokes && a.settings === b.settings && a.active === b.active && a.zoom === b.zoom,
+);
+
+function InkLayerInner({ strokes, settings, active, zoom = 1, onStroke }: InkProps) {
   const box = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
+  const liveCanvas = useRef<HTMLCanvasElement>(null);
   // Only pages near the screen get a canvas: one for every page would run iPads out of memory.
   const [near, setNear] = useState(false);
   const [size, setSize] = useState({ w: 0, h: 0 });
   const live = useRef<{ id: number; stroke: Stroke } | null>(null);
+  /** What the first canvas shows now, so a stroke just added there isn't drawn all over again. */
+  const painted = useRef<Stroke[] | null>(null);
   const frame = useRef(0);
   const latest = useRef({ strokes, settings, active, onStroke });
   useLayoutEffect(() => {
@@ -169,40 +200,80 @@ export function InkLayer({
   const pxW = Math.round(size.w * scale);
   const pxH = Math.round(size.h * scale);
 
-  // Redraw whenever the strokes or the canvas change.
-  useEffect(() => {
-    const ctx = canvas.current?.getContext("2d");
-    if (ctx) paint(ctx, strokes, live.current?.stroke ?? null);
-  }, [strokes, shown, pxW, pxH]);
+  // A new canvas size (or a canvas just made): everything again.
+  useLayoutEffect(() => {
+    const ctx = ctxOf(canvas.current);
+    if (!ctx) return;
+    paint(ctx, strokes);
+    painted.current = strokes;
+    // Only for a new canvas; the strokes have their own effect below.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [shown, pxW, pxH]);
+  // The strokes changed: nothing to do if they're what's already showing (the one just finished).
+  useLayoutEffect(() => {
+    const ctx = ctxOf(canvas.current);
+    if (!ctx) return;
+    const was = painted.current;
+    if (was && was.length === strokes.length && strokes.every((s, i) => s === was[i])) return;
+    paint(ctx, strokes);
+    painted.current = strokes;
+  }, [strokes]);
 
   // Only a pen draws; a finger scrolls. A pen's touch events are stopped here, so the page
   // neither scrolls nor pinch-zooms under it.
   useEffect(() => {
     const el = box.current;
     if (!el || !shown || !active) return;
-    const point = (e: PointerEvent, s: Stroke, rect: DOMRect) => {
-      const pressure = e.pointerType === "pen" ? e.pressure || 0.5 : 0.5;
-      // Dragged off the page: kept just past its edge.
-      const at = (v: number) => Math.round(Math.min(5, Math.max(-0.5, v)) * 1e4) / 1e4;
-      s.p.push(at((e.clientX - rect.left) / rect.width), at((e.clientY - rect.top) / rect.width), Math.round(pressure * 100) / 100);
+    // Dragged off the page: kept just past its edge.
+    const at = (v: number) => Math.round(Math.min(5, Math.max(-0.5, v)) * 1e4) / 1e4;
+    // Pressure isn't used: every point is kept at the same 0.5.
+    const point = (e: PointerEvent, rect: DOMRect, into: number[]) => into.push(at((e.clientX - rect.left) / rect.width), at((e.clientY - rect.top) / rect.width), 0.5);
+    /** Where the pen's heading (not saved): drawn on the end of the live stroke so it keeps up with the pen. */
+    let ahead: number[] = [];
+    /** The patch of the live canvas drawn on last frame. */
+    let dirty: { x: number; y: number; w: number; h: number } | null = null;
+
+    const drawLive = () => {
+      const l = live.current;
+      const lc = ctxOf(liveCanvas.current);
+      const cc = ctxOf(canvas.current);
+      if (!lc || !cc) return;
+      lc.setTransform(1, 0, 0, 1, 0, 0);
+      if (dirty) lc.clearRect(dirty.x, dirty.y, dirty.w, dirty.h);
+      dirty = null;
+      if (!l) return;
+      const k = lc.canvas.width / UNIT;
+      const stroke = ahead.length ? { ...l.stroke, p: [...l.stroke.p, ...ahead] } : l.stroke;
+      const pts = outline(stroke);
+      if (!pts.length) return;
+      const path = toPath(pts);
+      if (l.stroke.t === "er") {
+        // Rubbing out the same place twice does no harm: straight onto what's been drawn.
+        cc.setTransform(k, 0, 0, k, 0, 0);
+        fillStroke(cc, l.stroke, ahead.length ? toPath(outline(l.stroke)) : path);
+        return;
+      }
+      lc.setTransform(k, 0, 0, k, 0, 0);
+      fillStroke(lc, l.stroke, path);
+      dirty = boundsOf(pts, k);
     };
     const redraw = () => {
-      cancelAnimationFrame(frame.current);
+      if (frame.current) return;
       frame.current = requestAnimationFrame(() => {
-        const ctx = canvas.current?.getContext("2d");
-        if (ctx) paint(ctx, latest.current.strokes, live.current?.stroke ?? null);
+        frame.current = 0;
+        drawLive();
       });
     };
-    const draws = (type: string) => type === "pen";
 
     const down = (e: PointerEvent) => {
       lastPointer = e.pointerType;
-      if (e.button > 0 || live.current || !draws(e.pointerType)) return;
+      if (e.pointerType !== "pen" || e.button > 0 || live.current) return;
       e.preventDefault();
       el.setPointerCapture(e.pointerId);
       const stroke = newStroke(latest.current.settings);
-      point(e, stroke, el.getBoundingClientRect());
+      point(e, el.getBoundingClientRect(), stroke.p);
       live.current = { id: e.pointerId, stroke };
+      ahead = [];
       redraw();
     };
     const move = (e: PointerEvent) => {
@@ -210,14 +281,28 @@ export function InkLayer({
       if (!l || l.id !== e.pointerId) return;
       const rect = el.getBoundingClientRect();
       // Every point the pen passed through since the last event, for a smooth line.
-      for (const c of e.getCoalescedEvents?.() ?? [e]) point(c, l.stroke, rect);
+      for (const c of e.getCoalescedEvents?.() ?? [e]) point(c, rect, l.stroke.p);
+      ahead = [];
+      for (const c of e.getPredictedEvents?.() ?? []) point(c, rect, ahead);
       redraw();
     };
     const up = (e: PointerEvent) => {
       const l = live.current;
       if (!l || l.id !== e.pointerId) return;
       live.current = null;
-      if (e.type === "pointercancel" && e.pointerType === "touch") return redraw();
+      ahead = [];
+      cancelAnimationFrame(frame.current);
+      frame.current = 0;
+      drawLive(); // clears the live canvas
+      if (e.type === "pointercancel" && e.pointerType === "touch") return;
+      // Onto the first canvas now, without waiting to redraw it all.
+      const cc = ctxOf(canvas.current);
+      if (cc) {
+        const k = cc.canvas.width / UNIT;
+        cc.setTransform(k, 0, 0, k, 0, 0);
+        fillStroke(cc, l.stroke, pathOf(l.stroke));
+        painted.current = [...(painted.current ?? latest.current.strokes), l.stroke];
+      }
       latest.current.onStroke(l.stroke);
     };
     const touch = (e: TouchEvent) => {
@@ -228,7 +313,7 @@ export function InkLayer({
       e.stopPropagation();
     };
     el.addEventListener("pointerdown", down);
-    el.addEventListener("pointermove", move);
+    el.addEventListener(MOVE, move as EventListener);
     el.addEventListener("pointerup", up);
     el.addEventListener("pointercancel", up);
     el.addEventListener("touchstart", touch, { passive: false });
@@ -236,9 +321,10 @@ export function InkLayer({
     el.addEventListener("touchend", touch, { passive: false });
     return () => {
       cancelAnimationFrame(frame.current);
+      frame.current = 0;
       live.current = null;
       el.removeEventListener("pointerdown", down);
-      el.removeEventListener("pointermove", move);
+      el.removeEventListener(MOVE, move as EventListener);
       el.removeEventListener("pointerup", up);
       el.removeEventListener("pointercancel", up);
       el.removeEventListener("touchstart", touch);
@@ -254,7 +340,13 @@ export function InkLayer({
       style={{ touchAction: active ? "pan-x pan-y" : undefined }}
       className={`absolute inset-0 select-none [-webkit-touch-callout:none] ${active ? "" : "pointer-events-none"}`}
     >
-      {shown && pxW > 0 && <canvas ref={canvas} width={pxW} height={pxH} className="h-full w-full mix-blend-multiply" />}
+      {shown && pxW > 0 && (
+        <>
+          <canvas ref={canvas} width={pxW} height={pxH} className="absolute inset-0 h-full w-full mix-blend-multiply" />
+          {/* The stroke being drawn (only while writing). */}
+          {active && <canvas ref={liveCanvas} width={pxW} height={pxH} className="absolute inset-0 h-full w-full mix-blend-multiply" />}
+        </>
+      )}
     </div>
   );
 }

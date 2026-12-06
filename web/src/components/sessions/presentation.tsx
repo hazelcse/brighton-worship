@@ -697,6 +697,16 @@ function Slides({
       if ((i === 0 || r.top <= box.top)) top.current = { i, part: (box.top - r.top) / (r.height || 1) };
     });
   }, [covered, phone, blocks]);
+  // Scrolling fires far more often than the screen redraws: work out where we are once a frame.
+  const locating = useRef(0);
+  const onScroll = () => {
+    if (locating.current) return;
+    locating.current = requestAnimationFrame(() => {
+      locating.current = 0;
+      locate();
+    });
+  };
+  useEffect(() => () => cancelAnimationFrame(locating.current), []);
 
   // Switching styles resizes the songsheets: stay at the same place in the same song.
   useLayoutEffect(() => {
@@ -774,6 +784,7 @@ function Slides({
       ? function InkOver(page: number) {
           return (
             <InkLayer
+              id={`${sheet}|${fingerprint}|${page}`}
               strokes={notes.strokes(sheet, fingerprint, page)}
               settings={ink}
               active={annotating && notes.ready}
@@ -799,7 +810,7 @@ function Slides({
           phone={phone}
         />
       )}
-      <div ref={scroller} onScroll={locate} onWheel={keep} onPointerDown={keep} onTouchStart={keep} onKeyDown={keep} className={`min-w-0 overflow-y-auto overscroll-contain ${phone ? "flex-1" : "w-1/2 flex-none"}`}>
+      <div ref={scroller} onScroll={onScroll} onWheel={keep} onPointerDown={keep} onTouchStart={keep} onKeyDown={keep} className={`min-w-0 overflow-y-auto overscroll-contain ${phone ? "flex-1" : "w-1/2 flex-none"}`}>
         <div>
           <div ref={pages} className={`space-y-3 ${phone ? "touch-pan-x touch-pan-y p-2" : "p-4"}`}>
             {own && session.ownSet && (

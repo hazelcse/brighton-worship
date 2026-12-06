@@ -7,7 +7,7 @@
  */
 
 export type Stroke =
-  /** Pen: a solid line, thicker the harder it's pressed. */
+  /** Pen: a solid, even line (pressure is not used). */
   | { t: "pen"; c: string; w: number; p: number[] }
   /** Highlighter: an even, see-through band (`o`: 0–1), multiplied over the page so text shows through. */
   | { t: "hl"; c: string; w: number; o: number; p: number[] }
