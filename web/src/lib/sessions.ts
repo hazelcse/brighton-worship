@@ -14,6 +14,7 @@ import { titlePinyin } from "@/lib/songs";
 import { TEAM_GROUPS, type TeamGroup } from "@/lib/team-config";
 import { extraSections, type ExtraSection } from "@/lib/session-extras";
 import { alignPlanSteps } from "@/lib/seq-align";
+import { afterService, dayOrder, servicesOn } from "@/lib/night-owl";
 
 /**
  * Session building. A session plan belongs to one service on one date (worship_sessions) and is
@@ -680,20 +681,29 @@ export type NextSession = SessionDetail & {
   draftId: string | null;
 };
 
-/** The soonest session (today or later) on a published roster that the person is rostered on. */
+/**
+ * The soonest session (today or later) on a published roster that the person is rostered on. One
+ * of today's that's over (night-owl.ts: afterService) is passed over; today's go in the day's
+ * order (dayOrder: the Sunday service first, then by start time).
+ */
 export async function loadNextSession(userId: string, teamId: string): Promise<NextSession | null> {
   const db = createAdminClient();
-  const [sessions, { data: mine }] = await Promise.all([
+  const today = todayYmd();
+  const [sessions, { data: mine }, { done }, todays] = await Promise.all([
     upcomingPublishedSessions(teamId),
     db.from("roster_assignments").select("session_id, role").eq("member_id", userId),
+    afterService(userId),
+    servicesOn(userId, today),
   ]);
+  // Today's in the day's order (the Sunday service first).
+  const startAt = new Map(todays.map((s) => [s.id, dayOrder(s)]));
   const next = (mine ?? [])
-    .filter((a) => sessions.has(a.session_id))
+    .filter((a) => sessions.has(a.session_id) && !done.has(a.session_id))
     .map((a) => ({ ...sessions.get(a.session_id)!, role: a.role as string }))
-    .sort((a, b) => a.date.localeCompare(b.date) || a.name.localeCompare(b.name))[0];
+    .sort((a, b) => a.date.localeCompare(b.date) || (startAt.get(a.id) ?? "").localeCompare(startAt.get(b.id) ?? "") || a.name.localeCompare(b.name))[0];
   if (!next) return null;
 
-  const tomorrow = addDays(todayYmd(), 1);
+  const tomorrow = addDays(today, 1);
   const myIds = (mine ?? []).map((a) => a.session_id as string).filter((id) => sessions.has(id));
   const [detail, { data: rehearsing }] = await Promise.all([
     sessionDetail(db, userId, next.id),

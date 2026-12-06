@@ -20,6 +20,7 @@ import { PlanDiff } from "@/components/sessions/plan-diff";
 import { newEditsText, simplePlanText } from "@/components/sessions/plan-text";
 import { PartCues } from "@/components/sessions/part-cues";
 import { SongBankPanel, type BankSong, type PanelSheet } from "@/components/sessions/song-bank-panel";
+import { SessionCardMenu } from "@/components/sessions/session-card-menu";
 import { ShareMenu } from "@/components/sessions/share-menu";
 import { StageBadge } from "@/components/sessions/stage-badge";
 import { SessionLinks, type SessionLinkEdit } from "@/components/sessions/session-links";
@@ -503,8 +504,6 @@ export function Workbench({
   const [busy, setBusy] = useState(false);
   /** Leaving with unsaved changes: where to (null = just stop editing), while the save prompt is up. */
   const [leaving, setLeaving] = useState<{ href: string | null } | null>(null);
-  /** Worship leaders of a published session with a revision: which version they're looking at. */
-  const [showPublished, setShowPublished] = useState(false);
   const [changesClosed, setChangesClosed] = useState(false);
   /** While editing: the saved plan "Show changes" compares the edits with (see startEditing). */
   const [editBefore, setEditBefore] = useState({ before: initial.plan, linksBefore: initial.links });
@@ -537,9 +536,9 @@ export function Workbench({
   const [uploadFor, setUploadFor] = useState<string | null>(null);
 
   // What's on the page: while editing, our own copy. Otherwise the band's version, or for its worship
-  // leaders, their revised draft (unless they've switched to the published version).
+  // leaders, their revised draft.
   const revision = canEdit ? initial.revision : null;
-  const viewingRevision = !editing && Boolean(revision) && !showPublished;
+  const viewingRevision = !editing && Boolean(revision);
   const plan = editing ? draft : viewingRevision ? revision!.plan : initial.plan;
   const links = editing ? draftLinks : viewingRevision ? revision!.links : initial.links;
   const shownStatus = initial.status;
@@ -631,7 +630,6 @@ export function Workbench({
     setEditBefore({ before: res.workbench.plan, linksBefore: res.workbench.links });
     setShowDiff(false);
     setDirty(false);
-    setShowPublished(false);
     // Editing has one song open at a time: several left open from viewing close.
     setOpenIds((o) => (o.size > 1 ? new Set() : o));
     editingRef.current = true;
@@ -760,7 +758,6 @@ export function Workbench({
     const res = await publishSession(initial.id);
     setBusy(false);
     if (!res.ok) return setError(res.message);
-    setShowPublished(false);
     router.refresh();
   }
 
@@ -1178,13 +1175,13 @@ export function Workbench({
               {projection ? "← Projection" : "← Sessions"}
             </Link>
             <div className="flex items-center gap-2">
-                {diff && (
-                  <IconButton label={diffing ? "Hide changes" : "Show changes (added and taken out)"} onClick={() => setShowDiff((v) => !v)} pressed={diffing} bare>
-                    {/* Plus over minus, like a diff */}
-                    <path d="M12 4v8M8 8h8" />
-                    <path d="M8 18h8" />
-                  </IconButton>
-                )}
+                {/* The Sessions card's ⋮, with Show changes in it. */}
+                <SessionCardMenu
+                  planId={initial.id}
+                  name={initial.serviceName}
+                  personal={initial.personal ? (initial.personal.mine ? "mine" : "shared") : undefined}
+                  changes={diff ? { on: diffing, toggle: () => setShowDiff((v) => !v) } : null}
+                />
                 {canEdit && (
                 <>
                   <ShareMenu planId={initial.id} copy={copySimple} copyChanges={copyEdits} canShare={Boolean(personal?.mine)} />
@@ -1334,32 +1331,6 @@ export function Workbench({
 
         {/* Republished: what changed, until they close it. */}
         {!editing && !changesClosed && initial.changes.length > 0 && <ChangesBox changes={initial.changes} onClose={closeChanges} />}
-
-        {!editing && published && revision && (
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-amber-200 bg-amber-50/70 px-4 py-2.5 text-sm">
-            <span className="min-w-0 flex-1">
-              {showPublished
-                ? "You're looking at the published version, which is what the band sees."
-                : `You're looking at the revised draft${revision.updatedBy ? ` (last saved by ${revision.updatedBy})` : ""}. The band still sees the published version.`}
-            </span>
-            <div role="group" aria-label="Version" className="flex shrink-0 overflow-hidden rounded-lg border border-border bg-surface text-xs font-medium">
-              {[
-                { label: "Revised draft", on: !showPublished, set: false },
-                { label: "Published", on: showPublished, set: true },
-              ].map((o) => (
-                <button
-                  key={o.label}
-                  type="button"
-                  aria-pressed={o.on}
-                  onClick={() => setShowPublished(o.set)}
-                  className={`px-2.5 py-1 ${o.on ? "bg-ink text-ink-foreground" : "hover:bg-background"}`}
-                >
-                  {o.label}
-                </button>
-              ))}
-            </div>
-          </div>
-        )}
 
         {personal && <PersonalBand planId={initial.id} band={personal.band} />}
         {!projection && initial.band.length > 0 && (

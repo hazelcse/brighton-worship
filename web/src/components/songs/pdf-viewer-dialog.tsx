@@ -81,8 +81,9 @@ export function PdfSheetPreview({ src, title, fileName }: { src: string; title: 
 /**
  * A PDF songsheet's pages, stacked inline, with nothing to tap. `onSettled`: fetched, or it couldn't
  * be. `zoom`: how far it's magnified (by a transform around it), so pages on screen are drawn finer.
+ * `overlay`: drawn over each page (0-based), the same size as it (presentation mode's handwriting).
  */
-export function PdfSheet({ src, title, zoom, onSettled }: { src: string; title: string; zoom?: number; onSettled: () => void }) {
+export function PdfSheet({ src, title, zoom, onSettled, overlay }: { src: string; title: string; zoom?: number; onSettled: () => void; overlay?: (page: number) => React.ReactNode }) {
   const { file, error } = usePdfFile(src, title);
   const settled = Boolean(file || error);
   const tell = useRef(onSettled);
@@ -93,7 +94,7 @@ export function PdfSheet({ src, title, zoom, onSettled }: { src: string; title: 
     if (settled) tell.current();
   }, [settled]);
   if (error) return <p className="rounded-lg bg-surface p-4 text-sm text-muted">{title}: {error}</p>;
-  return file ? <PdfPages data={file.blob} title={title} inline zoom={zoom} /> : <InlineLoading />;
+  return file ? <PdfPages data={file.blob} title={title} inline zoom={zoom} overlay={overlay} /> : <InlineLoading />;
 }
 
 function InlineLoading() {
@@ -167,7 +168,21 @@ async function loadPdfjs() {
 }
 
 /** Every page of the PDF, stacked and fitted to the popup's width; redrawn when that width changes. */
-function PdfPages({ data, title, inline = false, zoom = 1, onOpen }: { data: Blob; title: string; inline?: boolean; zoom?: number; onOpen?: () => void }) {
+function PdfPages({
+  data,
+  title,
+  inline = false,
+  zoom = 1,
+  onOpen,
+  overlay,
+}: {
+  data: Blob;
+  title: string;
+  inline?: boolean;
+  zoom?: number;
+  onOpen?: () => void;
+  overlay?: (page: number) => React.ReactNode;
+}) {
   const box = useRef<HTMLDivElement>(null);
   const [doc, setDoc] = useState<PDFDocumentProxy | null>(null);
   const [crops, setCrops] = useState<Crop[]>([]);
@@ -222,8 +237,9 @@ function PdfPages({ data, title, inline = false, zoom = 1, onOpen }: { data: Blo
                 {page}
               </button>
             ) : (
-              <div key={i} data-pdf-page={i}>
+              <div key={i} data-pdf-page={i} className={overlay ? "relative" : undefined}>
                 {page}
+                {overlay?.(i)}
               </div>
             );
           })}

@@ -5,8 +5,10 @@ import { useState } from "react";
 type Message = {
   title: string;
   ref?: string;
-  /** Only for people serving at a CM Sunday service (the Chinese ones). */
+  /** Only for people serving at a CM service (the Chinese ones). */
   cm?: true;
+  /** Only after a Sunday service, not a Prayer & Praise (lunch, naps…). */
+  sunday?: true;
   /** Only for worship leaders and vocalists. */
   singer?: true;
   /** Only for the band (the worship team), not the media crew. */
@@ -91,8 +93,9 @@ const THANKS: Message[] = [
   },
   { title: "God is not unjust; He will not forget your work", ref: "Hebrews 6:10", line: () => "Neither will we. Thank you for serving!" },
   { title: "Service done ✅", line: () => "Now go and makan. You've earned it." },
-  { title: "Time for lunch!", line: () => "Will it be Donki or Broadway? Regardless, thank you for serving today." },
-  { title: "Nap time? 😴", line: () => "Post-service nap always hits different. Thank you for serving today." },
+  // Not after a Prayer & Praise (it ends at night).
+  { sunday: true, title: "Time for lunch!", line: () => "Will it be Donki or Broadway? Regardless, thank you for serving today." },
+  { sunday: true, title: "Nap time? 😴", line: () => "Post-service nap always hits different. Thank you for serving today." },
   // The media crew only.
   { media: true, title: "Thanks for running the show 🎥", line: () => "We couldn't see the lyrics without you." },
   // CM only.
@@ -100,7 +103,7 @@ const THANKS: Message[] = [
   { cm: true, title: "感谢你今天的服侍" },
   { cm: true, title: "好，你这又良善又忠心的仆人", ref: "Matthew 25:21", line: () => "谢谢你今天的服侍！" },
   { cm: true, title: "你们的劳苦在主里面不是徒然的", ref: "1 Corinthians 15:58", line: () => "Thank you for serving today." },
-  { cm: true, title: "可以 roll 去 second service 了", line: () => "Don't forget your watering cans! Thank you for serving today." },
+  { cm: true, sunday: true, title: "可以 roll 去 second service 了", line: () => "Don't forget your watering cans! Thank you for serving today." },
 ];
 
 const SETS = { sleep: SLEEP, rise: RISE, thanks: THANKS };
@@ -118,6 +121,7 @@ export function SundayMessage({
   cm,
   singer,
   band,
+  pnp = false,
 }: {
   set: keyof typeof SETS;
   seed: number;
@@ -129,8 +133,10 @@ export function SundayMessage({
   singer: boolean;
   /** On the worship team, not the media crew. */
   band: boolean;
+  /** A Prayer & Praise (at night): leaves out the Sunday-only ones. */
+  pnp?: boolean;
 }) {
-  const pool = SETS[set].filter((m) => (cm || !m.cm) && (singer || !m.singer) && (band || !m.band) && (!band || !m.media));
+  const pool = SETS[set].filter((m) => (cm || !m.cm) && (singer || !m.singer) && (band || !m.band) && (!band || !m.media) && (!pnp || !m.sunday));
   const [pick] = useState(() => Math.min(pool.length - 1, Math.floor(seed * pool.length)));
   const m = pool[pick]!;
   return (

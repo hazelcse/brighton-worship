@@ -22,7 +22,7 @@ import { HomeNotices, type HomeNotice } from "@/components/home-notices";
 import { updateText } from "@/components/roster/updates-board";
 import { loadUpdates, type UpdateItem } from "@/lib/serving";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { sundayGreeting } from "@/lib/night-owl";
+import { afterService, sundayGreeting } from "@/lib/night-owl";
 import { ThanksCard } from "@/components/thanks-card";
 import { SundayMessage } from "@/components/sunday-message";
 
@@ -115,7 +115,7 @@ export async function HomeView({ kind = "worship" }: { kind?: "worship" | "media
   const media = kind === "media";
   if (user.observerGroup && !media) return <ObserverHome userId={user.id} name={(user.fullName || "").trim()} group={user.observerGroup} />;
   const team = viewingTeam(user);
-  const [next, fresh, due, broadcasts, updates, bandSeenAt, overview, projection, greeting] = await Promise.all([
+  const [next, fresh, due, broadcasts, updates, bandSeenAt, overview, projection, greeting, afterToday] = await Promise.all([
     // Brighton Serving (root, outside every team) has no sessions of its own: its overview below covers every team.
     // A media team's next session: their crew, and the songs once the worship team publishes them.
     team ? loadNextSession(user.id, team.id) : Promise.resolve(null),
@@ -131,9 +131,11 @@ export async function HomeView({ kind = "worship" }: { kind?: "worship" | "media
     user.team && media && !user.isRoot && !user.isObserver
       ? loadNewlyPublishedForCrew({ id: user.id, isLead: user.isLead }, user.team)
       : Promise.resolve([]),
-    // On a Sunday they're serving at: "go to sleep" 12am-5am, "rise and shine" 6am-9am, then
-    // "thank you" (10:30am-12pm for CM, 1pm-2:30pm for EM).
+    // On a Sunday they're serving at: "go to sleep" 12am-5am, "rise and shine" 6am-9am; then
+    // "thank you" for 1.5 hours after an EM / CM Sunday service or P&P ends (night-owl.ts: SERVICE_END).
     sundayGreeting(user.id),
+    // Just finished one with another later today: a "jiayou" on the countdown.
+    afterService(user.id),
   ]);
   const name = (user.fullName || "").trim();
 
@@ -282,6 +284,7 @@ export async function HomeView({ kind = "worship" }: { kind?: "worship" | "media
               cm={greeting.cm}
               singer={greeting.singer}
               band={greeting.band}
+              pnp={greeting.pnp}
             />
           ) : (
           <section aria-label="Countdown" className="rounded-xl bg-ink p-6 text-ink-foreground">
@@ -299,10 +302,18 @@ export async function HomeView({ kind = "worship" }: { kind?: "worship" | "media
                   cm={greeting.cm}
                   singer={greeting.singer}
                   band={greeting.band}
+                  pnp={greeting.pnp}
                 />
               </div>
             ) : (
               <>
+            {afterToday.jiayou && (
+              // Straight after an EM / CM Sunday service (or P&P) when they've another session later
+              // that day, until it starts (6 Dec 2026, at the owner's request).
+              <p role="status" className="mb-4 text-sm font-medium">
+                Jiayou! 加油 💪 Well done at {afterToday.jiayou.finished.name}, one more to go.
+              </p>
+            )}
             <p className="text-xs font-medium uppercase tracking-wider opacity-70">Your next session</p>
             {(() => {
               const c = countdown(todayYmd(), next, next.rehearsalTomorrow);

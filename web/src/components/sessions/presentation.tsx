@@ -11,7 +11,9 @@ import {
   type BankSongDetail,
   type SessionPreview,
 } from "@/app/(app)/sessions/actions";
+import { myAnnotations, saveAnnotation } from "@/app/(app)/sessions/annotation-actions";
 import { BottomSheet } from "@/components/sessions/bottom-sheet";
+import { InkLayer, ToolIsland, readInkSettings, writeInkSettings, type InkSettings } from "@/components/sessions/ink";
 import { sessionSheetSrc, sessionSheets } from "@/components/sessions/plan-editor";
 import { PortalTarget } from "@/components/sessions/sequence-builder";
 import { SequenceText } from "@/components/sessions/sequence-text";
@@ -19,6 +21,7 @@ import { SequenceLines } from "@/components/sessions/simple-plan";
 import { usePinchZoom } from "@/components/sessions/use-pinch-zoom";
 import { LeavePrompt } from "@/components/sessions/workbench";
 import { PdfSheet } from "@/components/songs/pdf-viewer-dialog";
+import type { SheetInk, Stroke } from "@/lib/annotations";
 import { LOCK_RENEW_MS, isSecondary, keyLabel, leadOf, stepsFrom, withSecondariesJoined, type PlanItem, type PlanLink, type PlanSection, type SeqStep } from "@/lib/session-plan";
 
 /** How far down the part of the screen above the sequence a song has to reach to be the one you're on. */
@@ -145,6 +148,8 @@ export function Presentation({ planId, name, onClose }: { planId: string; name: 
   // the same draft the session page edits (for a published session, its unpublished changes).
   const [editing, setEditing] = useState(false);
   const editingRef = useRef(false);
+  /** Writing on the songsheets (anyone; each person's own notes). */
+  const [annotating, setAnnotating] = useState(false);
   /** The plan being edited. */
   const [draft, setDraft] = useState<PlanSection[] | null>(null);
   const latest = useRef<PlanSection[]>([]);
@@ -348,8 +353,38 @@ export function Presentation({ planId, name, onClose }: { planId: string; name: 
               </svg>
             </button>
           )}
-          {/* The pencil (worship leaders): edit the sequences. While editing it's the Save button. */}
-          {session?.canEdit &&
+          {/* Writing on the songsheets (everyone, their own notes): the tool island shows; autosaved, so Done just stops. */}
+          {session && !editing &&
+            (annotating ? (
+              <button
+                type="button"
+                onClick={() => setAnnotating(false)}
+                aria-label="Done writing on the songsheets"
+                title="Done (your notes save as you write)"
+                className="flex h-8 shrink-0 items-center gap-1.5 rounded-full bg-accent px-3 text-xs font-medium text-accent-foreground hover:bg-accent/90"
+              >
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                  <path d="M5 12.5 10 17 19 7" />
+                </svg>
+                Done
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setAnnotating(true)}
+                aria-label="Write on the songsheets"
+                title="Write on the songsheets"
+                className="-mr-3 flex size-9 items-center justify-center rounded-full text-muted hover:text-foreground"
+              >
+                {/* A pen writing on a page */}
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                  <path d="M13 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-6" />
+                  <path d="M18.4 2.6a2 2 0 0 1 2.9 2.9L13 13.8l-3.6.8.8-3.6Z" />
+                </svg>
+              </button>
+            ))}
+          {/* The sequence pencil (worship leaders): edit the sequences. While editing it's the Save button. */}
+          {session?.canEdit && !annotating &&
             (editing ? (
               <button
                 type="button"
@@ -374,8 +409,10 @@ export function Presentation({ planId, name, onClose }: { planId: string; name: 
                 title="Edit the sequences"
                 className="-mr-3 flex size-9 items-center justify-center rounded-full text-muted hover:text-foreground disabled:opacity-40"
               >
+                {/* Lines of a list with a pencil */}
                 <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-                  <path d="M12 20h9M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z" />
+                  <path d="M3 6h11M3 12h7M3 18h4" />
+                  <path d="M18.2 9.8a1.8 1.8 0 0 1 2.6 2.6L14 19.2l-3.4.8.8-3.4Z" />
                 </svg>
               </button>
             ))}
@@ -399,7 +436,7 @@ export function Presentation({ planId, name, onClose }: { planId: string; name: 
           )}
         </div>
         {session ? (
-          <Slides planId={planId} session={session} phone={phone} size={size} own={own} sequences={sequences} editing={editing} onChangeItem={changeItem} />
+          <Slides planId={planId} session={session} phone={phone} size={size} own={own} sequences={sequences} editing={editing} annotating={annotating} onChangeItem={changeItem} />
         ) : (
           <p role={error ? "alert" : "status"} className="p-4 text-sm text-muted">
             {error ?? "Loading the session…"}
@@ -510,6 +547,7 @@ function Slides({
   own,
   sequences,
   editing,
+  annotating,
   onChangeItem,
 }: {
   planId: string;
@@ -520,6 +558,8 @@ function Slides({
   /** The edits being made, or the leaders' saved unpublished changes: their sequences show instead. */
   sequences: PlanSection[] | null;
   editing: boolean;
+  /** Writing on the songsheets: the tool island shows and the pages take the pen. */
+  annotating: boolean;
   onChangeItem: (id: string, patch: Partial<PlanItem>) => void;
 }) {
   // A song and its secondary song are one: one title ("Hosanna (E) + Worthy of It All (G)"), one
@@ -558,6 +598,12 @@ function Slides({
     session.sheetKeys,
   );
   const [settled, setSettled] = useState(0);
+  const notes = useAnnotations(planId);
+  const [ink, setInk] = useState<InkSettings>(() => readInkSettings(phone));
+  const changeInk = (s: InkSettings) => {
+    setInk(s);
+    writeInkSettings(s);
+  };
   const [height, setHeight] = useState<number | null>(220);
   const [collapsed, setCollapsed] = useState(false);
   const [at, setAt] = useState(0);
@@ -700,15 +746,47 @@ function Slides({
     return () => observer.disconnect();
   }, [centre]);
 
+  /** The handwriting over a songsheet's pages (`sheet`: its key; `fingerprint`: what it is now). */
+  const overlay = (sheet: string, fingerprint: string) =>
+    function InkOver(page: number) {
+      return (
+        <InkLayer
+          strokes={notes.strokes(sheet, fingerprint, page)}
+          settings={ink}
+          active={annotating && notes.ready}
+          zoom={zoom}
+          onStroke={(stroke) => notes.add(sheet, fingerprint, page, stroke)}
+        />
+      );
+    };
   if (!songs.length) return <p className="p-4 text-sm text-muted">No songs planned yet.</p>;
   const song = songs[Math.min(at, songs.length - 1)]!;
   return (
-    <div className="flex min-h-0 flex-1">
+    <div className="relative flex min-h-0 flex-1">
+      {annotating && (
+        <ToolIsland
+          settings={ink}
+          onSettings={changeInk}
+          canUndo={notes.canUndo}
+          canRedo={notes.canRedo}
+          onUndo={notes.undo}
+          onRedo={notes.redo}
+          status={notes.status}
+          phone={phone}
+        />
+      )}
       <div ref={scroller} onScroll={locate} onWheel={keep} onPointerDown={keep} onTouchStart={keep} onKeyDown={keep} className={`min-w-0 overflow-y-auto overscroll-contain ${phone ? "flex-1" : "w-1/2 flex-none"}`}>
         <div>
           <div ref={pages} className={`space-y-3 ${phone ? "touch-pan-x touch-pan-y p-2" : "p-4"}`}>
             {own && session.ownSet && (
-              <PdfSheet key={session.ownSet.id} src={`/api/sessions/${planId}/own-set?v=${session.ownSet.id}`} title="Your own set" zoom={zoom} onSettled={() => {}} />
+              <PdfSheet
+                key={session.ownSet.id}
+                src={`/api/sessions/${planId}/own-set?v=${session.ownSet.id}`}
+                title="Your own set"
+                zoom={zoom}
+                onSettled={() => {}}
+                overlay={overlay("own", `own:${session.ownSet.id}`)}
+              />
             )}
             {!own && songs.map((item, i) => {
               const mine = sheets.filter((s) => songAt.get(s.item.id) === i);
@@ -721,13 +799,16 @@ function Slides({
                 >
                   {mine.map((s) => {
                     const order = sheets.indexOf(s);
+                    const src = sessionSheetSrc(planId, s);
                     return order <= settled ? (
                       <PdfSheet
                         key={`${s.item.id}${s.to ? "-to" : ""}`}
-                        src={sessionSheetSrc(planId, s)}
+                        src={src}
                         title={`${s.name ?? (s.item.title || "Songsheet")}${s.label ? ` (${s.label})` : ""}`}
                         zoom={zoom}
                         onSettled={() => setSettled((v) => Math.max(v, order + 1))}
+                        // The song and its sheet's address (key, file, customised version): change any and these notes no longer show.
+                        overlay={overlay(`${s.item.id}${s.to ? "-to" : ""}`, `${s.item.song_id ?? ""}|${src}`)}
                       />
                     ) : (
                       <div key={`${s.item.id}${s.to ? "-to" : ""}`} className="flex aspect-[8.5/11] w-full items-center justify-center rounded-lg bg-surface text-sm text-muted">
@@ -786,6 +867,117 @@ function Slides({
       </div>
     </div>
   );
+}
+
+const NO_STROKES: Stroke[] = [];
+type InkStep = { sheet: string; before: SheetInk | undefined; after: SheetInk | undefined };
+
+/**
+ * The viewer's handwriting on this session's songsheets: loaded once, autosaved a moment after each
+ * stroke (and straight away when presentation mode closes or the app is put away), with undo and redo.
+ * A songsheet whose fingerprint has changed since (the worship leader changed its song, key or file)
+ * shows clean, and its next stroke replaces the old notes; the other songsheets keep theirs.
+ */
+function useAnnotations(planId: string) {
+  const [all, setAll] = useState<Record<string, SheetInk> | null>(null);
+  const store = useRef<Record<string, SheetInk>>({});
+  const [history, setHistory] = useState<{ undo: InkStep[]; redo: InkStep[] }>({ undo: [], redo: [] });
+  const [status, setStatus] = useState<"saved" | "saving" | "failed">("saved");
+  const pending = useRef(new Map<string, SheetInk>());
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const chain = useRef<Promise<void>>(Promise.resolve());
+  /** Retrying a failed save later calls the latest flush. */
+  const retry = useRef<() => void>(() => {});
+
+  useEffect(() => {
+    let live = true;
+    myAnnotations(planId).then((a) => {
+      if (!live) return;
+      store.current = a;
+      setAll(a);
+    });
+    return () => {
+      live = false;
+    };
+  }, [planId]);
+
+  // One save at a time, so an older one never lands after a newer one.
+  const flush = useCallback(() => {
+    clearTimeout(timer.current);
+    chain.current = chain.current.then(async () => {
+      const batch = [...pending.current];
+      pending.current.clear();
+      if (!batch.length) return;
+      const results = await Promise.all(batch.map(([sheet, ink]) => saveAnnotation(planId, sheet, ink).catch(() => ({ ok: false as const }))));
+      let failed = false;
+      results.forEach((res, i) => {
+        if (res.ok) return;
+        failed = true;
+        const [sheet, ink] = batch[i]!;
+        if (!pending.current.has(sheet)) pending.current.set(sheet, ink);
+      });
+      if (failed) {
+        setStatus("failed");
+        timer.current = setTimeout(() => retry.current(), 5000);
+      } else if (!pending.current.size) setStatus("saved");
+    });
+  }, [planId]);
+  useEffect(() => {
+    retry.current = flush;
+    const away = () => document.visibilityState === "hidden" && flush();
+    document.addEventListener("visibilitychange", away);
+    window.addEventListener("pagehide", flush);
+    return () => {
+      document.removeEventListener("visibilitychange", away);
+      window.removeEventListener("pagehide", flush);
+      // Presentation mode closed: whatever's waiting goes now.
+      flush();
+    };
+  }, [flush]);
+
+  const put = (sheet: string, ink: SheetInk | undefined) => {
+    const next = { ...store.current };
+    if (ink) next[sheet] = ink;
+    else delete next[sheet];
+    store.current = next;
+    setAll(next);
+    pending.current.set(sheet, ink ?? { fingerprint: "", pages: [] });
+    if (status !== "failed") setStatus("saving");
+    clearTimeout(timer.current);
+    timer.current = setTimeout(flush, 800);
+  };
+  const shown = (sheet: string, fingerprint: string) => {
+    const ink = all?.[sheet];
+    return ink && ink.fingerprint === fingerprint ? ink : null;
+  };
+  return {
+    ready: all !== null,
+    status,
+    strokes: (sheet: string, fingerprint: string, page: number) => shown(sheet, fingerprint)?.pages[page] ?? NO_STROKES,
+    add: (sheet: string, fingerprint: string, page: number, stroke: Stroke) => {
+      const before = store.current[sheet];
+      const pages = before?.fingerprint === fingerprint ? before.pages.slice() : [];
+      while (pages.length <= page) pages.push([]);
+      pages[page] = [...pages[page]!, stroke];
+      const after = { fingerprint, pages };
+      put(sheet, after);
+      setHistory((h) => ({ undo: [...h.undo.slice(-199), { sheet, before, after }], redo: [] }));
+    },
+    canUndo: history.undo.length > 0,
+    canRedo: history.redo.length > 0,
+    undo: () => {
+      const step = history.undo.at(-1);
+      if (!step) return;
+      put(step.sheet, step.before);
+      setHistory((h) => ({ undo: h.undo.slice(0, -1), redo: [...h.redo, step] }));
+    },
+    redo: () => {
+      const step = history.redo.at(-1);
+      if (!step) return;
+      put(step.sheet, step.after);
+      setHistory((h) => ({ undo: [...h.undo, step], redo: h.redo.slice(0, -1) }));
+    },
+  };
 }
 
 function SongTitle({ song, n, names }: { song: PlanItem; n: number; names: Record<string, string> }) {
