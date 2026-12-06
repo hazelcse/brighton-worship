@@ -161,7 +161,7 @@ the dark countdown card (`rounded-xl bg-ink p-6`; on the day of an EM / CM Sunda
 serving at, its contents are replaced, in Singapore time: 12am-5am before a morning one, one of
 the "go to sleep" messages picked at random per visit (those serving CM also get the Chinese ones) (`sunday-message.tsx`; it stays put through
 the 30-second refreshes), its headline in the countdown's sentence size (a Bible reference beside it
-in 14px) and a line naming the service and its time in its small line; 6am-9am, one of the "rise and shine"
+in 14px) and a line naming the service and its time in its small line; 6am-7:45am (EM and CM Sunday services both start at 7:45am), one of the "rise and shine"
 messages, picked the same way (some only for CM, the band, or worship leaders and vocalists); for 1.5 hours after the service ends (CM 10:45am, EM 1pm, and also after an EM / CM
 Prayer & Praise, 10:30pm; `SERVICE_END` in `lib/night-owl.ts`), one of
 the "thank you" messages, picked the same way (some only for CM or the media crew; lunch / nap ones not after a P&P), and tapping the card shakes it (the phone
@@ -298,7 +298,18 @@ with no explanation under them since 2 Dec 2026, only "None of your sessions can
 when Swap is greyed out)
 and the scrolling **Absences** list (root and developers: a borderless filter icon opening a tick-box list, "Only me" and "Everyone" first,
 then each person with an absence (no search); it filters the calendar too), with "+ Create absence"
-under it. **Root** sees every team's services, rehearsals and absences, and its filter starts with a
+under it. The **absence form** (popup): Date (or Start / End date with Single day unticked), Single day, then
+for a new absence a **Repeat** select (since 7 Dec 2026; Google Calendar's options, worded from the start
+date: Does not repeat, Daily, Weekly on Wednesday, Monthly on the first / … / last Wednesday, Annually on
+July 1, Every weekday (Monday to Friday)) and, once it repeats, an **Ends** date beside it (3 months on at
+first, a year for Annually; up to 2 years, 10 for Annually); Reason; Delete / Cancel / Save. A repeat is
+saved as one absence per run of days (touching runs joined, so Daily is one block and Every weekday one
+block a week) sharing a series; its days that clash with sessions go through the usual cover popup together.
+Opening one shows "Part of a repeating absence (Weekly on Wednesday, until 30 Mar 2027). Changes here are
+for these days only." in a grey box instead of Repeat, and its Delete opens a **Delete repeating absence** popup
+like Google Calendar's (352px, rounded-2xl): radio buttons This absence (picked at first), This and following
+absences (the ones left then say they stop at the last of them), All absences (past ones too), then Cancel and a
+red OK. Read-only views list a Repeats line. **Root** sees every team's services, rehearsals and absences, and its filter starts with a
 **Teams** group (EM Worship, EM Media, CM, Youth tick boxes; none = all) above "Only me"/"Everyone":
 it narrows the calendar's services and rehearsals, the absences and the people list. EM Worship = EM
 sessions and people with an EM share; EM Media = Main Media's sessions and members (it only crews

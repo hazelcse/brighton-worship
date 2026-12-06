@@ -58,6 +58,7 @@ const minutes = (hhmm: string) => at(Number(hhmm.slice(0, 2)), Number(hhmm.slice
  */
 export const SERVICE_END: Partial<Record<string, string>> = {
   cm_sunday: "10:45",
+  // Still 1pm, though it starts at 7:45am like CM since 7 Dec 2026.
   em_sunday: "13:00",
   cm_pnp: "22:30",
   em_pnp: "22:30",
@@ -133,7 +134,8 @@ const earliest = (services: ServiceToday[]) => [...services].sort((a, b) => (a.t
  * The home page's countdown card, replaced at these times (Singapore time) on the day of a session
  * this person is serving at (worship team or media crew):
  * - 12am-5am, before a morning EM / CM Sunday service: one of the "go to sleep" messages, naming the earliest.
- * - 6am-9am, an EM / CM Sunday: one of the "rise and shine" messages, for the earliest.
+ * - 6am-7:45am (when EM and CM Sunday services start), an EM / CM Sunday: one of the "rise and shine"
+ *   messages, for the earliest.
  * - For 1.5 hours after an EM / CM Sunday service or a Prayer & Praise ends (SERVICE_END), when they've
  *   nothing else after it that day: one of the "thank you" messages.
  * Otherwise null.
@@ -142,7 +144,7 @@ export async function sundayGreeting(userId: string, now: Date = new Date()): Pr
   const { ymd, hour, minute } = teamNow(now);
   const t = at(hour, minute);
   const sleep = t < at(5);
-  const rise = t >= at(6) && t < at(9);
+  const rise = t >= at(6) && t < at(7, 45);
   if (!sleep && !rise) {
     const { thanks } = await afterService(userId, now);
     return thanks ? { kind: "thanks", ...greetingFor(thanks) } : null;

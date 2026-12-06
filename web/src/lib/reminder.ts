@@ -23,7 +23,7 @@ const at = (t: string | null) => (t ? ` at ${formatTime(t)}` : "");
 
 /**
  * The countdown line. The day before the next session: "See you at EM Sunday Service tomorrow at
- * 8:30am" (no time if it has none). Otherwise the day before one of your rehearsals: "See you at
+ * 7:45am" (no time if it has none). Otherwise the day before one of your rehearsals: "See you at
  * rehearsal tomorrow at 8:00pm" (no service name). Otherwise how many days to go.
  * `big` is the large headline; `small` the line under it (empty when the headline says it all).
  */

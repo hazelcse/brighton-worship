@@ -1,4 +1,5 @@
 import "server-only";
+import { inRanges, type DayRange } from "@/lib/absence";
 import { cache } from "react";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { ATTACHED_ROLES, ROLE_LABEL, SINGING_ROLES, todayYmd } from "@/lib/roster";
@@ -616,10 +617,11 @@ export type AbsenceClash = {
 
 /**
  * Upcoming sessions the person is serving at, confirmed ("I can serve") or not answered yet, whose
- * date or rehearsal falls between these dates. Sessions they've already asked someone to cover
- * don't count.
+ * date or rehearsal falls in these days (one run, or a repeating absence's runs). Sessions they've
+ * already asked someone to cover don't count.
  */
-export async function absenceClashes(userId: string, startsOn: string, endsOn: string): Promise<AbsenceClash[]> {
+export async function absenceClashes(userId: string, days: DayRange | DayRange[]): Promise<AbsenceClash[]> {
+  const ranges = Array.isArray(days) ? days : [days];
   const db = createAdminClient();
   const today = todayYmd();
   const [sessions, { data: places }, { data: answers }, { data: covers }, excused] = await Promise.all([
@@ -631,7 +633,7 @@ export async function absenceClashes(userId: string, startsOn: string, endsOn: s
   ]);
   const status = new Map((answers ?? []).map((r) => [r.session_id as string, r.status as "accepted" | "pending"]));
   const handled = new Set((covers ?? []).map((c) => c.session_id));
-  const inRange = (d: string) => d >= startsOn && d <= endsOn;
+  const inRange = (d: string) => inRanges(ranges, d);
   const found = (places ?? []).flatMap((p) => {
     const s = sessions.get(p.session_id);
     if (!s || s.date < today || !status.has(s.id) || handled.has(s.id)) return [];
@@ -657,7 +659,8 @@ export async function absenceClashes(userId: string, startsOn: string, endsOn: s
  * person's cover requests nobody has taken yet (with their swap offers), and put "can you serve?"
  * back to unanswered if it was declined, so they're asked again.
  */
-export async function releaseCoverAfterAbsence(userId: string, old: { startsOn: string; endsOn: string }) {
+export async function releaseCoverAfterAbsence(userId: string, old: DayRange | DayRange[]) {
+  const oldRanges = Array.isArray(old) ? old : [old];
   const db = createAdminClient();
   const today = todayYmd();
   const [sessions, { data: places }, { data: away }] = await Promise.all([
@@ -665,7 +668,7 @@ export async function releaseCoverAfterAbsence(userId: string, old: { startsOn: 
     db.from("roster_assignments").select("session_id, role").eq("member_id", userId),
     db.from("absences").select("starts_on, ends_on").eq("member_id", userId).gte("ends_on", today),
   ]);
-  const inOld = (d: string | null) => Boolean(d) && d! >= old.startsOn && d! <= old.endsOn;
+  const inOld = (d: string | null) => inRanges(oldRanges, d);
   const isAway = (d: string | null) => Boolean(d) && (away ?? []).some((a) => a.starts_on <= d! && a.ends_on >= d!);
   const freed = (places ?? []).filter((p) => {
     const s = sessions.get(p.session_id);
@@ -729,7 +732,7 @@ export async function swapOptions(
   requesterId: string,
   counterpartId: string,
   excludeSessionId: string,
-  alsoAway?: { startsOn: string; endsOn: string },
+  alsoAway?: DayRange | DayRange[],
 ): Promise<SwapOption[]> {
   const db = createAdminClient();
   const today = todayYmd();
@@ -743,7 +746,10 @@ export async function swapOptions(
   // What the requester plays on each session's team.
   const plays = (s: PublishedSession) => playsOn(people.get(requesterId), s.teamId);
   const serving = new Set((requesterServing ?? []).map((s) => s.session_id));
-  const ranges = [...(requesterAway ?? []), ...(alsoAway ? [{ starts_on: alsoAway.startsOn, ends_on: alsoAway.endsOn }] : [])];
+  const ranges = [
+    ...(requesterAway ?? []),
+    ...(alsoAway ? (Array.isArray(alsoAway) ? alsoAway : [alsoAway]) : []).map((a) => ({ starts_on: a.startsOn, ends_on: a.endsOn })),
+  ];
   const away = (date: string) => ranges.some((a) => a.starts_on <= date && a.ends_on >= date);
   return (theirs ?? [])
     .map((a) => ({ a, s: sessions.get(a.session_id) }))

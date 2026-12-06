@@ -24,7 +24,7 @@ async function Schedule({ searchParams }: { searchParams: Promise<{ cover?: stri
   // A team is small, so all of them are loaded and the calendar pages through them in the browser.
   let query = createAdminClient()
     .from("absences")
-    .select("id, member_id, starts_on, ends_on, reason, profiles(full_name, email)")
+    .select("id, member_id, starts_on, ends_on, reason, series_id, repeat_label, profiles(full_name, email)")
     .order("starts_on")
     .order("ends_on");
   // An observer (on no team) sees everyone on its group's teams, e.g. Youth Worship and Youth Media,
@@ -47,6 +47,7 @@ async function Schedule({ searchParams }: { searchParams: Promise<{ cover?: stri
       startsOn: a.starts_on,
       endsOn: a.ends_on,
       reason: a.reason,
+      ...(a.series_id ? { seriesId: a.series_id as string, repeatLabel: (a.repeat_label as string | null) ?? "Repeats" } : {}),
       ...(personAreas ? { areas: personAreas.get(a.member_id) ?? [] } : {}),
     };
   });

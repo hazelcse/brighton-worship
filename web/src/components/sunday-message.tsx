@@ -21,7 +21,7 @@ type Message = {
 
 /**
  * The late-night messages (12am-5am before a morning Sunday service they're serving at), one picked
- * at random per visit. `service` is its name ("EM Sunday Service"), `at` its time ("8:30am").
+ * at random per visit. `service` is its name ("EM Sunday Service"), `at` its time ("7:45am").
  * `cm`: only for people serving at a CM Sunday service (the Chinese ones). Added 6 Dec 2026, at the
  * owner's request.
  */
@@ -50,7 +50,7 @@ const SLEEP: Message[] = [
 ];
 
 /**
- * The rise-and-shine messages (6am-9am on the day of an EM / CM Sunday service they're serving at),
+ * The rise-and-shine messages (6am-7:45am on the day of an EM / CM Sunday service they're serving at),
  * one picked at random per visit, as SLEEP. Added 6 Dec 2026, at the owner's request.
  */
 const RISE: Message[] = [

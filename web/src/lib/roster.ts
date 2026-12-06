@@ -127,7 +127,8 @@ export const SESSION_TYPES: Record<RegularKind, SessionType> = {
     weight: 1,
     composition: FULL_BAND(2),
     schedule: { weekly: 0 },
-    startTime: "08:30",
+    // The same time as CM's (7 Dec 2026; was 8:30am).
+    startTime: "07:45",
     rehearsal: { daysBefore: 5, time: "20:00" }, // the Tuesday before
     pnp: false,
   },

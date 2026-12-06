@@ -133,7 +133,7 @@ export async function HomeView({ kind = "worship" }: { kind?: "worship" | "media
     user.team && media && !user.isRoot && !user.isObserver
       ? loadNewlyPublishedForCrew({ id: user.id, isLead: user.isLead }, user.team)
       : Promise.resolve([]),
-    // On a Sunday they're serving at: "go to sleep" 12am-5am, "rise and shine" 6am-9am; then
+    // On a Sunday they're serving at: "go to sleep" 12am-5am, "rise and shine" 6am-7:45am; then
     // "thank you" for 1.5 hours after an EM / CM Sunday service or P&P ends (night-owl.ts: SERVICE_END).
     sundayGreeting(user.id),
     // Just finished one with another later today: a "jiayou" on the countdown.
@@ -298,7 +298,7 @@ export async function HomeView({ kind = "worship" }: { kind?: "worship" | "media
             {birthday && <BirthdayMessage name={name} />}
             {greeting ? (
               // On the day of an EM / CM Sunday service they're serving at, this takes the countdown's
-              // place: 12am-5am "go to sleep" (moved from the login page), 6am-9am "rise and shine"
+              // place: 12am-5am "go to sleep" (moved from the login page), 6am-7:45am "rise and shine"
               // (both 6 Dec 2026, at the owner's request).
               <div role="status">
                 {/* One of several, picked at random per visit from the ones that suit them. */}

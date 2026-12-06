@@ -9,7 +9,7 @@ import type { SessionDetail } from "@/lib/sessions";
 import { SessionCard } from "@/components/sessions/session-card";
 import { SERVICE_BAR } from "@/components/sessions/service-card";
 import type { CoverDetail, MySession } from "@/lib/serving";
-import type { AbsenceInput } from "@/lib/absence";
+import { REPEATS, defaultUntil, repeatLabel, repeatLimitDays, type AbsenceInput, type Repeat } from "@/lib/absence";
 import type { AbsenceClash } from "@/lib/serving";
 import { AbsenceCoverDialog } from "./absence-cover-dialog";
 import { CoverPanel } from "./cover-panel";
@@ -36,6 +36,9 @@ export type Absence = {
   startsOn: string;
   endsOn: string;
   reason: string;
+  /** Part of a repeating absence: its series, and how it repeats ("Weekly on Wednesday, until 30 Mar 2027"). */
+  seriesId?: string;
+  repeatLabel?: string;
   /** Root only: the areas of the teams this person is on (EM Worship/CM from their Main Worship share, EM Media from Main Media, Youth from Youth teams). */
   areas?: Area[];
 };
@@ -964,6 +967,9 @@ export function AbsenceForm({
   const [singleDay, setSingleDay] = useState(absence ? absence.startsOn === absence.endsOn : true);
   const [reason, setReason] = useState(absence?.reason === "Absence" ? "" : (absence?.reason ?? ""));
   const [confirmDelete, setConfirmDelete] = useState(false);
+  /** New absences only: how it repeats, and the last day it can start on. */
+  const [repeat, setRepeat] = useState<Repeat>("none");
+  const [until, setUntil] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [covering, setCovering] = useState<{ input: AbsenceInput; clashes: AbsenceClash[] } | null>(null);
   const [pending, start_] = useTransition();
@@ -982,6 +988,12 @@ export function AbsenceForm({
             <dt className="text-xs uppercase tracking-wider text-muted">When</dt>
             <dd>{describeDates(absence)}</dd>
           </div>
+          {absence.repeatLabel && (
+            <div>
+              <dt className="text-xs uppercase tracking-wider text-muted">Repeats</dt>
+              <dd>{absence.repeatLabel}</dd>
+            </div>
+          )}
           <div>
             <dt className="text-xs uppercase tracking-wider text-muted">Reason</dt>
             <dd>{absence.reason}</dd>
@@ -999,17 +1011,23 @@ export function AbsenceForm({
   const save = () =>
     start_(async () => {
       setError(null);
-      const input = { id: absence?.id, startsOn: start, endsOn: singleDay ? start : end, reason };
+      const input: AbsenceInput = {
+        id: absence?.id,
+        startsOn: start,
+        endsOn: singleDay ? start : end,
+        reason,
+        ...(!absence && repeat !== "none" ? { repeat, until: until || defaultUntil(repeat, start) } : {}),
+      };
       const r = await saveAbsence(input);
       if (r.ok) onDone();
       // It falls on sessions they've confirmed: find cover for those first, or it isn't added.
       else if (r.clashes?.length) setCovering({ input, clashes: r.clashes });
       else setError(r.message);
     });
-  const remove = () =>
+  const remove = (scope: "one" | "following" | "all" = "one") =>
     start_(async () => {
       setError(null);
-      const r = await deleteAbsence(absence!.id);
+      const r = await deleteAbsence(absence!.id, scope);
       if (r.ok) onDone();
       else setError(r.message);
     });
@@ -1042,6 +1060,8 @@ export function AbsenceForm({
             onChange={(e) => {
               setStart(e.target.value);
               if (end < e.target.value) setEnd(e.target.value);
+              // Repeating: an end before the new start moves on with it.
+              if (until && e.target.value && until < e.target.value) setUntil(defaultUntil(repeat, e.target.value));
             }}
             className={inputClass}
           />
@@ -1069,6 +1089,52 @@ export function AbsenceForm({
         Single day
       </label>
 
+      {/* Repeat, like Google Calendar's menu (new absences only; a repeat's days are saved one by one). */}
+      {!absence ? (
+        <div className={`grid gap-3 ${repeat === "none" ? "" : "sm:grid-cols-2"}`}>
+          <label className="block space-y-1">
+            <span className="text-sm font-medium">Repeat</span>
+            <select
+              value={repeat}
+              onChange={(e) => {
+                const r = e.target.value as Repeat;
+                setRepeat(r);
+                setUntil(r === "none" || !start ? "" : defaultUntil(r, start));
+              }}
+              className={inputClass}
+            >
+              {REPEATS.map((r) => (
+                <option key={r} value={r}>
+                  {repeatLabel(r, start)}
+                </option>
+              ))}
+            </select>
+          </label>
+          {repeat !== "none" && (
+            <label className="block space-y-1">
+              <span className="text-sm font-medium">
+                Ends <span className="text-xs font-normal text-muted">mm/dd/yyyy</span>
+              </span>
+              <input
+                type="date"
+                required
+                value={until || (start ? defaultUntil(repeat, start) : "")}
+                min={start}
+                max={start ? new Date(Date.parse(start) + repeatLimitDays(repeat) * 86_400_000).toISOString().slice(0, 10) : undefined}
+                onChange={(e) => setUntil(e.target.value)}
+                className={inputClass}
+              />
+            </label>
+          )}
+        </div>
+      ) : (
+        absence.repeatLabel && (
+          <p className="rounded-lg bg-background px-3 py-2 text-sm text-muted">
+            Part of a repeating absence ({absence.repeatLabel}). Changes here are for these days only.
+          </p>
+        )
+      )}
+
       <label className="block space-y-1">
         <span className="text-sm font-medium">
           Reason <span className="font-normal text-muted">(optional)</span>
@@ -1090,10 +1156,11 @@ export function AbsenceForm({
 
       <div className="flex flex-wrap items-center gap-3 pt-1">
         {absence &&
-          (confirmDelete ? (
-            <span className="flex items-center gap-2 text-sm">
+          // A repeating one asks which, in its own popup (DeleteSeriesDialog, below).
+          (confirmDelete && !absence.seriesId ? (
+            <span className="flex flex-wrap items-center gap-2 text-sm">
               Delete this absence?
-              <button type="button" disabled={pending} onClick={remove} className="rounded-lg bg-danger px-3 py-1.5 font-medium text-white disabled:opacity-50">
+              <button type="button" disabled={pending} onClick={() => remove()} className="rounded-lg bg-danger px-3 py-1.5 font-medium text-white disabled:opacity-50">
                 {pending ? "Deleting…" : "Delete"}
               </button>
               <button type="button" onClick={() => setConfirmDelete(false)} className="text-muted">
@@ -1115,6 +1182,9 @@ export function AbsenceForm({
         </span>
       </div>
     </form>
+    {confirmDelete && absence?.seriesId && (
+      <DeleteSeriesDialog pending={pending} onCancel={() => setConfirmDelete(false)} onDelete={(scope) => remove(scope)} />
+    )}
     {covering && (
       <AbsenceCoverDialog
         absence={covering.input}
@@ -1134,6 +1204,66 @@ export function AbsenceForm({
       />
     )}
     </>
+  );
+}
+
+/** Deleting an absence from a repeating series: which ones, like Google Calendar's "Delete recurring event". */
+function DeleteSeriesDialog({ pending, onCancel, onDelete }: { pending: boolean; onCancel: () => void; onDelete: (scope: "one" | "following" | "all") => void }) {
+  const ref = useRef<HTMLDialogElement>(null);
+  const [scope, setScope] = useState<"one" | "following" | "all">("one");
+  useEffect(() => {
+    if (!ref.current?.open) ref.current?.showModal();
+  }, []);
+  const options = [
+    ["one", "This absence"],
+    ["following", "This and following absences"],
+    ["all", "All absences"],
+  ] as const;
+  return (
+    <dialog
+      ref={ref}
+      aria-labelledby="delete-series-title"
+      onCancel={(e) => {
+        e.preventDefault();
+        onCancel();
+      }}
+      // Clicking outside it cancels, without the absence popup behind it hearing the click.
+      onClick={(e) => {
+        e.stopPropagation();
+        if (e.target === e.currentTarget) onCancel();
+      }}
+      className="m-auto w-[min(22rem,calc(100vw-2rem))] rounded-2xl border border-border bg-surface p-0 text-foreground shadow-xl backdrop:bg-black/40"
+    >
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          onDelete(scope);
+        }}
+        className="space-y-5 p-6"
+      >
+        <h2 id="delete-series-title" className="text-lg font-semibold">
+          Delete repeating absence
+        </h2>
+        <fieldset className="space-y-3">
+          <legend className="sr-only">Which to delete</legend>
+          {options.map(([value, label]) => (
+            <label key={value} className="flex cursor-pointer items-center gap-3 text-sm">
+              <input type="radio" name="delete-scope" value={value} checked={scope === value} onChange={() => setScope(value)} className="h-4 w-4 accent-[var(--accent)]" />
+              {label}
+            </label>
+          ))}
+        </fieldset>
+        <div className="flex items-center justify-end gap-3">
+          <button type="button" onClick={onCancel} className="text-sm text-muted">
+            Cancel
+          </button>
+          <button type="submit" disabled={pending} className="rounded-lg bg-danger px-4 py-2 text-sm font-medium text-white disabled:opacity-50">
+            {pending ? "Deleting…" : "OK"}
+          </button>
+        </div>
+      </form>
+    </dialog>
   );
 }
 

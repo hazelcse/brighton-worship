@@ -7,7 +7,8 @@ import { sessionInstruments } from "@/lib/teams";
 import { handOverExtras } from "@/lib/session-extras-server";
 import { loadMyServices } from "@/lib/sessions";
 import { CREW_ROLES } from "@/lib/roster";
-import { cleanAbsence, declineAbsence, type AbsenceInput } from "@/lib/absence";
+import { absenceRanges, cleanAbsence, declineAbsence, type AbsenceInput, type DayRange } from "@/lib/absence";
+import { insertAbsence } from "@/lib/absence-server";
 import { deleteAbsence } from "@/app/(app)/roster/absences/actions";
 import {
   BAND_ROLES,
@@ -99,7 +100,7 @@ async function checkSwap(
   counterpartId: string,
   sessionId: string,
   offerSessionId: string,
-  alsoAway?: { startsOn: string; endsOn: string },
+  alsoAway?: DayRange | DayRange[],
 ) {
   const options = await swapOptions(requesterId, counterpartId, sessionId, alsoAway);
   if (!options.some((o) => o.id === offerSessionId)) throw new Error("That session can't be swapped. Pick another date.");
@@ -774,15 +775,16 @@ export type CoverChoice = {
   bandRoles?: BandRolePick[];
 };
 
-/** Sessions the person being asked could give the viewer in return, avoiding the absence being added. */
+/** Sessions the person being asked could give the viewer in return, avoiding the absence being added (every day it repeats on, too). */
 export async function swapOptionsForAbsence(
   sessionId: string,
   counterpartId: string,
-  range: { startsOn: string; endsOn: string },
+  absence: Pick<AbsenceInput, "startsOn" | "endsOn" | "repeat" | "until">,
 ): Promise<SwapOption[]> {
   const user = await signedIn();
   await ownPlace(createAdminClient(), user.id, sessionId);
-  return swapOptions(user.id, counterpartId, sessionId, range);
+  const plan = absenceRanges({ ...absence, reason: "" });
+  return swapOptions(user.id, counterpartId, sessionId, "error" in plan ? undefined : plan.ranges);
 }
 
 /**
@@ -798,6 +800,9 @@ export async function saveAbsenceWithCover(input: AbsenceInput & { covers: Cover
     if ("error" in clean) return { ok: false, message: clean.error };
     const { startsOn, endsOn, reason } = clean;
     if (reason === "Absence" && !String(input.reason ?? "").trim()) return { ok: false, message: "Say why you can't serve." };
+    // A repeating one: every run of days it takes.
+    const days = absenceRanges(input);
+    if ("error" in days) return { ok: false, message: days.error };
 
     const db = createAdminClient();
     let old: { startsOn: string; endsOn: string } | null = null;
@@ -809,8 +814,8 @@ export async function saveAbsenceWithCover(input: AbsenceInput & { covers: Cover
     }
 
     // Every clashing session needs a request, and each request has to be one that can go ahead.
-    const clashes = await absenceClashes(user.id, startsOn, endsOn);
-    const range = { startsOn, endsOn };
+    const clashes = await absenceClashes(user.id, days.ranges);
+    const range = days.ranges;
     const plan: { clash: AbsenceClash; choice: CoverChoice; bandPlan: Awaited<ReturnType<typeof planBandRoles>> }[] = [];
     for (const clash of clashes) {
       const choice = input.covers.find((c) => c.sessionId === clash.session.id);
@@ -836,9 +841,7 @@ export async function saveAbsenceWithCover(input: AbsenceInput & { covers: Cover
       // Days it no longer covers: their cover requests come down.
       if (old) await releaseCoverAfterAbsence(user.id, old);
     } else {
-      const { data, error } = await db.from("absences").insert({ member_id: user.id, starts_on: startsOn, ends_on: endsOn, reason }).select("id").single();
-      if (error) throw error;
-      await db.from("audit_log").insert({ actor_id: user.id, action: "absence.create", target: data.id, details: { startsOn, endsOn, reason } });
+      await insertAbsence(user.id, days.ranges, reason, days.label);
     }
 
     for (const { clash, choice, bandPlan } of plan) {

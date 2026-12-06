@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, useTransition } from "react";
 import { saveAbsenceWithCover, swapOptionsForAbsence, type CoverChoice } from "@/app/(app)/roster/serving-actions";
+import { repeatLabel, type AbsenceInput } from "@/lib/absence";
 import {
   BandRolePicker,
   RoutePicker,
@@ -28,7 +29,8 @@ function ClashCover({
   onChange,
 }: {
   clash: AbsenceClash;
-  range: { startsOn: string; endsOn: string };
+  /** The absence being added (a repeating one's every day counts). */
+  range: AbsenceInput;
   choice: Choice;
   onChange: (c: Choice) => void;
 }) {
@@ -73,7 +75,7 @@ export function AbsenceCoverDialog({
   onCancel,
   onSaved,
 }: {
-  absence: { id?: string; startsOn: string; endsOn: string; reason: string };
+  absence: AbsenceInput;
   clashes: AbsenceClash[];
   onCancel: () => void;
   onSaved: () => void;
@@ -85,7 +87,7 @@ export function AbsenceCoverDialog({
   const [choices, setChoices] = useState<Record<string, Choice>>({});
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
-  const range = { startsOn: absence.startsOn, endsOn: absence.endsOn };
+  const range = absence;
   const choiceFor = (id: string): Choice => choices[id] ?? { target: "", offer: "", band: {} };
 
   useEffect(() => {
@@ -124,8 +126,9 @@ export function AbsenceCoverDialog({
     });
   };
 
-  const dates =
-    absence.startsOn === absence.endsOn ? when(absence.startsOn) : `${when(absence.startsOn)} – ${when(absence.endsOn)}`;
+  const first = absence.startsOn === absence.endsOn ? when(absence.startsOn) : `${when(absence.startsOn)} – ${when(absence.endsOn)}`;
+  // A repeating one: from its first days, how it repeats.
+  const dates = absence.repeat && absence.repeat !== "none" ? `from ${first}, ${repeatLabel(absence.repeat, absence.startsOn).toLowerCase()}` : first;
 
   return (
     <dialog
