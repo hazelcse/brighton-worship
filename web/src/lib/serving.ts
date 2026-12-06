@@ -1086,8 +1086,9 @@ export async function loadMySessions(userId: string): Promise<MySession[]> {
 }
 
 /**
- * Only the two people involved see asks, refusals and swap proposals: who asked and who was asked.
- * (Old requests-board posts too.) The band hears once a take-over or swap is confirmed.
+ * Only the two people involved see asks, offers, refusals and swap proposals: who asked and who was
+ * asked (leads too, unless they're one of the two). (Old requests-board posts too.) The band and the
+ * leads hear once a take-over or swap is confirmed.
  */
 const PRIVATE: UpdateKind[] = [
   "asked",
@@ -1330,8 +1331,10 @@ const updatesFor = cache(async (userId: string, isLead: boolean, isRoot: boolean
       // The rest of a roster edit is one row per person moved, for that person: the band hears it
       // once, in their own "changed the band" note.
       if (ROSTER_CHANGE_KINDS.includes(u.kind as UpdateKind)) return user.isLead;
-      // Leads hear about a swap once it's done, not while it's only proposed (or turned down).
-      if (user.isLead) return !SWAP_PENDING.includes(u.kind as UpdateKind);
+      // Leads hear about a take-over or swap once it's confirmed ("taken", "swapped"), not while it's
+      // only asked, offered or proposed, nor when it's turned down or withdrawn: those are for the two
+      // people in it.
+      if (user.isLead) return !PRIVATE.includes(u.kind as UpdateKind);
       if (FOR_ADMINS.includes(u.kind as UpdateKind)) return admin;
       if (PRIVATE.includes(u.kind as UpdateKind)) return false;
       return mySessions.has(u.session_id) || Boolean(u.other_session_id && mySessions.has(u.other_session_id));

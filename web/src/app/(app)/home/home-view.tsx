@@ -25,6 +25,8 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { afterService, sundayGreeting } from "@/lib/night-owl";
 import { ThanksCard } from "@/components/thanks-card";
 import { SundayMessage } from "@/components/sunday-message";
+import { BirthdayMessage } from "@/components/birthday-message";
+import { isBirthday } from "@/lib/birthday";
 
 
 /** Roster updates that change who's in a session's band or crew (shown once on the landing page). */
@@ -115,7 +117,7 @@ export async function HomeView({ kind = "worship" }: { kind?: "worship" | "media
   const media = kind === "media";
   if (user.observerGroup && !media) return <ObserverHome userId={user.id} name={(user.fullName || "").trim()} group={user.observerGroup} />;
   const team = viewingTeam(user);
-  const [next, fresh, due, broadcasts, updates, bandSeenAt, overview, projection, greeting, afterToday] = await Promise.all([
+  const [next, fresh, due, broadcasts, updates, bandSeenAt, overview, projection, greeting, afterToday, { data: me }] = await Promise.all([
     // Brighton Serving (root, outside every team) has no sessions of its own: its overview below covers every team.
     // A media team's next session: their crew, and the songs once the worship team publishes them.
     team ? loadNextSession(user.id, team.id) : Promise.resolve(null),
@@ -136,7 +138,10 @@ export async function HomeView({ kind = "worship" }: { kind?: "worship" | "media
     sundayGreeting(user.id),
     // Just finished one with another later today: a "jiayou" on the countdown.
     afterService(user.id),
+    // Their birthday (month and day, set on the member form): "Happy birthday" on the day.
+    createAdminClient().from("profiles").select("birthday").eq("id", user.id).maybeSingle(),
   ]);
+  const birthday = isBirthday(me?.birthday as string | null | undefined, todayYmd());
   const name = (user.fullName || "").trim();
 
   // Everything needing their attention, in one box under the countdown.
@@ -264,6 +269,8 @@ export async function HomeView({ kind = "worship" }: { kind?: "worship" | "media
           </div>
         </>
       )}
+      {/* Their birthday, where there's no countdown box to put it at the top of. */}
+      {birthday && (overview || !next || greeting?.kind === "thanks") && <BirthdayMessage name={name} boxed />}
       {!overview && !next && (
         <p className="rounded-xl border border-dashed border-border bg-surface p-6 text-sm text-muted">
           You&apos;re not on any upcoming sessions yet. Once a roster is published, your next one shows here.{" "}
@@ -288,6 +295,7 @@ export async function HomeView({ kind = "worship" }: { kind?: "worship" | "media
             />
           ) : (
           <section aria-label="Countdown" className="rounded-xl bg-ink p-6 text-ink-foreground">
+            {birthday && <BirthdayMessage name={name} />}
             {greeting ? (
               // On the day of an EM / CM Sunday service they're serving at, this takes the countdown's
               // place: 12am-5am "go to sleep" (moved from the login page), 6am-9am "rise and shine"

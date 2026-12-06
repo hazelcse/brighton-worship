@@ -8,6 +8,7 @@ import { isInstrument } from "@/lib/team";
 import { defaultMemberPassword } from "@/lib/default-password";
 import { membership } from "@/lib/teams";
 import { logMemberChange } from "@/lib/serving";
+import { birthdayOf } from "@/lib/birthday";
 import type { TeamUser } from "@/lib/auth";
 
 /**
@@ -57,6 +58,9 @@ function readFields(formData: FormData, team: TeamUser["team"]) {
   const emPercent = cmRaw === null ? undefined : Number.isFinite(cm) ? Math.min(100, Math.max(0, Math.round(100 - cm))) : null;
   const g = String(formData.get("gender") ?? "");
   const gender = g === "male" || g === "female" ? g : null;
+  // Birthday: month and day, or neither (left out = keep what's saved).
+  const birthday = formData.get("birthday_field") === "1" ? birthdayOf(formData.get("birthday_month"), formData.get("birthday_day")) : undefined;
+  const birthdayHalf = Boolean(formData.get("birthday_month")) !== Boolean(formData.get("birthday_day"));
   // "Serves at": tick boxes for Sunday services and P&P ("serves_field" says the form has them).
   // Both ticked = "both"; none ticked is caught by the callers.
   const sv = formData.getAll("serves").map(String);
@@ -76,7 +80,7 @@ function readFields(formData: FormData, team: TeamUser["team"]) {
     formData.get("no_roster_field") === "1" && team.config.memberFields.rules
       ? [...new Set(formData.getAll("no_roster").map(String))].filter((r) => instruments.includes(r))
       : undefined;
-  return { name, email, instruments, emPercent, gender, serves, noRosterRoles };
+  return { name, email, instruments, emPercent, gender, birthday, birthdayHalf, serves, noRosterRoles };
 }
 
 /** Their profile on this team, as saved on team_members (EM/CM and "serves at" left out = keep what's saved). */
@@ -112,12 +116,13 @@ export async function createMember(_prev: MemberFormState, formData: FormData): 
     if (!/^\S+@\S+\.\S+$/.test(email)) return { ok: false, message: "Enter a valid email." };
     if (!instruments.length) return { ok: false, message: `Choose at least one ${rolesWord(actor.team)}.` };
     if (fields.serves === null) return { ok: false, message: "Pick Sunday services, P&P or both." };
+    if (fields.birthdayHalf) return { ok: false, message: "Pick both the month and the day of their birthday, or neither." };
 
     const db = createAdminClient();
     // Emails are matched across every team: one email is one person.
     const { data: existing } = await db
       .from("profiles")
-      .select("id, full_name, gender, is_developer, is_root, team_members(teams(name))")
+      .select("id, full_name, gender, birthday, is_developer, is_root, team_members(teams(name))")
       .eq("email", email)
       .maybeSingle();
     if (existing) {
@@ -133,6 +138,8 @@ export async function createMember(_prev: MemberFormState, formData: FormData): 
       if (tErr) return { ok: false, message: tErr.message };
       // Gender is the person's: filled in here only if it was never set.
       if (!existing.gender && gender) await db.from("profiles").update({ gender }).eq("id", existing.id);
+      // So is their birthday.
+      if (!existing.birthday && fields.birthday) await db.from("profiles").update({ birthday: fields.birthday }).eq("id", existing.id);
       const { data: group } = await db.from("groups").select("id").eq("team_id", actor.team.id).eq("name", groupName).maybeSingle();
       if (group) await db.from("user_groups").insert({ user_id: existing.id, group_id: group.id });
       await db.from("audit_log").insert({ actor_id: actor.id, action: "member.link_team", target: existing.id, details: { team: actor.team.slug, groupName, instruments } });
@@ -159,7 +166,7 @@ export async function createMember(_prev: MemberFormState, formData: FormData): 
 
       const { error: pErr } = await db
         .from("profiles")
-        .update({ uid, full_name: name, gender, must_change_password: true })
+        .update({ uid, full_name: name, gender, birthday: fields.birthday ?? null, must_change_password: true })
         .eq("id", newId);
       if (pErr) {
         await db.auth.admin.deleteUser(newId); // don't leave a half-made account behind
@@ -186,6 +193,7 @@ export async function updateMember(id: string, _prev: MemberFormState, formData:
     if (!name) return { ok: false, message: "Enter their name." };
     if (!/^\S+@\S+\.\S+$/.test(email)) return { ok: false, message: "Enter a valid email." };
     if (serves === null) return { ok: false, message: "Pick Sunday services, P&P or both." };
+    if (fields.birthdayHalf) return { ok: false, message: "Pick both the month and the day of their birthday, or neither." };
     if (await nameTaken(name, id)) return { ok: false, message: `There's already a member called ${name}.` };
     const off = await notOnTeam(actor, id);
     if (off) return { ok: false, message: off };
@@ -206,7 +214,7 @@ export async function updateMember(id: string, _prev: MemberFormState, formData:
     // The person (every team sees these)...
     const { error } = await db
       .from("profiles")
-      .update({ full_name: name, email, gender, ...(setsActive ? { is_active: isActive } : {}), updated_at: new Date().toISOString() })
+      .update({ full_name: name, email, gender, ...(fields.birthday === undefined ? {} : { birthday: fields.birthday }), ...(setsActive ? { is_active: isActive } : {}), updated_at: new Date().toISOString() })
       .eq("id", id);
     if (error) return { ok: false, message: error.code === "23505" ? `There's already a member called ${name}.` : error.message };
     // ...and their profile on this team only (developer accounts are on no team, so have none).

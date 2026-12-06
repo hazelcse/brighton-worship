@@ -10,6 +10,7 @@ import { memberKinds } from "@/lib/teams";
 import { BOTTOM_NAV_MAX } from "@/lib/nav";
 import { navPagesForUser } from "@/lib/nav-server";
 import type { ActionResult } from "@/app/(app)/team/permissions/actions";
+import { birthdayOf } from "@/lib/birthday";
 
 /** The pages in the phone's bottom bar: up to three of the pages they have (Home included), in the order given. */
 export async function setBottomNav(_prev: ActionResult, formData: FormData): Promise<ActionResult> {
@@ -52,6 +53,23 @@ export async function setDisplayPref(name: PrefName, value: string): Promise<Act
   const { error } = await createAdminClient().from("profiles").update(update).eq("id", user.id);
   if (error) return { ok: false, message: error.message };
   return { ok: true, message: "Saved." };
+}
+
+/** Settings › Birthday: their own birthday (month and day), or none. */
+export async function setOwnBirthday(_prev: ActionResult, formData: FormData): Promise<ActionResult> {
+  const user = await getSessionUser();
+  if (!user) return { ok: false, message: "You are signed out. Please log in again." };
+  if (user.viewingAsPerson) return { ok: false, message: "Developers can't change someone else's settings." };
+  const month = formData.get("birthday_month");
+  const day = formData.get("birthday_day");
+  if (Boolean(month) !== Boolean(day)) return { ok: false, message: "Pick both the day and the month, or neither." };
+  const birthday = month ? birthdayOf(month, day) : null;
+  if (month && !birthday) return { ok: false, message: "That day isn't in that month." };
+  const { error } = await createAdminClient().from("profiles").update({ birthday }).eq("id", user.id);
+  if (error) return { ok: false, message: error.message };
+  revalidatePath("/settings");
+  revalidatePath("/home");
+  return { ok: true, message: birthday ? "Saved." : "Removed." };
 }
 
 /** Check someone's current password without touching this browser's session. */

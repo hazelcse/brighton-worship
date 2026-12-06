@@ -169,7 +169,11 @@ buzzes where it can) and shoots little 👍 out of it from where it was tapped (
 no shake under reduced motion). When the thank-you ends, the card and the session card below move
 on to their next session; if they have another session later that day (the Sunday service always
 comes first, e.g. a baptism after it), they move on as soon as the service ends instead, with a
-"Jiayou! 加油 💪" line (14px, above "Your next session") until that one starts. Other sessions
+"Jiayou! 加油 💪" line (14px, above "Your next session") until that one starts. On their birthday
+(set on the member form; a 29 February one shows on the 28th in other years), "🎂 Happy birthday, <first name>! 🎉"
+(font-display, 24px, 30px from 640px) and a 14px line under it head the countdown box (20px above the rest), flashing four
+times as the page opens (`birthday-message.tsx`; still for reduced motion); with no countdown box (no session
+coming, the thank-you card, root's overview) it gets its own box in the countdown's dark style under the greeting. Other sessions
 (Saturday, ad hoc) stay until midnight), then broadcasts and notices together
 (`space-y-3`: broadcast cards, then the accent-tinted notices list), then the next session's card
 (songs, then band in two columns once the card is wide enough; a Youth Worship session with
@@ -1000,7 +1004,9 @@ column, title "Settings" (20px → 24px from 640px), then **one box like the Req
 (`components/settings/settings-list.tsx`, since 2 Dec 2026): rounded border, each group headed by
 a tinted bar of small grey capitals, rows 48px with lines between. **Display**: Font Size and Type
 (its size, grey, on the right), Dark Mode (a switch on the right; changes at once and saves to
-their profile), Mobile Navbar. **Login**: Change Email or Password, Multi-Team Landing Page (the
+their profile), Mobile Navbar. **Profile** (since 7 Dec 2026): Birthday ("14 March" or "Not set", grey, on the right;
+its page is one card with the member form's Day and Month selects, no year, both or neither, and Save; the same birthday
+their lead sets). **Login**: Change Email or Password, Multi-Team Landing Page (the
 chosen team kind, grey, for someone on both). Every row but Dark Mode ends in a chevron and opens
 its own page.
 
@@ -1049,7 +1055,9 @@ email that already has an account on another team brings up a link box above the
 **`/team/[id]`**: full width. Leads and root only, apart from a developer's own "My profile" (anyone else gets a 404). Back link; a small label line only when there's something to say
 (the team name for root, "also on <team>" for a lead viewing someone on two teams, developer /
 observer accounts; no "Member #n"), name title, chip row (instruments orange when rostered for
-them, plain when they play it but aren't rostered for it). In "Edit member",
+them, plain when they play it but aren't rostered for it; for leads, a "🎂 14 March" chip once a birthday is set). In "Edit member" (and "Add member"),
+**Birthday (optional)** sits under Gender: a 96px Day select and a Month select (no year; both or neither; the days follow
+the month, 29 February allowed);
 "Serves at" is two tick-box pills (Sunday services, P&P; at least one), and the instruments field
 shows only the ones they play, then a round "+" that opens a 224px tick-box dropdown of every
 instrument (roles on Main Media). On teams with personal rules (Main and Youth Worship, Main

@@ -1,3 +1,4 @@
+import { birthdayLabel } from "@/lib/birthday";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
@@ -48,6 +49,7 @@ async function MemberView({ params }: { params: Promise<{ id: string }> }) {
         <div className="flex flex-wrap gap-2 text-sm">
           {ministry && <span className="rounded-full border border-border bg-surface px-3 py-1 font-medium">{ministry}</span>}
           {m.gender && <span className="rounded-full border border-border bg-surface px-3 py-1">{GENDER_LABEL[m.gender]}</span>}
+          {user.isLead && m.birthday && <span className="rounded-full border border-border bg-surface px-3 py-1">🎂 {birthdayLabel(m.birthday)}</span>}
           {m.serves !== "both" && <span className="rounded-full border border-amber-200 bg-amber-50 px-3 py-1 text-amber-900">{SERVES_LABEL[m.serves]}</span>}
           {/* Orange: rostered for it. Plain: plays it, but the roster generator leaves them off it. */}
           {m.instruments.map((i) => {
@@ -88,7 +90,7 @@ async function MemberView({ params }: { params: Promise<{ id: string }> }) {
               mode="edit"
               teamConfig={user.team.config}
               action={updateMember.bind(null, m.id)}
-              defaults={{ name: m.name, email: m.email, instruments: m.instruments, noRosterRoles: m.noRosterRoles, emPercent: m.emPercent, gender: m.gender, serves: m.serves, isActive: m.isActive }}
+              defaults={{ name: m.name, email: m.email, instruments: m.instruments, noRosterRoles: m.noRosterRoles, emPercent: m.emPercent, gender: m.gender, birthday: m.birthday, serves: m.serves, isActive: m.isActive }}
               // Delete at the bottom right, in the Save row (it confirms in a popup; for someone on
               // another team too, it only takes them off this team).
               end={canManage && <DeleteMemberButton id={m.id} name={m.name} team={user.team.name} otherTeams={m.otherTeams} />}

@@ -76,7 +76,7 @@ const RISE: Message[] = [
 ];
 
 /**
- * The thank-you messages (after an EM / CM Sunday service they served at: 10:30am-12pm for CM, 1pm-2:30pm
+ * The thank-you messages (after an EM / CM Sunday service they served at: 10:45am-12.15pm for CM, 1pm-2:30pm
  * for EM), one picked at random per visit, as SLEEP. Tapping the card sends up thumbs (ThanksCard).
  * Added 6 Dec 2026, at the owner's request.
  */

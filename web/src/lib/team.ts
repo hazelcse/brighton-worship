@@ -37,6 +37,8 @@ export type Member = {
   noRosterRoles: string[];
   emPercent: number | null;
   gender: Gender | null;
+  /** "MM-DD" (no year), or null if not set. */
+  birthday: string | null;
   serves: Serves;
   isLead: boolean;
   /** The other teams they're on (linked: same person and login, a separate profile on each). */
@@ -54,6 +56,7 @@ type Row = {
   full_name: string;
   email: string;
   gender: Gender | null;
+  birthday: string | null;
   is_developer: boolean | null;
   observer_group: TeamGroup | null;
   is_active: boolean;
@@ -84,6 +87,7 @@ function toMember(r: Row, teamId: string): Member {
     noRosterRoles: t?.no_roster_roles ?? [],
     emPercent: t?.em_percent ?? null,
     gender: r.gender,
+    birthday: r.birthday ?? null,
     serves: t?.serves ?? "both",
     isLead: Boolean(t?.is_lead),
     otherTeams: (r.team_members ?? []).filter((x) => x.team_id !== teamId && x.teams).map((x) => x.teams!.name),
@@ -98,7 +102,7 @@ function toMember(r: Row, teamId: string): Member {
 }
 
 const SELECT =
-  "id, uid, full_name, email, gender, is_developer, observer_group, is_active, user_groups(groups(name, team_id)), team_members(team_id, is_lead, instruments, no_roster_roles, em_percent, serves, teams(name))";
+  "id, uid, full_name, email, gender, birthday, is_developer, observer_group, is_active, user_groups(groups(name, team_id)), team_members(team_id, is_lead, instruments, no_roster_roles, em_percent, serves, teams(name))";
 
 /**
  * One team's members. Developer and observer accounts aren't on any team: they're left out unless

@@ -653,3 +653,20 @@ dialog::backdrop {
     pointer-events: none;
   }
 }
+
+/* Home page, on someone's birthday: "Happy birthday" flashes four times as the page opens, then stays
+   (components/birthday-message.tsx). Still for reduced motion. */
+.birthday-flash {
+  animation: birthday-flash 0.6s ease-in-out 4;
+}
+@keyframes birthday-flash {
+  50% {
+    opacity: 0.25;
+    transform: scale(1.04);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .birthday-flash {
+    animation: none;
+  }
+}

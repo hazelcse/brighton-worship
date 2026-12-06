@@ -3,6 +3,7 @@
 import { startTransition, useActionState, useEffect, useRef, useState, type ReactNode } from "react";
 import type { MemberFormState } from "@/app/(app)/team/actions";
 import { rolesNoun, teamRoles, type TeamConfig } from "@/lib/team-config";
+import { BirthdayField } from "@/components/birthday-field";
 
 const input =
   "w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm font-normal outline-none focus:border-accent focus:ring-2 focus:ring-accent/20";
@@ -15,6 +16,8 @@ export type MemberDefaults = {
   noRosterRoles?: string[];
   emPercent: number | null;
   gender: "male" | "female" | null;
+  /** "MM-DD", or null if not set. */
+  birthday?: string | null;
   serves: "both" | "sunday" | "pnp";
   /** Edit only: whether they can sign in and get rostered / emailed. */
   isActive?: boolean;
@@ -211,6 +214,8 @@ export function MemberForm({
         </div>
       </fieldset>
 
+      <BirthdayField birthday={defaults?.birthday ?? null} />
+
       <InstrumentsField roles={roles} noun={rolesNoun(teamConfig)} defaults={defaults} rules={fields.rules} />
 
       {fields.ministry && (
@@ -314,3 +319,4 @@ export function MemberForm({
     </form>
   );
 }
+

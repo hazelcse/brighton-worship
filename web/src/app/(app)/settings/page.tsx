@@ -5,15 +5,16 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { TEXT_SIZES, asTextSize, asTheme } from "@/lib/prefs";
 import { KIND_TITLE, memberKinds } from "@/lib/teams";
 import { DarkModeRow, SettingsGroup, SettingsLink } from "@/components/settings/settings-list";
+import { birthdayLabel } from "@/lib/birthday";
 
 export const metadata: Metadata = { title: "Settings · Brighton Serving" };
 
-/** Two groups in one box like the Requests box: Display, then Login. Each row opens its own page, except Dark Mode's switch. */
+/** Three groups in one box like the Requests box: Display, Profile, then Login. Each row opens its own page, except Dark Mode's switch. */
 async function SettingsView() {
   const user = await requireUser("any");
   const [kinds, { data: profile }] = await Promise.all([
     memberKinds(user.id),
-    createAdminClient().from("profiles").select("landing_kind, theme, text_size").eq("id", user.id).maybeSingle(),
+    createAdminClient().from("profiles").select("landing_kind, theme, text_size, birthday").eq("id", user.id).maybeSingle(),
   ]);
   const both = kinds.has("worship") && kinds.has("media");
   const size = asTextSize(profile?.text_size);
@@ -23,6 +24,9 @@ async function SettingsView() {
         <SettingsLink href="/settings/text-size" label="Font Size and Type" value={TEXT_SIZES.find((s) => s.value === size)?.label} />
         <DarkModeRow initial={asTheme(profile?.theme)} canSave={!user.viewingAsPerson} />
         <SettingsLink href="/settings/navbar" label="Mobile Navbar" />
+      </SettingsGroup>
+      <SettingsGroup label="Profile">
+        <SettingsLink href="/settings/birthday" label="Birthday" value={profile?.birthday ? birthdayLabel(profile.birthday as string) : "Not set"} />
       </SettingsGroup>
       <SettingsGroup label="Login">
         <SettingsLink href="/settings/account" label="Change Email or Password" />
