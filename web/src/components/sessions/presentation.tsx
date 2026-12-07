@@ -808,14 +808,18 @@ function Slides({
       });
       const r = units[cur]!;
       let by: number | null = null;
+      // Less of a page than this left to see (under the sequence sheet, say) isn't a flip of its own:
+      // it'd look like the same page nudged up.
+      const nudge = view * 0.15;
       if (d > 0) {
-        if (r.top <= top + 2 && r.bottom > box.top + view + 2) by = Math.min(view * 0.9, r.bottom - (box.top + view));
+        if (r.top <= top + 2 && r.bottom - (box.top + view) > nudge) by = Math.min(view * 0.9, r.bottom - (box.top + view));
         else {
           const next = units.find((u) => u.top > top + 2);
           if (next) by = next.top - top;
         }
-      } else if (r.top < top - 2) by = Math.max(-view * 0.9, r.top - top);
+      } else if (r.top < top - nudge) by = Math.max(-view * 0.9, r.top - top);
       else if (cur > 0) by = units[cur - 1]!.top - top;
+      else by = r.top - top;
       if (by) el.scrollTop += by;
     },
     [phone, covered],
@@ -1005,7 +1009,8 @@ function Slides({
       {/* Flipping: it doesn't scroll freely (until zoomed in), only a page at a time. */}
       <div ref={scroller} onScroll={onScroll} onWheel={onWheel} onClick={onTap} onPointerDown={keep} onTouchStart={keep} onKeyDown={keep} className={`min-w-0 overscroll-contain ${flips ? "overflow-hidden" : "overflow-y-auto"} ${phone ? "flex-1" : "w-1/2 flex-none"}`}>
         <div>
-          <div ref={pages} className={`space-y-3 ${phone ? "touch-pan-x touch-pan-y p-2" : "p-4"}`}>
+          {/* Flipping: a finger drag moves nothing (else a swipe's slight up or down scrolls the window behind). */}
+          <div ref={pages} className={`space-y-3 ${phone ? "p-2" : "p-4"} ${flips ? "touch-none" : phone ? "touch-pan-x touch-pan-y" : ""}`}>
             {own && session.ownSet && (
               <PdfSheet
                 key={session.ownSet.id}
@@ -1111,14 +1116,22 @@ type InkStep = { sheet: string; before: SheetInk | undefined; after: SheetInk | 
 /** Where a text box is: its songsheet (and what that is now), page, and id. */
 type TextAt = { sheet: string; fingerprint: string; page: number; id: string };
 /** Text boxes left empty are tidied away. */
+/**
+ * Notes written on a songsheet still belong on it now: the same song and file. A fingerprint is the
+ * song's id and the sheet's address; the address's query (?key=…, &to=1, ?v=<customised version>) is
+ * only its key or version, so a song moved to another key keeps its notes.
+ */
+const sameSong = (a: string, b: string) => a.split("?")[0] === b.split("?")[0];
+
 const dropEmptyText = (ink: SheetInk): SheetInk =>
   ink.pages.some((p) => p.some((m) => isText(m) && !m.v.trim())) ? { ...ink, pages: ink.pages.map((p) => p.filter((m) => !isText(m) || m.v.trim())) } : ink;
 
 /**
  * The viewer's handwriting on this session's songsheets: loaded once, autosaved a moment after each
  * stroke (and straight away when presentation mode closes or the app is put away), with undo and redo.
- * A songsheet whose fingerprint has changed since (the worship leader changed its song, key or file)
- * shows clean, and its next stroke replaces the old notes; the other songsheets keep theirs.
+ * A songsheet whose song has changed since (the worship leader chose another song, or attached another
+ * file) shows clean, and its next stroke replaces the old notes; the other songsheets keep theirs. A
+ * new key (or customised sheet) keeps them: see sameSong.
  */
 type Annotations = ReturnType<typeof useAnnotations>;
 
@@ -1194,7 +1207,7 @@ function useAnnotations(planId: string) {
   };
   const shown = (sheet: string, fingerprint: string) => {
     const ink = all?.[sheet];
-    return ink && ink.fingerprint === fingerprint ? ink : null;
+    return ink && sameSong(ink.fingerprint, fingerprint) ? ink : null;
   };
   /**
    * Change one page's marks, as a step to undo. With `merge` the same as the last step's, it joins
@@ -1202,7 +1215,7 @@ function useAnnotations(planId: string) {
    */
   const edit = (sheet: string, fingerprint: string, page: number, change: (marks: Mark[]) => Mark[], merge?: string, drop?: (last: InkStep) => boolean) => {
     const before = store.current[sheet];
-    const pages = before?.fingerprint === fingerprint ? before.pages.slice() : [];
+    const pages = before && sameSong(before.fingerprint, fingerprint) ? before.pages.slice() : [];
     while (pages.length <= page) pages.push([]);
     pages[page] = change(pages[page]!);
     const after = { fingerprint, pages };
@@ -1218,7 +1231,7 @@ function useAnnotations(planId: string) {
   /** A text box as it is now (from the store, so a page's handlers from an earlier render still see the latest). */
   const text = (at: TextAt) => {
     const ink = store.current[at.sheet];
-    return ink?.fingerprint === at.fingerprint ? ink.pages[at.page]?.find((m): m is TextBox => isText(m) && m.id === at.id) : undefined;
+    return ink && sameSong(ink.fingerprint, at.fingerprint) ? ink.pages[at.page]?.find((m): m is TextBox => isText(m) && m.id === at.id) : undefined;
   };
   return {
     ready: all !== null,
@@ -1239,7 +1252,7 @@ function useAnnotations(planId: string) {
       if (!box) return;
       // Made and left empty (nothing else done since): as if it never was.
       const empty = !box.v.trim();
-      const madeIn = (step: InkStep) => !step.before || step.before.fingerprint !== at.fingerprint || !step.before.pages[at.page]?.some((m) => isText(m) && m.id === at.id);
+      const madeIn = (step: InkStep) => !step.before || !sameSong(step.before.fingerprint, at.fingerprint) || !step.before.pages[at.page]?.some((m) => isText(m) && m.id === at.id);
       edit(at.sheet, at.fingerprint, at.page, (marks) => marks.filter((m) => !(isText(m) && m.id === at.id)), empty ? `tx:${at.id}` : undefined, empty ? madeIn : undefined);
     },
     canUndo: history.undo.length > 0,
