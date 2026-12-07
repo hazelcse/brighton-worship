@@ -32,7 +32,7 @@ export async function MemberRules({
           {mine.map(({ rule, reason }) => (
             <li key={rule.id} className={rule.enabled ? "" : "opacity-60"}>
               {reason === "serve-less"
-                ? `${member.name} serves less under “Share the load fairly” (share ${share}).`
+                ? `${member.name} serves ${(share ?? 1) < 1 ? "less" : "more"} under “Share the load fairly” (share ${share}).`
                 : ruleSentence(rule.params, people, frequencyExemptions(rule, rules, people))}
             </li>
           ))}

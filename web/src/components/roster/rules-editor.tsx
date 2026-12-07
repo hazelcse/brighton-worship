@@ -454,7 +454,7 @@ function RuleBuilder({
   );
 }
 
-/** One person who serves less: an orange chip; click the number to change it. */
+/** One person who serves less or more: an orange chip; click the number to change it. */
 function ServeLessChip({
   name,
   factor,
@@ -471,7 +471,7 @@ function ServeLessChip({
   const [editing, setEditing] = useState(false);
   if (!editable) {
     return (
-      <li className="inline-flex items-center gap-1 rounded-full border border-orange-200 bg-orange-50 px-2.5 py-0.5 text-orange-900" title="Serves less">
+      <li className="inline-flex items-center gap-1 rounded-full border border-orange-200 bg-orange-50 px-2.5 py-0.5 text-orange-900" title={factor < 1 ? "Serves less" : "Serves more"}>
         <span className="font-medium">{name}</span>
         <span className="tabular-nums text-orange-700">×{factor}</span>
       </li>
@@ -484,7 +484,7 @@ function ServeLessChip({
         <input
           type="number"
           min={0.1}
-          max={0.9}
+          max={2}
           step={0.1}
           defaultValue={factor}
           autoFocus
@@ -518,7 +518,7 @@ function ServeLessChip({
   );
 }
 
-/** Root: members who should serve less under "Share the load fairly" (factor below 1). */
+/** Root: members who should serve less or more under "Share the load fairly" (share 0.1 to 2, not 1). */
 function ServeLess({ reduced, people, editable }: { reduced: Record<string, number>; people: People; editable: boolean }) {
   const [pending, start] = useTransition();
   const [adding, setAdding] = useState(false);
@@ -534,8 +534,8 @@ function ServeLess({ reduced, people, editable }: { reduced: Record<string, numb
   return (
     <div className="space-y-1.5 text-xs">
       <p className="text-muted">
-        <span className="font-medium text-foreground">Serve less</span> · everyone counts as 1; a lower share means serving less often
-        (0.5 ≈ half).
+        <span className="font-medium text-foreground">Serve less / more</span> · everyone counts as 1; a lower share means serving
+        less often (0.5 ≈ half), a higher one more often (up to 2 ≈ double).
       </p>
       <ul className="flex flex-wrap items-center gap-1.5">
         {entries.map(([id, f]) => (
@@ -546,7 +546,7 @@ function ServeLess({ reduced, people, editable }: { reduced: Record<string, numb
           {adding ? (
             <select
               autoFocus
-              aria-label="Add someone who should serve less"
+              aria-label="Add someone who should serve less or more"
               className="h-6 rounded-full border border-orange-200 bg-surface px-2 text-xs outline-none focus:ring-2 focus:ring-orange-300"
               value=""
               onBlur={() => setAdding(false)}
@@ -567,7 +567,7 @@ function ServeLess({ reduced, people, editable }: { reduced: Record<string, numb
           ) : (
             <button
               type="button"
-              aria-label="Add someone who should serve less"
+              aria-label="Add someone who should serve less or more"
               disabled={pending}
               onClick={() => setAdding(true)}
               className="grid h-6 w-6 place-items-center rounded-full border border-dashed border-orange-300 text-sm text-orange-700 hover:bg-orange-50"

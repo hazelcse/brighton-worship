@@ -39,17 +39,38 @@ def test_an_instrument_not_listed_is_not_rostered():
     assert r.unfilled
 
 
-def test_hand_edits_against_the_advanced_settings_are_flagged():
+def test_hand_edits_past_the_advanced_settings_are_fine():
     ann = Person("ann", "Ann", ["keys", "bass"], 50, "both",
                  serving={"keys": {"sunday": 0}, "bass": {"sunday": 100}})
     sessions = [_sunday("em", {"keys": 1}), _pnp("em", {"bass": 1})]
     issues, _ = check_assignments(sessions, [ann], {
-        "sun": [{"member": "ann", "role": "keys", "also": []}],
+        "sun": [{"member": "ann", "role": "keys", "also": []}],  # keys at CM only
+        "pnp": [{"member": "ann", "role": "bass", "also": []}],  # bass not at P&Ps
+    })
+    assert issues == []
+
+
+def test_hand_edit_past_the_em_cm_share_is_fine():
+    ann = Person("ann", "Ann", ["keys"], 0)  # CM only
+    issues, _ = check_assignments([_sunday("em", {"keys": 1})], [ann], {"sun": [{"member": "ann", "role": "keys", "also": []}]})
+    assert issues == []
+
+
+def test_hand_edits_only_flag_parts_they_cant_play():
+    # Ann plays keys and guitar but is only rostered for keys, and only at Sundays.
+    ann = Person("ann", "Ann", ["keys"], None, "sunday", plays=["keys", "acoustic guitar"])
+    sessions = [_sunday("em", {"acoustic guitar": 1}), _pnp("em", {"bass": 1})]
+    issues, _ = check_assignments(sessions, [ann], {
+        "sun": [{"member": "ann", "role": "acoustic guitar", "also": []}],
         "pnp": [{"member": "ann", "role": "bass", "also": []}],
     })
-    kinds = {(i["session"], i["kind"]) for i in issues}
-    assert ("sun", "ministry") in kinds
-    assert ("pnp", "serves") in kinds
+    assert [(i["session"], i["kind"]) for i in issues] == [("pnp", "skill")]
+
+
+def test_advanced_hand_edit_of_an_instrument_not_rostered_is_fine():
+    ann = Person("ann", "Ann", ["keys"], None, "both", serving={}, plays=["keys"])
+    issues, _ = check_assignments([_pnp("cm", {"keys": 1})], [ann], {"pnp": [{"member": "ann", "role": "keys", "also": []}]})
+    assert issues == []
 
 
 def test_each_slider_is_balanced_on_its_own():

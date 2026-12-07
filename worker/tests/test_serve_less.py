@@ -1,4 +1,4 @@
-"""'Serve less': a share of f gives about f times a normal load (0.5 = about half)."""
+"""'Serve less / more': a share of f gives about f times a normal load (0.5 = about half, 2 = double)."""
 
 from datetime import date, timedelta
 
@@ -23,9 +23,10 @@ def _counts(share: float) -> tuple[int, int]:
     return n["a"], n["b"]
 
 
-@pytest.mark.parametrize(("share", "expected_b"), [(1.0, 6), (0.5, 4), (0.25, 2)])
+@pytest.mark.parametrize(("share", "expected_b"), [(1.0, 6), (0.5, 4), (0.25, 2), (2.0, 8), (1.5, 7)])
 def test_share_scales_load(share, expected_b):
-    # B's load is about share x A's: 6/6, 4/8 (half), 2/10 (a fifth, the closest to a quarter).
+    # B's load is about share x A's: 6/6, 4/8 (half), 2/10 (a fifth, the closest to a quarter),
+    # 8/4 (double), 7/5 (closest to 1.5x).
     a, b = _counts(share)
     assert a + b == 12
     assert b == expected_b

@@ -98,7 +98,7 @@ export function CellEditor({
   sessions: SessionRow[];
   assignments: AssignmentRow[];
   people: EditPerson[];
-  /** Serve-less shares (below 1); everyone else counts as 1. */
+  /** Serve less / more shares (0.1 to 2); everyone else counts as 1. */
   shares: Record<string, number>;
   onClose: () => void;
   /** After the edit is written: the table shows it and re-checks the roster (the dialog closes first). */

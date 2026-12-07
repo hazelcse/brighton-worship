@@ -75,6 +75,8 @@ DEFAULT_FAIRNESS_WEIGHT = 0.5  # used only if the permanent "share the load fair
 SPLIT_WEIGHT = 0.7  # built-in soft rule: EM/CM split
 VARIETY_SECONDS = 20  # time for the second, team-mixing pass
 LOAD_SCALE = 10  # session weight 0.6 -> 6
+OBJECTIVE_SCALE = 10  # the solver's objective is the penalties x this, so a fractional coefficient (a share's 1/f) stays exact enough
+SHARE_MIN, SHARE_MAX = 0.1, 2.0  # "serve less / more" shares: 1 = a normal share
 
 
 @dataclass
@@ -121,6 +123,13 @@ class Person:
     # its EM share allows the session's ministry. em_percent / serves then hold a summary of these
     # (any type on anywhere; the average share), which the person-level checks use.
     serving: dict[str, dict[str, int | None]] | None = None
+    # Everything they play on this team, rostered for or not (None: the same as `instruments`).
+    # A hand edit is only flagged for a part they can't play at all.
+    plays: list[str] | None = None
+
+    @property
+    def can_play(self) -> list[str]:
+        return self.instruments if self.plays is None else self.plays
 
 
 @dataclass
@@ -261,23 +270,17 @@ def check_assignments(sessions: list[Session], people: list[Person],
                 issues.append({**base, "kind": "absent_rehearsal"})
             if s.date in person.elsewhere:
                 issues.append({**base, "kind": "other_team", "team": person.elsewhere[s.date]})
-            if role not in person.instruments:
+            # Who plays the part is all that's checked: where and how they're rostered (rostered for
+            # this instrument or not, "serves at", EM/CM share, advanced config) only guides the
+            # generator, and a hand edit can go past it.
+            if role not in person.can_play:
                 issues.append({**base, "kind": "skill"})
-            elif person.serving is not None:
-                # Advanced config: checked for this instrument at this service type.
-                problem = role_problem(person, s, role)
-                if problem:
-                    issues.append({**base, "kind": problem})
-            if person.serving is None and not (s.ministry == "any" or (s.ministry == "em" and serves_em(person)) or (s.ministry == "cm" and serves_cm(person))):
-                issues.append({**base, "kind": "ministry"})
-            if person.serving is None and ((person.serves == "sunday" and s.category == "pnp") or (person.serves == "pnp" and s.category == "service")):
-                issues.append({**base, "kind": "serves"})
             also = []
             for t in a.get("also") or []:
                 if role not in INSTRUMENTS:
                     issues.append({**base, "kind": "attached_singer", "role": t})
                     continue
-                if t not in person.instruments:
+                if t not in person.can_play:
                     issues.append({**base, "kind": "skill", "role": t})
                 also.append(t)
             rows.append({"member": pid, "role": role, "also": also})
@@ -469,9 +472,10 @@ def solve(sessions: list[Session], people: list[Person], rules: list[Rule], quar
 
     fairness_rule = next((r for r in rules if r.template == "fairness"), None)
     fairness_weight = fairness_rule.weight if fairness_rule else DEFAULT_FAIRNESS_WEIGHT
-    # "Serve less": a factor f < 1 scales a member's fair share; their squared load costs 1/f as much.
-    # (The cheapest split has 2L/f equal for everyone, so load ends up proportional to f: 0.5 = about
-    # half. Dividing by f^2 instead would give f^2, i.e. 0.5 = about a quarter.)
+    # "Serve less / more": a share f (0.1-2, 1 = normal) scales a member's fair share; their squared
+    # load costs 1/f as much. (The cheapest split has 2L/f equal for everyone, so load ends up
+    # proportional to f: 0.5 = about half, 2 = about double. Dividing by f^2 instead would give f^2.)
+    # (Kept in params.reduced, its name from when shares could only go down.)
     reduced = {k: float(v) for k, v in ((fairness_rule.params or {}).get("reduced") or {}).items()} if fairness_rule else {}
     spacing_rule = next((r for r in rules if r.template == "spacing"), None)
     variety_rule = next((r for r in rules if r.template == "variety"), None)
@@ -734,8 +738,8 @@ def solve(sessions: list[Session], people: list[Person], rules: list[Rule], quar
         load = m.NewIntVar(0, total_weighted, f"load_{person.id[:6]}")
         m.Add(load == sum(w * e for w, e in terms))
         loads[person.id] = load
-        factor = min(1.0, max(0.1, reduced.get(person.id, 1.0)))
-        fair_coef = round(fairness_weight * 10 / factor)
+        factor = min(SHARE_MAX, max(SHARE_MIN, reduced.get(person.id, 1.0)))
+        fair_coef = fairness_weight * 10 / factor  # fractional: the objective is scaled (OBJECTIVE_SCALE)
         if fair_coef > 0 and not hard_only:  # weight 0 switches balancing off
             # Balanced per category (services vs P&P), so P&Ps can't make up for missing Sundays.
             # Within a category the heaviest session counts 10, so both categories pull equally hard.
@@ -801,7 +805,7 @@ def solve(sessions: list[Session], people: list[Person], rules: list[Rule], quar
     use_variety = bool(variety_rule and variety_rule.weight > 0) and not hard_only
     if fixed is not None and use_variety:
         penalties += add_variety()  # scoring a given roster: just count the repeats
-    main_obj = sum(c * e for c, e, _, _ in penalties)
+    main_obj = sum(round(c * OBJECTIVE_SCALE) * e for c, e, _, _ in penalties)
     m.Minimize(main_obj)
 
     solver = cp_model.CpSolver()
@@ -945,9 +949,10 @@ def solve(sessions: list[Session], people: list[Person], rules: list[Rule], quar
         "within_3_weeks": sum(1 for g in gaps if g <= 21),
     }
 
-    by_kind: dict[str, int] = defaultdict(int)
+    by_kind: dict[str, float] = defaultdict(float)
     for c, e, kind, _ in penalties:
         by_kind[kind] += c * actual(e)
+    by_kind = {k: round(v) for k, v in by_kind.items()}
     res.objective = {"total": int(sum(by_kind.values())), **by_kind}
     res.status = "impossible" if (res.unfilled or res.hard_broken) else ("optimal" if status == cp_model.OPTIMAL else "feasible")
     return res

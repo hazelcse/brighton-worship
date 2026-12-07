@@ -29,7 +29,20 @@ def _member_fields(db: Client, team_id: str) -> tuple[bool, bool, bool]:
     return bool(fields.get("ministry", True)), bool(fields.get("serves", True)), bool(fields.get("rules", True))
 
 
-def _load(db: Client, roster_id: str):
+DEFAULT_RULE_FIELDS = ("id", "hard", "weight", "enabled", "permanent", "template", "params", "created_at")
+
+
+def _default_rules(db: Client, team_id: str) -> list[dict]:
+    """The team's default rules as they are now (switched-off ones too), as kept in rosters.default_rules."""
+    rows = (db.table("roster_rules").select(", ".join(DEFAULT_RULE_FIELDS)).eq("team_id", team_id)
+            .is_("roster_id", "null").order("permanent", desc=True).order("created_at").execute().data)
+    return [{k: r[k] for k in DEFAULT_RULE_FIELDS} for r in rows]
+
+
+def _load(db: Client, roster_id: str, live_defaults: bool = False):
+    """live_defaults: use the team's default rules as they are now (generating) rather than the
+    copy the roster kept when it was generated (checking), so later changes to the defaults don't
+    reach rosters already generated. A roster without a copy uses the current defaults."""
     roster = db.table("rosters").select("*").eq("id", roster_id).single().execute().data
     sess_rows = (db.table("roster_sessions").select("*").eq("roster_id", roster_id)
                  .eq("cancelled", False).order("date").execute().data)
@@ -49,11 +62,16 @@ def _load(db: Client, roster_id: str):
                      .select("user_id, instruments, no_roster_roles, em_percent, serves, advanced, advanced_serving")
                      .eq("team_id", team_id).execute().data}
     elsewhere = _serving_elsewhere(db, team_id, roster["starts_on"], roster["ends_on"])
+    kept = roster.get("default_rules")
+    defaults = _default_rules(db, team_id) if live_defaults or kept is None else kept
+    roster["default_rules"] = defaults
+    own = (db.table("roster_rules").select("*").eq("team_id", team_id).eq("roster_id", roster_id)
+           .order("created_at").execute().data)
     rules = [
         Rule(r["id"], r["hard"], float(r["weight"]), r["template"], r["params"])
         # this team's defaults (roster_id null) plus this roster's own rules
-        for r in db.table("roster_rules").select("*").eq("team_id", team_id).eq("enabled", True)
-        .or_(f"roster_id.is.null,roster_id.eq.{roster_id}").execute().data
+        for r in [*defaults, *own]
+        if r["enabled"]
     ]
     before = _served_before(db, team_id, roster["starts_on"], _lookback_weeks(rules))
     people = [
@@ -63,7 +81,7 @@ def _load(db: Client, roster_id: str):
                t["em_percent"] if use_ministry else None,
                (t.get("serves") or "both") if use_serves else "both",
                absent.get(p["id"], set()), p.get("gender"), elsewhere.get(p["id"], {}), before.get(p["id"], []),
-               _advanced_serving(t, use_ministry, use_serves))
+               _advanced_serving(t, use_ministry, use_serves), list(t["instruments"] or []))
         # only this team's members; developer accounts are never rostered
         for p in (db.table("profiles").select("id, full_name, email, gender")
                   .in_("id", list(team_profiles)).eq("is_active", True).eq("is_developer", False).execute().data
@@ -171,7 +189,7 @@ def _key(rows: list[dict]) -> set[tuple]:
 
 
 def generate(db: Client, roster_id: str, time_limit: float = 30.0) -> dict:
-    roster, sessions, people, rules = _load(db, roster_id)
+    roster, sessions, people, rules = _load(db, roster_id, live_defaults=True)
     if roster["status"] != "draft":
         raise ValueError("Only draft rosters can be generated.")
     if not sessions:
@@ -198,6 +216,7 @@ def generate(db: Client, roster_id: str, time_limit: float = 30.0) -> dict:
     db.table("rosters").update({
         "result": result,
         "generated_assignments": rows,  # for "reset to generated" and to spot hand edits
+        "default_rules": roster["default_rules"],  # later changes to the defaults leave this roster alone
         "check": None,
         "generated_at": now,
         "updated_at": now,

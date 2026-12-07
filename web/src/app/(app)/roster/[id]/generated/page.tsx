@@ -96,7 +96,7 @@ async function GeneratedView({ params }: { params: Promise<{ id: string }> }) {
         generatedKeys,
         problemCells: problemCells(check, generated, sessions, people, sentence),
         quarter: { start: roster.starts_on, end: roster.ends_on },
-        // "Serve less" shares from the fairness rule (everyone else is 1)
+        // "Serve less / more" shares from the fairness rule (everyone else is 1)
         shares: (() => {
           const f = rules.find((r) => r.params.template === "fairness")?.params;
           return f && f.template === "fairness" ? (f.reduced ?? {}) : {};

@@ -424,7 +424,7 @@ every kind of card below too. **From 640px** it's the other way up, like a Googl
 then the songs, then a strip of its own along the bottom (line above, `bg-background/60`) with the service name
 (one line, cut off with …), the pills right after it and the date under them, and a 36px ⋮ at its right
 (`session-card-menu.tsx`; not on "To confirm" cards): **Presentation mode**, **Download set** (every songsheet as one PDF, made in the browser; its progress shows in a small box under the ⋮),
-**Upload own set** (a 448px popup like "Upload your own songsheet": PDF or .docx up to 10 MB, one per person per session, only they see it), **Duplicate session** (a copy of what they see, plan, links, band and attached songsheets, as their own personal session named "… (copy)", not linked to the original, and opened; "Making a copy…" shows under the ⋮; all four greyed out on a blank
+**Upload own set** (a 448px popup like "Upload your own songsheet": PDF or .docx up to 10 MB, one per person per session, only they see it), **Duplicate session** (a copy of what they see, plan, links, band, attached songsheets, their own uploaded set and their own handwriting on the songsheets and on that set, all copied, as their own personal session named "… (copy)", not linked to the original, and opened; "Making a copy…" shows under the ⋮; all four greyed out on a blank
 draft) and **Delete session** (red; asks first; greyed out except on personal sessions). On phones
 the ⋮ is at the card's top right (badges to its left) and its menu opens down. Presentation mode
 (`presentation.tsx`) is full screen: a 48px bar with the service name, "Standard / Own" (12px, the one in view orange; once they've uploaded their own set or written on a songsheet; keeps the song, and the browser remembers the choice, Own at first and again after each upload. Standard is always the songsheets as they are, never written on; Own is their uploaded set, or without one the standard songsheets with their notes), a 36px text-size button (phone style only; it opens a small rounded menu under it with 40px − and +), a 36px phone / desktop switch (from 640px only), a 36px "Write on the songsheets" button (a pen on a page; everyone; see Writing below), a 36px "Edit the sequences" button (list lines with a pencil; the session's confirmed worship leaders only; see below) and ✕, then every song's songsheet PDF (the
@@ -452,7 +452,7 @@ kept as their own objects (not drawn into the ink, untouched by the eraser), siz
 width, so they stay movable and editable every time. Outside annotating they're just the text, in the body font. "Saving…" / "Not saved, retrying" shows in a small box under the
 island. Only a pen (Apple Pencil, S Pen, Surface Pen) draws; a mouse or a finger never does: it scrolls and pinches, and a
 quick two-finger tap on the songsheets undoes the last stroke (the browser remembers the tools). Each person's notes are their own, per session and
-songsheet; a songsheet whose song, key, file or customised version changes starts clean, the others keep theirs.
+songsheet; a songsheet whose song or file changes starts clean, the others keep theirs (a new key or customised version keeps them, since 8 Dec 2026).
 **Editing (since 5 Dec 2026):** the pencil takes the session's editing
 lock (the same one as the session page's, so the whole session is being edited; if the other worship leader has it, a
 box under the bar says who). While editing, the pencil is an orange "✓ Save" pill (32px tall), and the sequence of

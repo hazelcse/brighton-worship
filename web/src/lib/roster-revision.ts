@@ -68,7 +68,7 @@ export async function revisionOf(publishedId: string, db: Db = createAdminClient
 export async function createRevision(publishedId: string, userId: string, db: Db = createAdminClient()): Promise<string> {
   const { data: pub } = await db
     .from("rosters")
-    .select("id, team_id, status, starts_on, ends_on, result, generated_at, check")
+    .select("id, team_id, status, starts_on, ends_on, result, generated_at, check, default_rules")
     .eq("id", publishedId)
     .maybeSingle();
   if (!pub) throw new Error("Roster not found.");
@@ -105,6 +105,8 @@ export async function createRevision(publishedId: string, userId: string, db: Db
       created_by: userId,
       result: remapIds(pub.result, ids),
       generated_at: pub.generated_at,
+      // The default rules the published roster was generated with, not today's.
+      default_rules: pub.default_rules,
       // The published roster's check lists cells hand-edited while it was a draft; in the copy, orange
       // means "differs from the published roster", so nothing starts out marked as changed.
       check: (() => {

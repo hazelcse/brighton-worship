@@ -677,10 +677,10 @@ export function LoadsTable({
                 <tr key={l.member}>
                   <td className="py-1.5 pr-3 font-medium">
                     {l.name}
-                    {l.factor !== undefined && l.factor < 1 && (
+                    {l.factor !== undefined && l.factor !== 1 && (
                       <span
                         className="ml-1 text-xs font-normal text-muted"
-                        title="Serves less"
+                        title={l.factor < 1 ? "Serves less" : "Serves more"}
                       >
                         ×{l.factor}
                       </span>
