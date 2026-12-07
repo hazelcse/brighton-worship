@@ -90,7 +90,7 @@ async function MemberView({ params }: { params: Promise<{ id: string }> }) {
               mode="edit"
               teamConfig={user.team.config}
               action={updateMember.bind(null, m.id)}
-              defaults={{ name: m.name, email: m.email, instruments: m.instruments, noRosterRoles: m.noRosterRoles, emPercent: m.emPercent, gender: m.gender, birthday: m.birthday, serves: m.serves, isActive: m.isActive }}
+              defaults={{ name: m.name, email: m.email, instruments: m.instruments, noRosterRoles: m.noRosterRoles, emPercent: m.emPercent, gender: m.gender, birthday: m.birthday, serves: m.serves, isActive: m.isActive, advanced: m.advanced, serving: m.serving }}
               // Delete at the bottom right, in the Save row (it confirms in a popup; for someone on
               // another team too, it only takes them off this team).
               end={canManage && <DeleteMemberButton id={m.id} name={m.name} team={user.team.name} otherTeams={m.otherTeams} />}

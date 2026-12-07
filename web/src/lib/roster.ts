@@ -4,6 +4,8 @@
  * Dates are plain "YYYY-MM-DD" strings (no time zones).
  */
 
+import { servingAllows, type Serving } from "@/lib/advanced-serving";
+
 // ---------------------------------------------------------------------------
 // Roles
 // ---------------------------------------------------------------------------
@@ -436,7 +438,15 @@ export type Rule = {
   params: RuleParams;
 };
 
-export type People = { id: string; name: string; instruments: string[]; emPercent: number | null; serves?: "both" | "sunday" | "pnp" }[];
+export type People = {
+  id: string;
+  name: string;
+  instruments: string[];
+  emPercent: number | null;
+  serves?: "both" | "sunday" | "pnp";
+  /** Advanced config (advanced-serving.ts), when it's on: per instrument and service type. */
+  serving?: Serving | null;
+}[];
 
 export function subjectText(s: Subject, people: People): string {
   switch (s.kind) {
@@ -637,7 +647,7 @@ export function checkDateRuleAgainst(
       (s) =>
         (s.ministry === "any" ||
           (s.ministry === "em" ? (person.emPercent ?? 0) > 0 : (person.emPercent ?? 100) < 100)) &&
-        person.instruments.some((i) => (s.composition[i as Role] ?? 0) > 0 && !ATTACHED_ROLES.includes(i)),
+        person.instruments.some((i) => (s.composition[i as Role] ?? 0) > 0 && !ATTACHED_ROLES.includes(i) && servingAllows(person.serving, i, s)),
     );
     if (!fits) {
       const where = p.sessionKind ? "that session" : "the sessions on that date";

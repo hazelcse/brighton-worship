@@ -46,7 +46,7 @@ def _load(db: Client, roster_id: str):
     absent = _absent_dates(db, min([roster["starts_on"], *(s.rehearsal for s in sessions if s.rehearsal)]), roster["ends_on"])
     # Each member's profile on this team (what they play here, EM/CM, serves at, personal rule).
     team_profiles = {r["user_id"]: r for r in db.table("team_members")
-                     .select("user_id, instruments, no_roster_roles, em_percent, serves")
+                     .select("user_id, instruments, no_roster_roles, em_percent, serves, advanced, advanced_serving")
                      .eq("team_id", team_id).execute().data}
     elsewhere = _serving_elsewhere(db, team_id, roster["starts_on"], roster["ends_on"])
     rules = [
@@ -62,7 +62,8 @@ def _load(db: Client, roster_id: str):
                [i for i in (t["instruments"] or []) if i not in (t.get("no_roster_roles") or [] if use_rules else [])],
                t["em_percent"] if use_ministry else None,
                (t.get("serves") or "both") if use_serves else "both",
-               absent.get(p["id"], set()), p.get("gender"), elsewhere.get(p["id"], {}), before.get(p["id"], []))
+               absent.get(p["id"], set()), p.get("gender"), elsewhere.get(p["id"], {}), before.get(p["id"], []),
+               _advanced_serving(t, use_ministry, use_serves))
         # only this team's members; developer accounts are never rostered
         for p in (db.table("profiles").select("id, full_name, email, gender")
                   .in_("id", list(team_profiles)).eq("is_active", True).eq("is_developer", False).execute().data
@@ -70,6 +71,25 @@ def _load(db: Client, roster_id: str):
         for t in [team_profiles[p["id"]]]
     ]
     return roster, sessions, people, rules
+
+
+def _advanced_serving(t: dict, use_ministry: bool, use_serves: bool) -> dict[str, dict[str, int | None]] | None:
+    """A member's advanced config (team_members.advanced_serving, see web/src/lib/advanced-serving.ts)
+    when it's on and the team uses EM/CM or "serves at", else None. A team without EM/CM ignores the
+    sliders; one without "serves at" lets an instrument serve both types if either is on."""
+    raw = t.get("advanced_serving")
+    if not t.get("advanced") or not isinstance(raw, dict) or not (use_ministry or use_serves):
+        return None
+    out: dict[str, dict[str, int | None]] = {}
+    for role, opts in raw.items():
+        opts = opts if isinstance(opts, dict) else {}
+        clean = {k: (int(v) if isinstance(v, (int, float)) and use_ministry else None)
+                 for k, v in opts.items() if k in ("sunday", "pnp")}
+        if not use_serves and clean:
+            share = next(iter(clean.values()))
+            clean = {"sunday": share, "pnp": share}
+        out[role] = clean
+    return out
 
 
 def _lookback_weeks(rules: list[Rule]) -> int:

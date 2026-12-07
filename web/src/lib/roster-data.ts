@@ -144,6 +144,8 @@ export async function loadPeople(team: { id: string; config: TeamConfig }): Prom
         instruments: t.instruments,
         emPercent: t.emPercent,
         serves: t.serves,
+        // Advanced config only counts on teams with EM/CM or "serves at" (as in the generator).
+        serving: team.config.memberFields.ministry || team.config.memberFields.serves ? t.serving : null,
       },
       team.config,
     );

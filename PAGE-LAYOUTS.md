@@ -1087,7 +1087,15 @@ the month, 29 February allowed);
 shows only the ones they play, then a round "+" that opens a 224px tick-box dropdown of every
 instrument (roles on Main Media). On teams with personal rules (Main and Youth Worship, Main
 Media), clicking a pill switches it between orange (rostered) and plain (can play, not rostered);
-the separate Personal rule card was removed 1 Dec 2026. Root sees
+the separate Personal rule card was removed 1 Dec 2026. **Advanced config** (8 Dec 2026, owner's
+request; edit only, teams with EM/CM or "serves at", i.e. Main Worship): a tick box directly above
+Active, with a 12px muted line under it. Ticked, the instruments, Ministry and Serves at sections give way to
+one stacked list: each instrument pill on its own line (same pills, clicking still turns rostering
+orange / plain), the "+" last; under each rostered one, indented 24px (`ml-6`), a **Sunday services**
+and a **P&P** pill (orange = can serve there), each that's on followed on the same line by its own EM ↔ CM
+slider with the summary ("EM 70% · CM 30%", 14px muted, 112px) beside it rather than under it
+(wraps under the pill on narrow screens). Ticking it starts from their saved advanced settings, or a copy of the
+simple ones; unticking fills the simple ones in from a summary and keeps the advanced settings. Root sees
 two columns from 1024px (3 : 2): "Edit member" left (ending with an **Active** tick box: inactive
 members can't sign in, aren't rostered or emailed; moved here from Manage permissions 1 Dec 2026); the
 Permissions card and, under it, the "Roster rules" card (just its rule list; no "serves at" or

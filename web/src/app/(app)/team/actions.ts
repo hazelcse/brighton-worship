@@ -9,6 +9,7 @@ import { defaultMemberPassword } from "@/lib/default-password";
 import { membership } from "@/lib/teams";
 import { logMemberChange } from "@/lib/serving";
 import { birthdayOf } from "@/lib/birthday";
+import { readServing, servingSummary, type Serving } from "@/lib/advanced-serving";
 import type { TeamUser } from "@/lib/auth";
 
 /**
@@ -80,7 +81,32 @@ function readFields(formData: FormData, team: TeamUser["team"]) {
     formData.get("no_roster_field") === "1" && team.config.memberFields.rules
       ? [...new Set(formData.getAll("no_roster").map(String))].filter((r) => instruments.includes(r))
       : undefined;
-  return { name, email, instruments, emPercent, gender, birthday, birthdayHalf, serves, noRosterRoles };
+  // Advanced config (edit only; teams with EM/CM or "serves at"): "advanced_field" says the form has
+  // it. Its settings are sent as JSON whenever there are any, so turning it off keeps them.
+  const offersAdvanced = team.config.memberFields.ministry || team.config.memberFields.serves;
+  const hasAdvanced = formData.get("advanced_field") === "1" && offersAdvanced;
+  const advanced = hasAdvanced ? formData.get("advanced") === "on" : undefined;
+  let serving: Serving | null | undefined;
+  if (hasAdvanced && formData.get("advanced_serving") !== null) {
+    try {
+      serving = readServing(JSON.parse(String(formData.get("advanced_serving"))), instruments);
+    } catch {
+      serving = null;
+    }
+  }
+  const base = { name, email, instruments, emPercent, gender, birthday, birthdayHalf, serves, noRosterRoles, advanced, serving };
+  if (!advanced || !serving) return base;
+  // On: the simple settings are saved as a summary of the advanced ones (what reads only the
+  // person, not the instrument, keeps working: filters, the EM/CM column, rule groups).
+  const sum = servingSummary(serving, instruments, emPercent ?? null);
+  return {
+    ...base,
+    noRosterRoles: sum.noRosterRoles,
+    ...(team.config.memberFields.ministry ? { emPercent: sum.emPercent } : {}),
+    ...(team.config.memberFields.serves ? { serves: sum.serves ?? ("both" as const) } : {}),
+    // No instrument can serve anywhere: say so rather than save someone who can't be rostered.
+    advancedEmpty: sum.serves === null && instruments.length > 0,
+  };
 }
 
 /** Their profile on this team, as saved on team_members (EM/CM and "serves at" left out = keep what's saved). */
@@ -90,6 +116,8 @@ function teamFields(f: ReturnType<typeof readFields>) {
     ...(f.emPercent === undefined ? {} : { em_percent: f.emPercent }),
     ...(f.serves == null ? {} : { serves: f.serves }),
     ...(f.noRosterRoles === undefined ? {} : { no_roster_roles: f.noRosterRoles }),
+    ...(f.advanced === undefined ? {} : { advanced: f.advanced }),
+    ...(f.serving === undefined ? {} : { advanced_serving: f.serving }),
   };
 }
 
@@ -193,6 +221,7 @@ export async function updateMember(id: string, _prev: MemberFormState, formData:
     if (!name) return { ok: false, message: "Enter their name." };
     if (!/^\S+@\S+\.\S+$/.test(email)) return { ok: false, message: "Enter a valid email." };
     if (serves === null) return { ok: false, message: "Pick Sunday services, P&P or both." };
+    if ("advancedEmpty" in fields && fields.advancedEmpty) return { ok: false, message: "Turn on Sunday services or P&P for at least one instrument." };
     if (fields.birthdayHalf) return { ok: false, message: "Pick both the month and the day of their birthday, or neither." };
     if (await nameTaken(name, id)) return { ok: false, message: `There's already a member called ${name}.` };
     const off = await notOnTeam(actor, id);
@@ -231,7 +260,7 @@ export async function updateMember(id: string, _prev: MemberFormState, formData:
     }
     // Inactive accounts are blocked from signing in again (as Manage permissions used to do).
     if (setsActive) await db.auth.admin.updateUserById(id, { ban_duration: isActive ? "none" : "876000h" });
-    await db.from("audit_log").insert({ actor_id: actor.id, action: "member.update", target: id, details: { name, instruments, emPercent, gender, serves, ...(setsActive ? { isActive } : {}), team: actor.team.slug } });
+    await db.from("audit_log").insert({ actor_id: actor.id, action: "member.update", target: id, details: { name, instruments, emPercent, gender, serves, ...(fields.advanced === undefined ? {} : { advanced: fields.advanced }), ...(setsActive ? { isActive } : {}), team: actor.team.slug } });
   } catch (e) {
     return fail(e);
   }
