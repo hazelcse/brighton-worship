@@ -112,8 +112,8 @@ async function GeneratedView({ params }: { params: Promise<{ id: string }> }) {
     {/* Shares the table's filters with the phone-only filter dropdown in the header's button row. */}
     <RosterFilterProvider showMinistry={showMinistry} sessions={sessions}>
     <div className="space-y-5">
-      {/* Wider than the nav, so every roster column fits (see LAYOUT.md). */}
-      <WidePage />
+      {/* The whole window wide (16px / 24px side padding), so every roster column fits (see LAYOUT.md). */}
+      <WidePage full />
       {/* Stacked (below 1024px): 16px between the date range and the filter / buttons row. */}
       <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between lg:gap-3">
         <div>

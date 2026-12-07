@@ -23,7 +23,7 @@ Widths are in CSS pixels at normal (100%) browser zoom. "From 640px up" means wi
 
 | What | Measurement | Classes | Set in |
 |---|---|---|---|
-| Page content area (every signed-in page) | Max **992px** wide, centred. Side padding **16px** on phones, **24px** from 640px up. **24px** top and bottom (on phones the bottom padding also clears the bottom bar: `pb-[calc(1.5rem+var(--bottom-nav))]`). **Exception:** the roster editor (`/roster/[id]/generated`), root's Tracking (`/sessions/tracking`), the session workbench (`/sessions/[id]`) root's home page (`/home` signed in as root) and a lead's service page when it has a session (`/services/[id]`, `/sessions/services/[id]`), which render `<WidePage />`, are wider: max **(window width + 992px) ÷ 2**, so its edges sit halfway between the nav's edges and the window's edges (e.g. 1216px in a 1440px window). The song library (`/songs`), Team (`/team`), Manage permissions (`/team/permissions`), the published roster (`/roster/current`, 1 Dec 2026) and a lead's Tracking (`/sessions/tracking` and `/services/tracking`, 3 Dec 2026), with `<WidePage full />`, have no max width: the whole window | `mx-auto w-full max-w-page px-4 pt-6 pb-[calc(1.5rem+var(--bottom-nav))] sm:px-6 has-[[data-wide-page]]:max-w-[calc(50vw+31rem)] has-[[data-full-page]]:max-w-none` | `web/src/app/(app)/layout.tsx` |
+| Page content area (every signed-in page) | Max **992px** wide, centred. Side padding **16px** on phones, **24px** from 640px up. **24px** top and bottom (on phones the bottom padding also clears the bottom bar: `pb-[calc(1.5rem+var(--bottom-nav))]`). **Exception:** root's Tracking (`/sessions/tracking`), the session workbench (`/sessions/[id]`) root's home page (`/home` signed in as root) and a lead's service page when it has a session (`/services/[id]`, `/sessions/services/[id]`), which render `<WidePage />`, are wider: max **(window width + 992px) ÷ 2**, so its edges sit halfway between the nav's edges and the window's edges (e.g. 1216px in a 1440px window). The song library (`/songs`), Team (`/team`), Manage permissions (`/team/permissions`), the published roster (`/roster/current`, 1 Dec 2026), a lead's Tracking (`/sessions/tracking` and `/services/tracking`, 3 Dec 2026) and the roster editor (`/roster/[id]/generated`, 8 Dec 2026), with `<WidePage full />`, have no max width: the whole window | `mx-auto w-full max-w-page px-4 pt-6 pb-[calc(1.5rem+var(--bottom-nav))] sm:px-6 has-[[data-wide-page]]:max-w-[calc(50vw+31rem)] has-[[data-full-page]]:max-w-none` | `web/src/app/(app)/layout.tsx` |
 | Nav bar | Background and contents span the **full window** (since 1 Dec 2026): brand at the left edge, page links centred, inbox and profile at the right edge. **56px** tall, **16px / 24px** side padding, **8px** between items | `grid h-14 grid-cols-[1fr_auto_1fr] gap-2 px-4 sm:px-6` | `web/src/components/app-nav.tsx` |
 | Nav bar while loading | Same as the nav bar: 56px tall, full window | `h-14 px-4 sm:px-6` | `web/src/components/app-nav.tsx` |
 | Phone top bar (below 768px; replaced the dark nav bar and the 288px slide-in sidebar, 1 Dec 2026, owner's request) | **On the landing page only**; **56px** tall, light (page colour); **+** at the left, the team's name centred, inbox at the right; **16px** side padding | `grid h-14 grid-cols-[1fr_auto_1fr] px-4` | `web/src/components/bottom-nav.tsx` |
@@ -50,6 +50,10 @@ These depend on the root font size staying at the browser default (16px): nothin
 
 ## Past decisions
 
+- 8 Dec 2026: the owner asked for the roster editor (`/roster/[id]/generated`) to take up the entire
+  screen width, left edge to right edge. It now renders `<WidePage full />` (no max width), keeping the
+  usual 16px / 24px side padding like the other whole-window pages. The nav and other pages are unchanged.
+
 - 3 Dec 2026: the owner asked for the lead's Tracking page to take up the entire screen: the whole
   window wide, the table edge to edge and as tall as the rest of the window (from 640px). Both leads'
   (worship and media); root's Tracking, a list, keeps the wide width.
@@ -75,7 +79,7 @@ These depend on the root font size staying at the browser default (16px): nothin
 - 11 Nov 2026: song bank cards changed from 5 per row to the Team page's grid (4 per row). The
   toolbar was made one row: narrower filter (208 → 144px), "Needs review" became a "!" button,
   and the owner asked to be told before any edit that would break the one-row toolbar.
-- 11 Nov 2026: the owner asked for the roster editor to be wider than the nav on desktop so every
+- 11 Nov 2026 (superseded 8 Dec 2026, now the whole window): the owner asked for the roster editor to be wider than the nav on desktop so every
   roster column shows at once. Only that page is wider: first the whole window, then (same day)
   narrowed so its edges sit halfway between the nav's edges and the window's: max
   (window + 992px) ÷ 2, with the usual 24px side padding. The nav and every other page stay at 992px.

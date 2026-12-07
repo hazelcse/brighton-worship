@@ -298,7 +298,15 @@ with no explanation under them since 2 Dec 2026, only "None of your sessions can
 when Swap is greyed out)
 and the scrolling **Absences** list (root and developers: a borderless filter icon opening a tick-box list, "Only me" and "Everyone" first,
 then each person with an absence (no search); it filters the calendar too), with "+ Create absence"
-under it. The **absence form** (popup): Date (or Start / End date with Single day unticked), Single day, then
+under it. List rows read "Name – 08 Dec 2026" (or "08 Dec 2026 – 10 Dec 2026"), dates in DD MON YYYY
+(since 8 Dec 2026). A team's **lead** can open any of their team's absences (list, calendar bar or day
+popup) in the same form as the person ("Edit Sam Lee's absence") and change or delete it as they would;
+a clash goes through the same cover popup, worded for that person (since 8 Dec 2026). A lead's Create
+absence form starts with a **Name** box (`person-picker.tsx`): "Me" (picked at first), then their team
+A–Z; typing searches, names starting with it first, then a later word starting with it, then names
+containing it ("max": Maxine before Emax). Root only views.
+The **absence form** (popup): date boxes show and take DD MON YYYY ("08 Dec 2026"; `date-field.tsx`: type
+it, or the calendar button at the right opens the browser's picker), Date (or Start / End date with Single day unticked), Single day, then
 for a new absence a **Repeat** select (since 7 Dec 2026; Google Calendar's options, worded from the start
 date: Does not repeat, Daily, Weekly on Wednesday, Monthly on the first / … / last Wednesday, Annually on
 July 1, Every weekday (Monday to Friday)) and, once it repeats, an **Ends** date beside it (3 months on at
@@ -333,9 +341,9 @@ to the roster".
 2. **Rules**: "+ Add rule", three collapsible bordered groups.
 3. **Generate**: a section card, two columns from 640px, then the generate controls.
 
-**`/roster/[id]/generated`** (the roster editor): **wider than the nav**: with a few others, the only
-pages past the 992px cap (`data-wide-page`): max (window + 992px) ÷ 2, so its edges sit halfway between the
-nav's edges and the window's, giving the roster columns more room on desktop. Header stacks below 1024px: title ("Generated roster"
+**`/roster/[id]/generated`** (the roster editor): **the whole window wide** (`<WidePage full />`, no max
+width, since 8 Dec 2026, owner's request; was max (window + 992px) ÷ 2), keeping the usual 16px / 24px side
+padding, so the roster columns get all the room on desktop. Phones are unchanged (already full width). Header stacks below 1024px: title ("Generated roster"
 or the quarter) left; right: Loads (orange pill), back to planning, Reset, Save draft, Publish
 (all `h-10`). Editing a published roster: the Published / Unpublished changes / Editing badges sit
 to the right of the title at every width (each wraps on its own), and the buttons are Load, Reset,
@@ -484,8 +492,8 @@ Where the Band toggle would be: "No band" (muted) and a 32px +, or the same togg
 112px from the left; both open the **Band** dialog (448px): a text box per part, + beside the last for another, ✕, Save.
 A song's lead vox dropdown lists the names typed in as Worship Leader and Vocalist (any name, no account needed; added 4 Dec 2026). If a chosen name is later taken out of the band, the dropdown shows "Name (not in the band any more)".
 
-**`/sessions/[id]` (workbench / session builder)**: **wider than the nav**, the same width as the
-roster editor (`<WidePage />`: max (window + 992px) ÷ 2). Two columns from 1024px: the plan on the left and a
+**`/sessions/[id]` (workbench / session builder)**: **wider than the nav**, the wide width
+(`<WidePage />`: max (window + 992px) ÷ 2; the roster editor used it too until it went whole-window, 8 Dec 2026). Two columns from 1024px: the plan on the left and a
 sticky **song bank** panel on the right (384px at lg, 448px at xl by default; collapses to a 44px strip when
 minimised). The 16px gap between them is a drag handle (line shows on hover; arrow keys move it
 16px, Shift 64px; double-click resets): it moves the split only, never the page width. The bank
@@ -729,7 +737,7 @@ tint orange; sessions marked as no session have no checkbox and show their reaso
 row. List view: collapsible rows (date 112px → 144px at sm), details in two columns from 768px;
 each row ends with a pencil then a bin (same popup, for that one session).
 
-**`/sessions/tracking` as root**: the roster editor's width (`<WidePage />`), same header, search and actions as above, but no table:
+**`/sessions/tracking` as root**: the wide width (`<WidePage />`: max (window + 992px) ÷ 2), same header, search and actions as above, but no table:
 there is no Columns menu and no Table/List switch, and the list holds **every worship team's**
 services (Main and Youth together, newest first, `loadAllServices` in
 `web/src/lib/tracking-data.ts`). The Filters dropdown becomes one 40px button labelled with what's

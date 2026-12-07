@@ -112,10 +112,10 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
       <Suspense fallback={<AppNavSkeleton />}>
         <SignedInNav />
       </Suspense>
-      {/* A page showing <WidePage /> (the roster editor, Tracking, the session workbench) is wider than the nav: its edges sit
+      {/* A page showing <WidePage /> (root's Tracking, the session workbench) is wider than the nav: its edges sit
           halfway between the nav's edges and the window's, i.e. max (100vw + 992px) / 2. WidePage drops
           its data-wide-page marker while its page is hidden, so other pages stay 992px. <WidePage full />
-          (the song library) spans the whole window. See LAYOUT.md. On phones the bottom padding also
+          (the song library, the roster editor) spans the whole window. See LAYOUT.md. On phones the bottom padding also
           clears the bottom bar (--bottom-nav, 0 from 768px). */}
       <main className="mx-auto w-full max-w-page flex-1 px-4 pt-6 pb-[calc(1.5rem+var(--bottom-nav))] sm:px-6 has-[[data-wide-page]]:max-w-[calc(50vw+31rem)] has-[[data-full-page]]:max-w-none">
         <Suspense fallback={<p className="text-sm text-muted">Loading…</p>}>{children}</Suspense>

@@ -8,6 +8,7 @@ import { ScheduleView, type Absence, type Area, type ServiceEvent } from "@/comp
 import { loadCoverDetail, loadMySessions } from "@/lib/serving";
 import { AutoRefresh } from "@/components/auto-refresh";
 import { groupTeams, loadTeams, teamMemberIds, type Team } from "@/lib/teams";
+import { membersLedBy } from "@/lib/absence-server";
 
 export const metadata: Metadata = { title: "Absences · Brighton Worship" };
 
@@ -53,7 +54,7 @@ async function Schedule({ searchParams }: { searchParams: Promise<{ cover?: stri
   });
 
   const { cover: coverId } = await searchParams;
-  const [services, mySessions, cover] = await Promise.all([
+  const [services, mySessions, cover, ledMembers] = await Promise.all([
     // Root: every team's services and rehearsals; a lead: their own team's.
     user.isRoot
       ? loadTeams().then((ts) => loadServices(ts.map((t) => t.id), new Map(ts.map((t) => [t.id, t]))))
@@ -64,6 +65,8 @@ async function Schedule({ searchParams }: { searchParams: Promise<{ cover?: stri
           : Promise.resolve([]),
     observed ? Promise.resolve([]) : loadMySessions(user.id),
     coverId ? loadCoverDetail(coverId, user.id) : Promise.resolve(null),
+    // A team's lead can change their team's absences just as each person would (root only views).
+    user.isLead && !user.isObserver ? membersLedBy(user.id) : Promise.resolve([]),
   ]);
 
   return (
@@ -83,6 +86,8 @@ async function Schedule({ searchParams }: { searchParams: Promise<{ cover?: stri
         // filter is by team (not person); without absences it gets a list of upcoming services instead.
         isLead={user.isLead || user.isObserver}
         readOnly={user.isObserver}
+        team={ledMembers}
+        userName={user.fullName || user.email}
         {...(teamsOf && observed ? { teamFilter: observed.map((t) => ({ value: t.id, label: t.name })) } : {})}
         servicesOnly={Boolean(observed && !teamsOf)}
         mySessions={mySessions}

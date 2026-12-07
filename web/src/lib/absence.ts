@@ -2,6 +2,8 @@
 
 export type AbsenceInput = {
   id?: string;
+  /** New absences only: whose it is, for a lead adding one for someone on their team (the viewer's own by default). */
+  memberId?: string;
   startsOn: string;
   endsOn: string;
   reason: string;
