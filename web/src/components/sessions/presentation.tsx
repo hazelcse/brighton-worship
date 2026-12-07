@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { flushSync } from "react-dom";
 import {
   acquireLock,
   getSongDetail,
@@ -13,7 +14,7 @@ import {
 } from "@/app/(app)/sessions/actions";
 import { myAnnotations, saveAnnotation } from "@/app/(app)/sessions/annotation-actions";
 import { BottomSheet } from "@/components/sessions/bottom-sheet";
-import { InkLayer, ToolIsland, readInkSettings, useTwoFingerTap, writeInkSettings, type InkSettings } from "@/components/sessions/ink";
+import { InkLayer, ToolIsland, focusTextBox, readInkSettings, useTwoFingerTap, writeInkSettings, type InkSettings, type TextEvents } from "@/components/sessions/ink";
 import { sessionSheetSrc, sessionSheets } from "@/components/sessions/plan-editor";
 import { PortalTarget } from "@/components/sessions/sequence-builder";
 import { SequenceText } from "@/components/sessions/sequence-text";
@@ -21,7 +22,7 @@ import { SequenceLines } from "@/components/sessions/simple-plan";
 import { usePinchZoom } from "@/components/sessions/use-pinch-zoom";
 import { LeavePrompt } from "@/components/sessions/workbench";
 import { PdfSheet } from "@/components/songs/pdf-viewer-dialog";
-import type { SheetInk, Stroke } from "@/lib/annotations";
+import { isText, type Mark, type SheetInk, type Stroke, type TextBox } from "@/lib/annotations";
 import { OWN_SET_CHOICE_KEY } from "@/lib/own-set";
 import { LOCK_RENEW_MS, isSecondary, keyLabel, leadOf, stepsFrom, withSecondariesJoined, type PlanItem, type PlanLink, type PlanSection, type SeqStep } from "@/lib/session-plan";
 
@@ -640,6 +641,76 @@ function Slides({
   const zoom = usePinchZoom(scroller, pages, phone);
   // Writing: a two-finger tap on the songsheets undoes the last stroke.
   useTwoFingerTap(scroller, annotating && notes.ready, notes.undo);
+
+  // ---- Text boxes: the one chosen (to type in, resize or recolour), and making new ones.
+  const [chosen, setChosen] = useState<TextAt | null>(null);
+  // Stopping annotating puts it down.
+  if (chosen && !annotating) setChosen(null);
+  const notesRef = useRef(notes);
+  useLayoutEffect(() => {
+    notesRef.current = notes;
+  });
+  // Put down (or presentation mode closed) with nothing typed in it: it goes.
+  useEffect(() => {
+    if (!chosen) return;
+    return () => {
+      const box = notesRef.current.text(chosen);
+      if (box && !box.v.trim()) notesRef.current.removeText(chosen);
+    };
+  }, [chosen]);
+  // Tapping anywhere but a text box (or its options) puts it down.
+  useEffect(() => {
+    if (!chosen) return;
+    const away = (e: PointerEvent) => {
+      if (!(e.target as Element).closest?.("[data-text-box], [data-text-keep]")) setChosen(null);
+    };
+    document.addEventListener("pointerdown", away, true);
+    return () => document.removeEventListener("pointerdown", away, true);
+  }, [chosen]);
+  const chosenBox = chosen && annotating ? (notes.text(chosen) ?? null) : null;
+  /** A new, empty text box on the page in the middle of the screen, ready to type in. */
+  const addText = () => {
+    // One just made and left empty goes first (so undo doesn't bring it back).
+    const was = chosen && notes.text(chosen);
+    if (chosen && was && !was.v.trim()) notes.removeText(chosen);
+    const box = scroller.current;
+    if (!box) return;
+    const r = box.getBoundingClientRect();
+    const midX = r.left + r.width / 2;
+    const midY = r.top + r.height * READING_LINE;
+    let best: { el: HTMLElement; b: DOMRect; d: number } | null = null;
+    for (const el of box.querySelectorAll<HTMLElement>("[data-ink-layer]")) {
+      const b = el.getBoundingClientRect();
+      const d = midY < b.top ? b.top - midY : midY > b.bottom ? midY - b.bottom : 0;
+      if (!best || d < best.d) best = { el, b, d };
+    }
+    const where = best && layerAt(best.el.dataset.inkLayer ?? "");
+    if (!best || !where) return;
+    const { b } = best;
+    const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
+    const round = (v: number) => Math.round(v * 1e4) / 1e4;
+    const tb: TextBox = {
+      t: "tx",
+      id: newTextId(),
+      x: round(clamp((midX - b.left) / b.width - 0.15, 0.02, 0.7)),
+      y: round(clamp((midY - b.top) / b.width, 0.02, Math.max(0.02, b.height / b.width - 0.1))),
+      s: ink.tx.s / 1000,
+      c: ink.tx.c,
+      v: "",
+    };
+    // On screen straight away, so the keyboard can come up from this tap.
+    flushSync(() => {
+      notes.addText(where, tb);
+      setChosen({ ...where, id: tb.id });
+    });
+    focusTextBox(tb.id);
+  };
+  const styleText = (patch: { s?: number; c?: string }) => {
+    if (!chosen) return;
+    const s = patch.s === undefined ? undefined : patch.s / 1000;
+    notes.changeText(chosen, { ...(s === undefined ? {} : { s }), ...(patch.c ? { c: patch.c } : {}) }, `style:${chosen.id}`);
+    changeInk({ ...ink, tx: { ...ink.tx, ...patch } });
+  };
   const sequence = useRef<HTMLDivElement>(null);
   // The sequence only closes when it's dragged down past its first line.
   const firstLine = () => {
@@ -782,14 +853,26 @@ function Slides({
   const overlay = (sheet: string, fingerprint: string) =>
     inked
       ? function InkOver(page: number) {
+          const id = `${sheet}|${fingerprint}|${page}`;
+          const where = { sheet, fingerprint, page };
+          const text: TextEvents = {
+            select: (box) => setChosen(box ? { ...where, id: box } : null),
+            change: (box, patch, merge) => notes.changeText({ ...where, id: box }, patch, merge),
+            remove: (box) => {
+              notes.removeText({ ...where, id: box });
+              setChosen((c) => (c?.id === box ? null : c));
+            },
+          };
           return (
             <InkLayer
-              id={`${sheet}|${fingerprint}|${page}`}
-              strokes={notes.strokes(sheet, fingerprint, page)}
+              id={id}
+              marks={notes.marks(sheet, fingerprint, page)}
               settings={ink}
               active={annotating && notes.ready}
               zoom={zoom}
+              selected={chosen && chosen.sheet === sheet && chosen.fingerprint === fingerprint && chosen.page === page ? chosen.id : null}
               onStroke={(stroke) => notes.add(sheet, fingerprint, page, stroke)}
+              text={text}
             />
           );
         }
@@ -808,6 +891,9 @@ function Slides({
           onRedo={notes.redo}
           status={notes.status}
           phone={phone}
+          text={chosenBox}
+          onAddText={addText}
+          onTextStyle={styleText}
         />
       )}
       <div ref={scroller} onScroll={onScroll} onWheel={keep} onPointerDown={keep} onTouchStart={keep} onKeyDown={keep} className={`min-w-0 overflow-y-auto overscroll-contain ${phone ? "flex-1" : "w-1/2 flex-none"}`}>
@@ -904,8 +990,22 @@ function Slides({
   );
 }
 
-const NO_STROKES: Stroke[] = [];
-type InkStep = { sheet: string; before: SheetInk | undefined; after: SheetInk | undefined };
+const NO_MARKS: Mark[] = [];
+const newTextId = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+/** An ink layer's songsheet and page, from its id ("sheet|fingerprint|page"; the fingerprint may have | in it). */
+function layerAt(id: string): Omit<TextAt, "id"> | null {
+  const parts = id.split("|");
+  const page = Number(parts.pop());
+  const sheet = parts.shift();
+  return sheet && parts.length && Number.isInteger(page) ? { sheet, fingerprint: parts.join("|"), page } : null;
+}
+/** `merge`: the next change of the same kind (typing in the same text box, say) joins this step. */
+type InkStep = { sheet: string; before: SheetInk | undefined; after: SheetInk | undefined; merge?: string };
+/** Where a text box is: its songsheet (and what that is now), page, and id. */
+type TextAt = { sheet: string; fingerprint: string; page: number; id: string };
+/** Text boxes left empty are tidied away. */
+const dropEmptyText = (ink: SheetInk): SheetInk =>
+  ink.pages.some((p) => p.some((m) => isText(m) && !m.v.trim())) ? { ...ink, pages: ink.pages.map((p) => p.filter((m) => !isText(m) || m.v.trim())) } : ink;
 
 /**
  * The viewer's handwriting on this session's songsheets: loaded once, autosaved a moment after each
@@ -928,8 +1028,10 @@ function useAnnotations(planId: string) {
 
   useEffect(() => {
     let live = true;
-    myAnnotations(planId).then((a) => {
+    myAnnotations(planId).then((loaded) => {
       if (!live) return;
+      // One left empty last time isn't shown (and goes with the songsheet's next save).
+      const a = Object.fromEntries(Object.entries(loaded).map(([sheet, ink]) => [sheet, dropEmptyText(ink)]));
       store.current = a;
       setAll(a);
     });
@@ -987,20 +1089,51 @@ function useAnnotations(planId: string) {
     const ink = all?.[sheet];
     return ink && ink.fingerprint === fingerprint ? ink : null;
   };
+  /**
+   * Change one page's marks, as a step to undo. With `merge` the same as the last step's, it joins
+   * that step instead; `drop`: true if, joined, the two cancel out (a text box made and left empty).
+   */
+  const edit = (sheet: string, fingerprint: string, page: number, change: (marks: Mark[]) => Mark[], merge?: string, drop?: (last: InkStep) => boolean) => {
+    const before = store.current[sheet];
+    const pages = before?.fingerprint === fingerprint ? before.pages.slice() : [];
+    while (pages.length <= page) pages.push([]);
+    pages[page] = change(pages[page]!);
+    const after = { fingerprint, pages };
+    put(sheet, after);
+    setHistory((h) => {
+      const last = h.undo.at(-1);
+      if (merge && last?.merge === merge && last.sheet === sheet) {
+        return { undo: drop?.(last) ? h.undo.slice(0, -1) : [...h.undo.slice(0, -1), { ...last, after }], redo: [] };
+      }
+      return { undo: [...h.undo.slice(-199), { sheet, before, after, merge }], redo: [] };
+    });
+  };
+  /** A text box as it is now (from the store, so a page's handlers from an earlier render still see the latest). */
+  const text = (at: TextAt) => {
+    const ink = store.current[at.sheet];
+    return ink?.fingerprint === at.fingerprint ? ink.pages[at.page]?.find((m): m is TextBox => isText(m) && m.id === at.id) : undefined;
+  };
   return {
     ready: all !== null,
     /** Any notes at all (so there's an Own to switch to). */
     any: Object.values(all ?? {}).some((ink) => ink.pages.some((p) => p.length)),
     status,
-    strokes: (sheet: string, fingerprint: string, page: number) => shown(sheet, fingerprint)?.pages[page] ?? NO_STROKES,
-    add: (sheet: string, fingerprint: string, page: number, stroke: Stroke) => {
-      const before = store.current[sheet];
-      const pages = before?.fingerprint === fingerprint ? before.pages.slice() : [];
-      while (pages.length <= page) pages.push([]);
-      pages[page] = [...pages[page]!, stroke];
-      const after = { fingerprint, pages };
-      put(sheet, after);
-      setHistory((h) => ({ undo: [...h.undo.slice(-199), { sheet, before, after }], redo: [] }));
+    marks: (sheet: string, fingerprint: string, page: number) => shown(sheet, fingerprint)?.pages[page] ?? NO_MARKS,
+    add: (sheet: string, fingerprint: string, page: number, stroke: Stroke) => edit(sheet, fingerprint, page, (marks) => [...marks, stroke]),
+    text,
+    /** A new text box (typing in it straight after is undone with it). */
+    addText: (at: Omit<TextAt, "id">, box: TextBox) => edit(at.sheet, at.fingerprint, at.page, (marks) => [...marks, box], `tx:${box.id}`),
+    changeText: (at: TextAt, patch: Partial<TextBox>, merge?: string) => {
+      if (!text(at)) return;
+      edit(at.sheet, at.fingerprint, at.page, (marks) => marks.map((m) => (isText(m) && m.id === at.id ? { ...m, ...patch, t: "tx", id: m.id } : m)), merge);
+    },
+    removeText: (at: TextAt) => {
+      const box = text(at);
+      if (!box) return;
+      // Made and left empty (nothing else done since): as if it never was.
+      const empty = !box.v.trim();
+      const madeIn = (step: InkStep) => !step.before || step.before.fingerprint !== at.fingerprint || !step.before.pages[at.page]?.some((m) => isText(m) && m.id === at.id);
+      edit(at.sheet, at.fingerprint, at.page, (marks) => marks.filter((m) => !(isText(m) && m.id === at.id)), empty ? `tx:${at.id}` : undefined, empty ? madeIn : undefined);
     },
     canUndo: history.undo.length > 0,
     canRedo: history.redo.length > 0,

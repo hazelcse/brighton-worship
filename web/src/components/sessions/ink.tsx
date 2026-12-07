@@ -1,8 +1,8 @@
 "use client";
 
 import { getStroke } from "perfect-freehand";
-import { memo, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { POINT, type Stroke } from "@/lib/annotations";
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { POINT, isText, type Mark, type Stroke, type TextBox } from "@/lib/annotations";
 
 /*
  * Handwriting on songsheets in presentation mode: a see-through canvas over each page (InkLayer) and
@@ -10,6 +10,9 @@ import { POINT, type Stroke } from "@/lib/annotations";
  * finger never does: it scrolls and pinches, and a two-finger tap undoes the last
  * stroke (useTwoFingerTap). The canvas multiplies over the
  * page, so a highlighter tints the words under it without hiding them.
+ *
+ * Text boxes sit over the ink as their own elements (TextBoxView), never drawn into it: they can be
+ * dragged, typed in or deleted whenever annotating, however long ago they were made.
  */
 
 /** Strokes are worked out in units of a thousandth of the page's width. */
@@ -22,6 +25,8 @@ export type InkSettings = {
   pen: { c: string; w: number };
   hl: { c: string; o: number };
   er: { w: number };
+  /** New text boxes: colour, and text size in thousandths of the page's width. */
+  tx: { c: string; s: number };
 };
 
 const PEN_COLOURS: [string, string][] = [
@@ -43,13 +48,16 @@ const HL_COLOURS: [string, string][] = [
 const PEN_SIZES = { min: 1, max: 12, step: 0.5 };
 const ERASER_SIZES = { min: 6, max: 80, step: 2 };
 const HL_SIZE = 22;
+const TEXT_SIZES = { min: 12, max: 80, step: 1 };
 
 const SETTINGS_KEY = "presentation-ink";
 export function readInkSettings(): InkSettings {
-  const base: InkSettings = { tool: "pen", pen: { c: PEN_COLOURS[0]![0], w: 3 }, hl: { c: HL_COLOURS[0]![0], o: 0.4 }, er: { w: 24 } };
+  const base: InkSettings = { tool: "pen", pen: { c: PEN_COLOURS[0]![0], w: 3 }, hl: { c: HL_COLOURS[0]![0], o: 0.4 }, er: { w: 24 }, tx: { c: PEN_COLOURS[0]![0], s: 28 } };
   try {
     const saved = JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? "null") as Partial<InkSettings> | null;
-    return saved ? { tool: saved.tool ?? base.tool, pen: { ...base.pen, ...saved.pen }, hl: { ...base.hl, ...saved.hl }, er: { ...base.er, ...saved.er } } : base;
+    return saved
+      ? { tool: saved.tool ?? base.tool, pen: { ...base.pen, ...saved.pen }, hl: { ...base.hl, ...saved.hl }, er: { ...base.er, ...saved.er }, tx: { ...base.tx, ...saved.tx } }
+      : base;
   } catch {
     return base;
   }
@@ -141,14 +149,24 @@ let lastPointer = "";
 /** Chrome and Edge send pen moves sooner as pointerrawupdate; elsewhere pointermove. */
 const MOVE = typeof window !== "undefined" && "onpointerrawupdate" in window ? "pointerrawupdate" : "pointermove";
 
+/** What a page's text boxes ask for (`merge`: undone together with a change of the same kind just before it). */
+export type TextEvents = {
+  select: (id: string | null) => void;
+  change: (id: string, patch: Partial<TextBox>, merge?: string) => void;
+  remove: (id: string) => void;
+};
+
 type InkProps = {
   /** Which page of which songsheet (and what it is now): a new one is a different layer. */
   id: string;
-  strokes: Stroke[];
+  marks: Mark[];
   settings: InkSettings;
   active: boolean;
   zoom?: number;
+  /** The chosen text box, if it's on this page. */
+  selected: string | null;
   onStroke: (s: Stroke) => void;
+  text: TextEvents;
 };
 
 /**
@@ -163,10 +181,13 @@ type InkProps = {
  */
 export const InkLayer = memo(
   InkLayerInner,
-  (a, b) => a.id === b.id && a.strokes === b.strokes && a.settings === b.settings && a.active === b.active && a.zoom === b.zoom,
+  (a, b) => a.id === b.id && a.marks === b.marks && a.settings === b.settings && a.active === b.active && a.zoom === b.zoom && a.selected === b.selected,
 );
 
-function InkLayerInner({ strokes, settings, active, zoom = 1, onStroke }: InkProps) {
+function InkLayerInner({ id, marks, settings, active, zoom = 1, selected, onStroke, text }: InkProps) {
+  // The canvas draws only the strokes; text boxes are elements of their own.
+  const strokes = useMemo(() => (marks.some(isText) ? (marks.filter((m) => !isText(m)) as Stroke[]) : (marks as Stroke[])), [marks]);
+  const boxes = useMemo(() => marks.filter(isText), [marks]);
   const box = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const liveCanvas = useRef<HTMLCanvasElement>(null);
@@ -177,9 +198,9 @@ function InkLayerInner({ strokes, settings, active, zoom = 1, onStroke }: InkPro
   /** What the first canvas shows now, so a stroke just added there isn't drawn all over again. */
   const painted = useRef<Stroke[] | null>(null);
   const frame = useRef(0);
-  const latest = useRef({ strokes, settings, active, onStroke });
+  const latest = useRef({ strokes, settings, active, onStroke, text });
   useLayoutEffect(() => {
-    latest.current = { strokes, settings, active, onStroke };
+    latest.current = { strokes, settings, active, onStroke, text };
   });
 
   useEffect(() => {
@@ -334,18 +355,158 @@ function InkLayerInner({ strokes, settings, active, zoom = 1, onStroke }: InkPro
   }, [shown, active]);
 
   return (
+    <>
+      <div
+        ref={box}
+        aria-hidden
+        data-ink-layer={id}
+        style={{ touchAction: active ? "pan-x pan-y" : undefined }}
+        className={`absolute inset-0 select-none [-webkit-touch-callout:none] ${active ? "" : "pointer-events-none"}`}
+      >
+        {shown && pxW > 0 && (
+          <>
+            <canvas ref={canvas} width={pxW} height={pxH} className="absolute inset-0 h-full w-full mix-blend-multiply" />
+            {/* The stroke being drawn (only while writing). */}
+            {active && <canvas ref={liveCanvas} width={pxW} height={pxH} className="absolute inset-0 h-full w-full mix-blend-multiply" />}
+          </>
+        )}
+      </div>
+      {boxes.length > 0 && (
+        // Sized in the page's width (cqw), like the ink, so the text keeps its place and size at any zoom.
+        <div className="pointer-events-none absolute inset-0 [container-type:inline-size]">
+          {boxes.map((b) => (
+            <TextBoxView key={b.id} box={b} active={active} selected={selected === b.id} events={latest} />
+          ))}
+        </div>
+      )}
+    </>
+  );
+}
+
+// ---- Text boxes ----------------------------------------------------------------------------------
+
+/** Put the caret at the end of a text box's text (bringing up the keyboard), e.g. just after making it. */
+export function focusTextBox(id: string) {
+  const el = document.querySelector<HTMLElement>(`[data-text-box="${CSS.escape(id)}"] [contenteditable]`);
+  if (!el) return;
+  el.focus({ preventScroll: true });
+  const range = document.createRange();
+  range.selectNodeContents(el);
+  range.collapse(false);
+  const sel = window.getSelection();
+  sel?.removeAllRanges();
+  sel?.addRange(range);
+}
+
+/** Dragged less than this (px), it's a tap. */
+const DRAG_SLOP = 5;
+/** The text as typed (a browser may keep a line break at the very end). */
+const typed = (el: HTMLElement) => el.innerText.replace(/\n$/, "");
+
+/**
+ * One text box. While annotating: dragged by any pointer (finger, pen or mouse) from anywhere on it,
+ * except the text of the chosen one, where a tap places the caret instead; a tap chooses it and brings
+ * up the keyboard; the × deletes it. Otherwise it's just the text.
+ */
+function TextBoxView({ box, active, selected, events }: { box: TextBox; active: boolean; selected: boolean; events: React.RefObject<{ text: TextEvents }> }) {
+  const frame = useRef<HTMLDivElement>(null);
+  const field = useRef<HTMLDivElement>(null);
+  const drag = useRef<{ id: number; cx: number; cy: number; x: number; y: number; w: number; h: number; moved: boolean } | null>(null);
+  const [at, setAt] = useState<{ x: number; y: number } | null>(null);
+
+  // The text is the element's own while typing; only a change from elsewhere (undo, redo) is written in.
+  useLayoutEffect(() => {
+    const el = field.current;
+    if (el && typed(el) !== box.v) el.textContent = box.v;
+  }, [box.v]);
+
+  const down = (e: React.PointerEvent) => {
+    if (!active || e.button > 0 || drag.current) return;
+    if (selected && field.current?.contains(e.target as Node)) return; // placing the caret
+    e.preventDefault();
+    e.stopPropagation();
+    const layer = frame.current!.parentElement!.getBoundingClientRect();
+    frame.current!.setPointerCapture(e.pointerId);
+    drag.current = { id: e.pointerId, cx: e.clientX, cy: e.clientY, x: box.x, y: box.y, w: layer.width, h: layer.height, moved: false };
+  };
+  const move = (e: React.PointerEvent) => {
+    const d = drag.current;
+    if (!d || d.id !== e.pointerId) return;
+    if (!d.moved && Math.hypot(e.clientX - d.cx, e.clientY - d.cy) < DRAG_SLOP) return;
+    d.moved = true;
+    const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
+    setAt({ x: clamp(d.x + (e.clientX - d.cx) / d.w, 0, 0.95), y: clamp(d.y + (e.clientY - d.cy) / d.w, 0, Math.max(0, d.h / d.w - 0.02)) });
+  };
+  const up = (e: React.PointerEvent) => {
+    const d = drag.current;
+    if (!d || d.id !== e.pointerId) return;
+    drag.current = null;
+    if (d.moved && at) events.current.text.change(box.id, { x: Math.round(at.x * 1e4) / 1e4, y: Math.round(at.y * 1e4) / 1e4 });
+    setAt(null);
+    if (!d.moved && e.type === "pointerup") {
+      events.current.text.select(box.id);
+      focusTextBox(box.id);
+    }
+  };
+
+  const x = at?.x ?? box.x;
+  const y = at?.y ?? box.y;
+  return (
     <div
-      ref={box}
-      aria-hidden
-      style={{ touchAction: active ? "pan-x pan-y" : undefined }}
-      className={`absolute inset-0 select-none [-webkit-touch-callout:none] ${active ? "" : "pointer-events-none"}`}
+      ref={frame}
+      data-text-box={box.id}
+      onPointerDown={down}
+      onPointerMove={move}
+      onPointerUp={up}
+      onPointerCancel={up}
+      style={{ left: `${x * 100}cqw`, top: `${y * 100}cqw`, maxWidth: `${(1 - x) * 100}cqw`, fontSize: `${box.s * 100}cqw`, color: box.c, touchAction: active ? "none" : undefined }}
+      // While annotating, a margin round it (behind the text) to drag it by, even when it's being typed in.
+      className={`absolute z-0 rounded-[0.2em] p-[0.2em] leading-tight ${
+        active
+          ? `pointer-events-auto cursor-move before:absolute before:-inset-2.5 before:-z-10 before:content-[''] ${selected ? "bg-white/60 outline-2 outline-accent" : "outline-1 outline-dashed outline-muted"}`
+          : ""
+      }`}
     >
-      {shown && pxW > 0 && (
-        <>
-          <canvas ref={canvas} width={pxW} height={pxH} className="absolute inset-0 h-full w-full mix-blend-multiply" />
-          {/* The stroke being drawn (only while writing). */}
-          {active && <canvas ref={liveCanvas} width={pxW} height={pxH} className="absolute inset-0 h-full w-full mix-blend-multiply" />}
-        </>
+      <div
+        ref={field}
+        role="textbox"
+        aria-multiline
+        aria-label="Text box"
+        tabIndex={active ? 0 : -1}
+        contentEditable={active ? "plaintext-only" : false}
+        suppressContentEditableWarning
+        spellCheck={false}
+        data-placeholder={active ? "Type here" : undefined}
+        onFocus={() => !selected && events.current.text.select(box.id)}
+        onInput={(e) => events.current.text.change(box.id, { v: typed(e.currentTarget).slice(0, 2000) }, `tx:${box.id}`)}
+        onKeyDown={(e) => {
+          // Esc puts the text box down (not presentation mode).
+          if (e.key !== "Escape") return;
+          e.preventDefault();
+          e.stopPropagation();
+          e.currentTarget.blur();
+          events.current.text.select(null);
+        }}
+        className={`min-w-[3em] whitespace-pre-wrap break-words outline-none empty:before:text-muted empty:before:content-[attr(data-placeholder)] ${
+          active ? (selected ? "cursor-text select-text" : "cursor-move select-none") : ""
+        }`}
+      />
+      {active && (
+        <button
+          type="button"
+          aria-label="Delete text box"
+          title="Delete text box"
+          onPointerDown={(e) => e.stopPropagation()}
+          onClick={() => events.current.text.remove(box.id)}
+          // A bigger target than it looks, for a finger.
+          className="absolute -right-3.5 -top-3.5 flex size-7 items-center justify-center"
+        >
+          <span aria-hidden className="flex size-[18px] items-center justify-center rounded-full bg-foreground text-background shadow">
+            <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={3.5} strokeLinecap="round">
+              <path d="M6 6l12 12M18 6 6 18" />
+            </svg>
+          </span>
+        </button>
       )}
     </div>
   );
@@ -369,9 +530,16 @@ export function ToolIsland({
   onRedo,
   status,
   phone,
+  text,
+  onAddText,
+  onTextStyle,
 }: {
   settings: InkSettings;
   onSettings: (s: InkSettings) => void;
+  /** The chosen text box, if any: its size and colour are shown, to change. */
+  text: TextBox | null;
+  onAddText: () => void;
+  onTextStyle: (patch: { s?: number; c?: string }) => void;
   canUndo: boolean;
   canRedo: boolean;
   onUndo: () => void;
@@ -468,6 +636,23 @@ export function ToolIsland({
             </button>
           );
         })}
+        <button
+          type="button"
+          data-text-keep
+          aria-label="Add a text box"
+          title="Add a text box"
+          onClick={() => {
+            setOpen(null);
+            onAddText();
+          }}
+          className={`${button} ${text ? "bg-background text-foreground" : "text-muted hover:bg-background hover:text-foreground"}`}
+        >
+          <svg {...icon}>
+            {/* A T in a box */}
+            <rect x="3" y="3" width="18" height="18" rx="2" />
+            <path d="M8 8h8M12 8v9" />
+          </svg>
+        </button>
         <div aria-hidden className="my-0.5 h-px w-6 bg-border" />
         <button type="button" aria-label="Undo" title="Undo" disabled={!canUndo} onClick={onUndo} className={`${button} text-muted enabled:hover:bg-background enabled:hover:text-foreground`}>
           <svg {...icon}>
@@ -482,13 +667,54 @@ export function ToolIsland({
           </svg>
         </button>
 
-        {open && <Options settings={settings} onSettings={onSettings} />}
+        {text ? <TextOptions box={text} onStyle={onTextStyle} /> : open && <Options settings={settings} onSettings={onSettings} />}
       </div>
       {status !== "saved" && (
         <p role="status" className={`rounded-lg border border-border bg-surface/95 px-2 py-1 text-[11px] shadow-sm ${status === "failed" ? "text-danger" : "text-muted"}`}>
           {status === "failed" ? "Not saved, retrying" : "Saving…"}
         </p>
       )}
+    </div>
+  );
+}
+
+/** The chosen text box's size and colour (new ones get the same), to the right of the island. */
+function TextOptions({ box, onStyle }: { box: TextBox; onStyle: (patch: { s?: number; c?: string }) => void }) {
+  return (
+    <div data-text-keep role="group" aria-label="Text box options" className="absolute left-full top-0 ml-2 w-56 space-y-3 rounded-2xl border border-border bg-surface p-3 shadow-lg">
+      <div className="flex items-center justify-between">
+        <p className="text-xs font-medium">Text box</p>
+        <span aria-hidden style={{ color: box.c, fontSize: Math.min(28, Math.max(10, box.s * 600)) }} className="flex size-10 items-center justify-center rounded-lg bg-white leading-none">
+          Aa
+        </span>
+      </div>
+      <label className="block space-y-1 text-xs text-muted">
+        Text size
+        <input
+          type="range"
+          min={TEXT_SIZES.min}
+          max={TEXT_SIZES.max}
+          step={TEXT_SIZES.step}
+          value={Math.round(box.s * 1000)}
+          onChange={(e) => onStyle({ s: Number(e.target.value) })}
+          className="h-1.5 w-full cursor-pointer accent-accent"
+        />
+      </label>
+      <div role="radiogroup" aria-label="Colour" className="flex flex-wrap gap-2">
+        {PEN_COLOURS.map(([c, name]) => (
+          <button
+            key={c}
+            type="button"
+            role="radio"
+            aria-checked={c === box.c}
+            aria-label={name}
+            title={name}
+            onClick={() => onStyle({ c })}
+            style={{ background: c }}
+            className={`size-7 rounded-full ring-offset-2 ring-offset-surface ${c === box.c ? "ring-2 ring-foreground" : "ring-1 ring-border"}`}
+          />
+        ))}
+      </div>
     </div>
   );
 }

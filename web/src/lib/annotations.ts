@@ -1,6 +1,6 @@
 /**
  * Handwriting on songsheets in presentation mode (see supabase/migrations/…_session_annotations.sql).
- * Each person's own; one entry per songsheet, with one list of strokes per page.
+ * Each person's own; one entry per songsheet, with one list of marks (strokes and text boxes) per page.
  *
  * Positions are fractions of the page's width (y too, so a page's shape doesn't matter), so the ink
  * lines up at any size or zoom. `w` is also a fraction of the page's width.
@@ -17,25 +17,45 @@ export type Stroke =
 /** `p`: x, y, pressure (0–1), x, y, pressure, … */
 export const POINT = 3;
 
-export type SheetInk = { fingerprint: string; pages: Stroke[][] };
+/**
+ * A text box: kept as its own object (never drawn into the ink), so it can be moved, edited or deleted
+ * any time later. `x`, `y`: its top left corner; `s`: the text's size, as a fraction of the page's
+ * width; `v`: the text. The eraser doesn't touch it.
+ */
+export type TextBox = { t: "tx"; id: string; x: number; y: number; s: number; c: string; v: string };
+
+/** What's on a page: strokes in the order drawn, and text boxes. */
+export type Mark = Stroke | TextBox;
+export const isText = (m: Mark): m is TextBox => m.t === "tx";
+
+export type SheetInk = { fingerprint: string; pages: Mark[][] };
 
 /** What's kept for one songsheet, at most (JSON characters). */
 export const INK_MAX_CHARS = 1_500_000;
 const MAX_PAGES = 60;
 const MAX_STROKES = 5000;
 const MAX_POINTS = 20_000;
+const MAX_TEXT = 2000;
+const TEXT_ID = /^[a-z0-9-]{1,40}$/i;
 const COLOUR = /^#[0-9a-f]{6}$/i;
 const num = (v: unknown, lo: number, hi: number) => typeof v === "number" && Number.isFinite(v) && v >= lo && v <= hi;
 
 /** `pages` if it's well-formed ink, else null. */
-export function cleanInk(pages: unknown): Stroke[][] | null {
+export function cleanInk(pages: unknown): Mark[][] | null {
   if (!Array.isArray(pages) || pages.length > MAX_PAGES) return null;
-  const out: Stroke[][] = [];
+  const out: Mark[][] = [];
   for (const page of pages) {
     if (!Array.isArray(page) || page.length > MAX_STROKES) return null;
-    const strokes: Stroke[] = [];
+    const strokes: Mark[] = [];
     for (const s of page as Record<string, unknown>[]) {
       if (!s || typeof s !== "object") return null;
+      if (s.t === "tx") {
+        const { id, x, y, s: size, c, v } = s;
+        if (typeof id !== "string" || !TEXT_ID.test(id) || !num(x, 0, 1) || !num(y, 0, 10) || !num(size, 0.005, 0.2)) return null;
+        if (typeof c !== "string" || !COLOUR.test(c) || typeof v !== "string" || v.length > MAX_TEXT) return null;
+        strokes.push({ t: "tx", id, x: x as number, y: y as number, s: size as number, c, v });
+        continue;
+      }
       const p = s.p;
       if (!Array.isArray(p) || p.length % POINT || p.length > MAX_POINTS * POINT || !p.every((v) => num(v, -1, 10))) return null;
       if (!num(s.w, 0, 0.5)) return null;

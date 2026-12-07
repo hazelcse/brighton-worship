@@ -433,9 +433,15 @@ stroke and straight away on closing) and hides the sequence button (and the othe
 sequence sheet / column stays. A tool island floats 12px from the left of the songsheets (phone style: 12px under the bar;
 desktop style: centred up and down): a rounded-2xl column (surface at 95%, border, shadow-lg, 6px padding) of 40px
 buttons: Pen, Highlighter, Eraser (the chosen one orange; pen and highlighter show their colour in a dot at the bottom
-right), a line, Undo, Redo. Tapping the chosen tool again opens its
+right), Text box (a T in a box), a line, Undo, Redo. Tapping the chosen tool again opens its
 224px options box to the island's right: a preview dot, then Pen: Thickness slider and 6 colours; Highlighter: Opacity
-slider (10–80%) and 5 colours; Eraser: Thickness slider. "Saving…" / "Not saved, retrying" shows in a small box under the
+slider (10–80%) and 5 colours; Eraser: Thickness slider. **Text boxes:** Text box puts an empty box ("Type here") on the
+page at the reading line, chosen and ready to type in; the chosen one has an orange outline on 60% white and shows its
+options box (an "Aa" preview, Text size slider, the pen's 6 colours; new boxes use the last ones), others a dashed muted
+outline. Any pointer drags a box (the chosen one by a 10px margin round it, its text placing the caret); a tap chooses it;
+an 18px dark × at its top right deletes it; tapping elsewhere or Esc puts it down, and one left empty goes. Boxes are
+kept as their own objects (not drawn into the ink, untouched by the eraser), sized and placed as fractions of the page's
+width, so they stay movable and editable every time. Outside annotating they're just the text, in the body font. "Saving…" / "Not saved, retrying" shows in a small box under the
 island. Only a pen (Apple Pencil, S Pen, Surface Pen) draws; a mouse or a finger never does: it scrolls and pinches, and a
 quick two-finger tap on the songsheets undoes the last stroke (the browser remembers the tools). Each person's notes are their own, per session and
 songsheet; a songsheet whose song, key, file or customised version changes starts clean, the others keep theirs.
