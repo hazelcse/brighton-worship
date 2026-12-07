@@ -5,7 +5,7 @@ import { getSessionUser } from "@/lib/auth";
 import { createClient as createSupabaseClient } from "@supabase/supabase-js";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { SUPABASE_ANON_KEY, SUPABASE_URL } from "@/lib/env";
-import { asFont, asTextSize, asTheme, type PrefName } from "@/lib/prefs";
+import { asFont, asPresentationNav, asTextSize, asTheme, type PrefName } from "@/lib/prefs";
 import { memberKinds } from "@/lib/teams";
 import { BOTTOM_NAV_MAX } from "@/lib/nav";
 import { navPagesForUser } from "@/lib/nav-server";
@@ -43,13 +43,19 @@ export async function setLandingKind(_prev: ActionResult, formData: FormData): P
   return { ok: true, message: "Saved." };
 }
 
-/** Settings › Display: light or dark mode, the text size and the font. The page has already applied them. */
-export async function setDisplayPref(name: PrefName, value: string): Promise<ActionResult> {
+/** Settings › Display: light or dark mode, the text size, the font and how presentation mode moves. The page has already applied them. */
+export async function setDisplayPref(name: PrefName | "presentationNav", value: string): Promise<ActionResult> {
   const user = await getSessionUser();
   if (!user) return { ok: false, message: "You are signed out. Please log in again." };
   if (user.viewingAsPerson) return { ok: false, message: "Developers can't change someone else's settings." };
   const update =
-    name === "theme" ? { theme: asTheme(value) } : name === "font" ? { font: asFont(value) } : { text_size: asTextSize(value) };
+    name === "theme"
+      ? { theme: asTheme(value) }
+      : name === "font"
+        ? { font: asFont(value) }
+        : name === "presentationNav"
+          ? { presentation_nav: asPresentationNav(value) }
+          : { text_size: asTextSize(value) };
   const { error } = await createAdminClient().from("profiles").update(update).eq("id", user.id);
   if (error) return { ok: false, message: error.message };
   return { ok: true, message: "Saved." };

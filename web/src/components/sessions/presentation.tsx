@@ -638,7 +638,12 @@ function Slides({
   }
   const scroller = useRef<HTMLDivElement>(null);
   const pages = useRef<HTMLDivElement>(null);
-  const zoom = usePinchZoom(scroller, pages, phone);
+  // Settings › Display › Presentation Mode: flipping a page at a time (not while writing on them, or zoomed in).
+  const flipping = session.nav !== "scroll" && !annotating;
+  /** A tap at this x in the left or right third of the songsheets: a flip in tap mode. */
+  const sideTap = useRef<((x: number) => boolean) | null>(null);
+  const zoom = usePinchZoom(scroller, pages, phone, sideTap);
+  const flips = flipping && zoom === 1;
   // Writing: a two-finger tap on the songsheets undoes the last stroke.
   useTwoFingerTap(scroller, annotating && notes.ready, notes.undo);
 
@@ -779,6 +784,107 @@ function Slides({
   };
   useEffect(() => () => cancelAnimationFrame(locating.current), []);
 
+  // ---- Flipping a page at a time (tap or swipe mode) ----
+  /**
+   * The next (1) or previous (-1) songsheet page, its top at the top of the screen. A page taller than
+   * the screen (or than what the sequence sheet leaves of it) is gone through a screenful at a time first.
+   */
+  const flip = useCallback(
+    (d: 1 | -1) => {
+      const el = scroller.current;
+      const content = pages.current;
+      if (!el || !content) return;
+      keep();
+      const box = el.getBoundingClientRect();
+      const view = box.height - (phone ? Math.min(covered, box.height * 0.8) : 0);
+      // The padding above the first page: every page sits that far down.
+      const gap = phone ? 8 : 16;
+      const top = box.top + gap;
+      const units = Array.from(content.querySelectorAll<HTMLElement>("[data-pdf-page], [data-flip]")).map((u) => u.getBoundingClientRect());
+      if (!units.length) return;
+      let cur = 0;
+      units.forEach((r, i) => {
+        if (r.top <= top + 2) cur = i;
+      });
+      const r = units[cur]!;
+      let by: number | null = null;
+      if (d > 0) {
+        if (r.top <= top + 2 && r.bottom > box.top + view + 2) by = Math.min(view * 0.9, r.bottom - (box.top + view));
+        else {
+          const next = units.find((u) => u.top > top + 2);
+          if (next) by = next.top - top;
+        }
+      } else if (r.top < top - 2) by = Math.max(-view * 0.9, r.top - top);
+      else if (cur > 0) by = units[cur - 1]!.top - top;
+      if (by) el.scrollTop += by;
+    },
+    [phone, covered],
+  );
+  const inSide = useCallback((x: number) => {
+    const r = scroller.current?.getBoundingClientRect();
+    return Boolean(r) && (x < r!.left + r!.width / 3 || x > r!.left + (r!.width * 2) / 3);
+  }, []);
+  useLayoutEffect(() => {
+    sideTap.current = flipping && session.nav === "tap" ? inSide : null;
+  });
+  /** Tap mode: the left third goes back a page, the right third on. */
+  const onTap = (e: React.MouseEvent) => {
+    if (!flips || session.nav !== "tap" || !pages.current?.contains(e.target as Node)) return;
+    if ((e.target as Element).closest?.("[data-text-box], button, a, input, textarea")) return;
+    const r = scroller.current!.getBoundingClientRect();
+    if (e.clientX < r.left + r.width / 3) flip(-1);
+    else if (e.clientX > r.left + (r.width * 2) / 3) flip(1);
+  };
+  // Swipe mode: a quick sideways swipe on the songsheets; left goes on a page, right goes back.
+  useEffect(() => {
+    const el = pages.current;
+    if (!el || !flips || session.nav !== "swipe") return;
+    let start: { x: number; y: number; at: number } | null = null;
+    const down = (e: TouchEvent) => {
+      start = e.touches.length === 1 ? { x: e.touches[0]!.clientX, y: e.touches[0]!.clientY, at: e.timeStamp } : null;
+    };
+    const up = (e: TouchEvent) => {
+      const s = start;
+      start = null;
+      const t = e.changedTouches[0];
+      if (!s || !t || e.touches.length) return;
+      const dx = t.clientX - s.x;
+      const dy = t.clientY - s.y;
+      if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5 && e.timeStamp - s.at < 800) flip(dx < 0 ? 1 : -1);
+    };
+    const cancel = () => (start = null);
+    el.addEventListener("touchstart", down, { passive: true });
+    el.addEventListener("touchend", up);
+    el.addEventListener("touchcancel", cancel);
+    return () => {
+      el.removeEventListener("touchstart", down);
+      el.removeEventListener("touchend", up);
+      el.removeEventListener("touchcancel", cancel);
+    };
+  }, [flips, session.nav, flip]);
+  // Either mode, with a keyboard or a mouse: the arrow keys (and Page Up / Down, Space), and the
+  // wheel a page per turn (a trackpad's flick keeps sending: only the first of a run flips).
+  useEffect(() => {
+    if (!flips) return;
+    const key = (e: KeyboardEvent) => {
+      if ((e.target as Element).closest?.("input, textarea, select, [contenteditable='true']")) return;
+      const d = ["ArrowRight", "ArrowDown", "PageDown", " "].includes(e.key) ? 1 : ["ArrowLeft", "ArrowUp", "PageUp"].includes(e.key) ? -1 : 0;
+      if (!d) return;
+      e.preventDefault();
+      flip(d);
+    };
+    document.addEventListener("keydown", key);
+    return () => document.removeEventListener("keydown", key);
+  }, [flips, flip]);
+  const lastWheel = useRef(0);
+  const onWheel = (e: React.WheelEvent) => {
+    keep();
+    if (!flips || Math.abs(e.deltaY) < 4) return;
+    const quiet = e.timeStamp - lastWheel.current > 300;
+    lastWheel.current = e.timeStamp;
+    if (quiet) flip(e.deltaY > 0 ? 1 : -1);
+  };
+
   // Switching styles resizes the songsheets: stay at the same place in the same song.
   useLayoutEffect(() => {
     const el = scroller.current;
@@ -896,7 +1002,8 @@ function Slides({
           onTextStyle={styleText}
         />
       )}
-      <div ref={scroller} onScroll={onScroll} onWheel={keep} onPointerDown={keep} onTouchStart={keep} onKeyDown={keep} className={`min-w-0 overflow-y-auto overscroll-contain ${phone ? "flex-1" : "w-1/2 flex-none"}`}>
+      {/* Flipping: it doesn't scroll freely (until zoomed in), only a page at a time. */}
+      <div ref={scroller} onScroll={onScroll} onWheel={onWheel} onClick={onTap} onPointerDown={keep} onTouchStart={keep} onKeyDown={keep} className={`min-w-0 overscroll-contain ${flips ? "overflow-hidden" : "overflow-y-auto"} ${phone ? "flex-1" : "w-1/2 flex-none"}`}>
         <div>
           <div ref={pages} className={`space-y-3 ${phone ? "touch-pan-x touch-pan-y p-2" : "p-4"}`}>
             {own && session.ownSet && (
@@ -932,13 +1039,13 @@ function Slides({
                         overlay={overlay(`${s.item.id}${s.to ? "-to" : ""}`, `${s.item.song_id ?? ""}|${src}`)}
                       />
                     ) : (
-                      <div key={`${s.item.id}${s.to ? "-to" : ""}`} className="flex aspect-[8.5/11] w-full items-center justify-center rounded-lg bg-surface text-sm text-muted">
+                      <div key={`${s.item.id}${s.to ? "-to" : ""}`} data-flip className="flex aspect-[8.5/11] w-full items-center justify-center rounded-lg bg-surface text-sm text-muted">
                         {s.name ?? s.item.title}
                       </div>
                     );
                   })}
                   {!mine.length && (
-                    <div className="flex min-h-64 items-center justify-center rounded-lg border border-dashed border-border bg-surface p-4 text-center text-sm text-muted">
+                    <div data-flip className="flex min-h-64 items-center justify-center rounded-lg border border-dashed border-border bg-surface p-4 text-center text-sm text-muted">
                       {item.title || "Song to be chosen"}: no songsheet
                     </div>
                   )}

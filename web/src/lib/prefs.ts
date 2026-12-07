@@ -25,6 +25,20 @@ export const FONTS: { value: AppFont; label: string; hint: string }[] = [
   { value: "mono", label: "Spline Sans Mono", hint: "Every letter the same width" },
 ];
 
+/**
+ * Settings › Display › Presentation Mode (profiles.presentation_nav): how presentation mode moves
+ * through the songsheets. Only presentation mode reads it, so it isn't put on <html>.
+ */
+export type PresentationNav = "scroll" | "tap" | "swipe";
+
+export const PRESENTATION_NAVS: { value: PresentationNav; label: string; hint: string }[] = [
+  { value: "scroll", label: "Scroll", hint: "One long scroll" },
+  { value: "tap", label: "Tap to flip", hint: "Tap the left or right third" },
+  { value: "swipe", label: "Swipe to flip", hint: "Swipe left or right" },
+];
+
+export const asPresentationNav = (v: unknown): PresentationNav => (v === "tap" || v === "swipe" ? v : "scroll");
+
 export const THEME_COOKIE = "bw-theme";
 export const TEXT_SIZE_COOKIE = "bw-text-size";
 export const FONT_COOKIE = "bw-font";

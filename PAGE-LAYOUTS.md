@@ -424,11 +424,11 @@ every kind of card below too. **From 640px** it's the other way up, like a Googl
 then the songs, then a strip of its own along the bottom (line above, `bg-background/60`) with the service name
 (one line, cut off with …), the pills right after it and the date under them, and a 36px ⋮ at its right
 (`session-card-menu.tsx`; not on "To confirm" cards): **Presentation mode**, **Download set** (every songsheet as one PDF, made in the browser; its progress shows in a small box under the ⋮),
-**Upload own set** (a 448px popup like "Upload your own songsheet": PDF or .docx up to 10 MB, one per person per session, only they see it; all three greyed out on a blank
+**Upload own set** (a 448px popup like "Upload your own songsheet": PDF or .docx up to 10 MB, one per person per session, only they see it), **Duplicate session** (a copy of what they see, plan, links, band and attached songsheets, as their own personal session named "… (copy)", not linked to the original, and opened; "Making a copy…" shows under the ⋮; all four greyed out on a blank
 draft) and **Delete session** (red; asks first; greyed out except on personal sessions). On phones
 the ⋮ is at the card's top right (badges to its left) and its menu opens down. Presentation mode
 (`presentation.tsx`) is full screen: a 48px bar with the service name, "Standard / Own" (12px, the one in view orange; once they've uploaded their own set or written on a songsheet; keeps the song, and the browser remembers the choice, Own at first and again after each upload. Standard is always the songsheets as they are, never written on; Own is their uploaded set, or without one the standard songsheets with their notes), a 36px text-size button (phone style only; it opens a small rounded menu under it with 40px − and +), a 36px phone / desktop switch (from 640px only), a 36px "Write on the songsheets" button (a pen on a page; everyone; see Writing below), a 36px "Edit the sequences" button (list lines with a pencil; the session's confirmed worship leaders only; see below) and ✕, then every song's songsheet PDF (the
-published plan's; a song that changes key has both) as one long scroll. On phones, the song bank's draggable sheet
+published plan's; a song that changes key has both) as one long scroll; or, with Settings › Presentation Mode on Tap to flip / Swipe to flip, a page at a time (no free scrolling until pinched in; each page's top at the screen's top, a page taller than the screen gone through a screenful at a time): tapping the songsheets' left / right third, or swiping left / right, and in both the arrow keys, Page Up / Down, Space and the mouse wheel; never while writing on them. On phones, the song bank's draggable sheet
 (`bottom-sheet.tsx`, starting 220px tall; it stays at any height, closing only when dragged below the sequence's
 first line) at the very bottom shows the sequence of the song on screen and changes as you scroll, run on with no line breaks (an element that
 doesn't fit starts the next line; the text-size menu's − / + set its and the song title's size: 13px at first, 11–33px in 2px steps, remembered by the browser); pinching
@@ -513,7 +513,7 @@ Cancel / Save; on phones the title is 16px on one line, and a × at the top righ
 otherwise as a row under it). **Viewing** always shows the simplified view (no eye, no full view;
 the full view with song cards is only the editor's): "← Sessions" on the left and, at the right of
 the same row, in this order: Edit, Share, the Sessions card's ⋮ (`session-card-menu.tsx`, everyone; a 36px bordered icon like Share, bare on phones, its 224px menu
-opening down: "Show changes" / "Hide changes" first when there's something to compare, then Presentation mode, Download set, Upload own set
+opening down: "Show changes" / "Hide changes" first when there's something to compare, then Presentation mode, Download set, Upload own set, Duplicate session
 and Delete session, which goes back to Sessions) and Publish
 (36px; "Publish" text from 640px, a 36px accent paper plane flying right, about 15° up, on
 phones; on phones Edit is a bare icon in the text colour). Worship leaders with a revised draft of a
@@ -1029,7 +1029,7 @@ column, title "Settings" (20px → 24px from 640px), then **one box like the Req
 (`components/settings/settings-list.tsx`, since 2 Dec 2026): rounded border, each group headed by
 a tinted bar of small grey capitals, rows 48px with lines between. **Display**: Font Size and Type
 (its size, grey, on the right), Dark Mode (a switch on the right; changes at once and saves to
-their profile), Mobile Navbar. **Profile** (since 7 Dec 2026): Birthday ("14 March" or "Not set", grey, on the right;
+their profile), Mobile Navbar, Presentation Mode (since 8 Dec 2026: Scroll, Tap to flip or Swipe to flip, grey, on the right; its page `/settings/presentation` is one card of radio rows like Text size, saved to the profile's `presentation_nav`). **Profile** (since 7 Dec 2026): Birthday ("14 March" or "Not set", grey, on the right;
 its page is one card with the member form's Day and Month selects, no year, both or neither, and Save; the same birthday
 their lead sets). **Login**: Change Email or Password, Multi-Team Landing Page (the
 chosen team kind, grey, for someone on both). Every row but Dark Mode ends in a chevron and opens

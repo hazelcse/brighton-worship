@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { FONTS, TEXT_SIZES, applyPref, type AppFont, type TextSize } from "@/lib/prefs";
+import { FONTS, PRESENTATION_NAVS, TEXT_SIZES, applyPref, type AppFont, type PresentationNav, type TextSize } from "@/lib/prefs";
 import { setDisplayPref } from "@/app/(app)/settings/actions";
 
 /** Settings › Font Size and Type: radio rows; the page changes as soon as one is picked. */
@@ -11,7 +11,7 @@ function PrefPicker<V extends string>({
   initial,
   canSave,
 }: {
-  name: "textSize" | "font";
+  name: "textSize" | "font" | "presentationNav";
   options: { value: V; label: string; hint: string }[];
   initial: V;
   canSave: boolean;
@@ -22,7 +22,8 @@ function PrefPicker<V extends string>({
   const pick = (v: V) => {
     setChosen(v);
     setMessage(null);
-    applyPref(name, v);
+    // Presentation mode reads its own when it opens: nothing to show on this page.
+    if (name !== "presentationNav") applyPref(name, v);
     if (canSave)
       start(async () => {
         const r = await setDisplayPref(name, v);
@@ -52,6 +53,10 @@ function PrefPicker<V extends string>({
 
 export function TextSizePicker({ initial, canSave }: { initial: TextSize; canSave: boolean }) {
   return <PrefPicker name="textSize" options={TEXT_SIZES} initial={initial} canSave={canSave} />;
+}
+
+export function PresentationNavPicker({ initial, canSave }: { initial: PresentationNav; canSave: boolean }) {
+  return <PrefPicker name="presentationNav" options={PRESENTATION_NAVS} initial={initial} canSave={canSave} />;
 }
 
 export function FontPicker({ initial, canSave }: { initial: AppFont; canSave: boolean }) {
