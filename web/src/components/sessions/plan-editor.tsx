@@ -9,6 +9,7 @@ import { SequenceText } from "@/components/sessions/sequence-text";
 import { SheetUploadDialog } from "@/components/sessions/sheet-upload-dialog";
 import { PdfViewerDialog } from "@/components/songs/pdf-viewer-dialog";
 import { MAJOR_KEYS, SONG_TYPE_LABEL, customSheetVersion, isSecondary, keyLabel, publishedSheet, leadKey, leadOf, majorKey, ownSheetKeys, ownSheetShownKey, sheetKeyMismatch, stepsFrom, type PlanItem, type PlanLink, type PlanSection, type SongType } from "@/lib/session-plan";
+import { shapeKey } from "@/lib/capo";
 
 const input =
   "h-9 w-full rounded-lg border border-border bg-surface px-3 text-sm outline-none focus:border-accent focus:ring-2 focus:ring-accent/20";
@@ -1645,12 +1646,14 @@ export type SessionSheet = {
 };
 
 /** Where a session songsheet opens: the song's own upload, or the bank song's sheet in the session's key. */
-export function sessionSheetSrc(sessionId: string, { item, key, to, custom }: SessionSheet): string {
-  if (custom) return `/api/sessions/${sessionId}/songsheets/${item.id}?v=${custom}`;
-  return item.sheet && !item.song_id
-    ? uploadSrc(sessionId, item, key)
-    : // The key is in the address so a changed key never shows the old sheet.
-      `/api/sessions/${sessionId}/songsheets/${item.id}?key=${encodeURIComponent(key ?? "")}${to ? "&to=1" : ""}`;
+export function sessionSheetSrc(sessionId: string, { item, key, to, custom }: SessionSheet, capo = 0): string {
+  // Presentation mode, the viewer's own capo (lib/capo.ts): the sheet that many semitones lower.
+  const c = capo ? `&capo=${capo}` : "";
+  if (custom) return `/api/sessions/${sessionId}/songsheets/${item.id}?v=${custom}${c}`;
+  // A Word sheet is asked for in the lower key; a PDF can't be transposed, so it stays as it is.
+  if (item.sheet && !item.song_id) return uploadSrc(sessionId, item, capo ? (shapeKey(key ?? item.sheet.key, capo) ?? key) : key);
+  // The key is in the address so a changed key never shows the old sheet.
+  return `/api/sessions/${sessionId}/songsheets/${item.id}?key=${encodeURIComponent(key ?? "")}${to ? "&to=1" : ""}${c}`;
 }
 
 /** The songsheets of these items, in order: one per song with a sheet, or two for one that changes key (unless one covers both). */

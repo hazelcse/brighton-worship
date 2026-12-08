@@ -1,16 +1,19 @@
 "use client";
 
-import { useEffect, useRef, useState, useTransition } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { deletePersonalSession, duplicateSession, leavePersonalSession } from "@/app/(app)/sessions/personal-actions";
 import { previewSession } from "@/app/(app)/sessions/actions";
+import { CapoDialog } from "@/components/sessions/capo-dialog";
+import { hasCapos } from "@/app/(app)/sessions/capo-actions";
 import { OwnSetDialog } from "@/components/sessions/own-set-dialog";
 import { Presentation } from "@/components/sessions/presentation";
 import { standardSet } from "@/lib/set-pdf";
 
 /**
  * The ⋮ at a Sessions card's bottom right (phones: top right, its menu opening down). It sits over the card (which is one big link),
- * not in it. Presentation mode; Download set (every songsheet as one PDF); Upload own set; Duplicate session (a copy
+ * not in it. Presentation mode; Download set (every songsheet as one PDF); Upload own set; Add capo, or Capo Config once they've set one (the viewer's own capo per
+ * song, shown only to them in presentation mode); Duplicate session (a copy
  * as the viewer's own personal session, not linked to this one, opened); and Delete session, which is only for personal sessions: these are all on a
  * roster, so it's greyed out.
  *
@@ -36,6 +39,20 @@ export function SessionCardMenu({
   const [open, setOpen] = useState(false);
   const [presenting, setPresenting] = useState(false);
   const [uploading, setUploading] = useState(false);
+  const [capo, setCapo] = useState(false);
+  /** Whether they've set a capo on it: asked the first time the menu opens (null: not known yet). */
+  const [capoSet, setCapoSet] = useState<boolean | null>(null);
+  useEffect(() => {
+    if (!open || !planId || capoSet !== null) return;
+    let live = true;
+    hasCapos(planId).then(
+      (v) => live && setCapoSet(v),
+      () => {},
+    );
+    return () => {
+      live = false;
+    };
+  }, [open, planId, capoSet]);
   const [error, setError] = useState<string | null>(null);
   /** How the set's PDF is coming along, while it's being made. */
   const [making, setMaking] = useState<string | null>(null);
@@ -93,6 +110,24 @@ export function SessionCardMenu({
     });
   };
   const ref = useRef<HTMLDivElement>(null);
+  const menu = useRef<HTMLDivElement>(null);
+  /**
+   * From 640px a card's menu opens up from its ⋮, unless that would put it under what's stuck to the top
+   * of the screen (the nav bar, the day's heading) or off it: then it opens down.
+   */
+  const [down, setDown] = useState(false);
+  useLayoutEffect(() => {
+    if (!open || viewer || down) return;
+    const top = menu.current?.getBoundingClientRect().top;
+    if (top === undefined) return;
+    const stuck = Array.from(document.querySelectorAll<HTMLElement>("header, h2"))
+      .filter((el) => el.offsetHeight > 0 && getComputedStyle(el).position === "sticky")
+      .map((el) => el.getBoundingClientRect())
+      .filter((r) => r.top < 120 && r.bottom > 0)
+      .reduce((most, r) => Math.max(most, r.bottom), 0);
+    if (top < stuck + 8) setDown(true);
+  }, [open, viewer, down]);
+  if (!open && down) setDown(false);
   useEffect(() => {
     if (!open) return;
     const away = (e: PointerEvent) => !ref.current?.contains(e.target as Node) && setOpen(false);
@@ -127,8 +162,9 @@ export function SessionCardMenu({
       </button>
       {open && (
         <div
+          ref={menu}
           role="menu"
-          className={`absolute right-0 w-56 overflow-hidden rounded-xl border border-border bg-surface py-1 shadow-lg ${viewer ? "top-full z-30 mt-2" : "max-sm:top-full max-sm:mt-1 sm:bottom-full sm:mb-1"}`}
+          className={`absolute right-0 w-56 overflow-hidden rounded-xl border border-border bg-surface py-1 shadow-lg ${viewer ? "top-full z-30 mt-2" : down ? "top-full mt-1" : "max-sm:top-full max-sm:mt-1 sm:bottom-full sm:mb-1"}`}
         >
           {changes && (
             <button
@@ -181,6 +217,17 @@ export function SessionCardMenu({
             </svg>
             Upload own set
           </button>
+          <button type="button" role="menuitem" disabled={!planId} title={planId ? undefined : "Nothing planned yet"} onClick={() => {
+              setOpen(false);
+              setCapo(true);
+            }} className={item}>
+            {/* A capo across a guitar neck */}
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden className="shrink-0">
+              <path d="M9 3v18M15 3v18" />
+              <rect x="6" y="9" width="12" height="4" rx="1" />
+            </svg>
+            {capoSet ? "Capo Config" : "Add capo"}
+          </button>
           <button type="button" role="menuitem" disabled={!planId || duplicating} title={planId ? undefined : "Nothing planned yet"} onClick={duplicate} className={item}>
             {/* Two overlapping pages */}
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden className="shrink-0">
@@ -213,6 +260,7 @@ export function SessionCardMenu({
         </p>
       )}
       {uploading && planId && <OwnSetDialog planId={planId} name={name} onClose={() => setUploading(false)} />}
+      {capo && planId && <CapoDialog planId={planId} onClose={() => setCapo(false)} onSaved={setCapoSet} />}
       {presenting && planId && <Presentation planId={planId} name={name} onClose={() => setPresenting(false)} />}
     </div>
   );

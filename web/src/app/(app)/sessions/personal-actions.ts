@@ -10,6 +10,7 @@ import { loadWorkbench, sessionAccess } from "@/lib/sessions";
 import { defaultPlan, newId } from "@/lib/session-plan";
 import { copySessionUploads, sweepSessionUploads } from "@/lib/session-uploads";
 import { copyOwnSet } from "@/lib/session-sets";
+import { copyCapos } from "@/lib/session-capos";
 import { groupTeams } from "@/lib/teams";
 
 /*
@@ -114,6 +115,7 @@ export async function duplicateSession(id: string): Promise<{ message: string }>
     await copySessionUploads(id, data.id, sheets);
     const own = await copyOwnSet(id, data.id, user.id, ids);
     await copyAnnotations(id, data.id, user.id, ids, own);
+    await copyCapos(id, data.id, user.id, ids);
   } catch (e) {
     await db.from("worship_sessions").delete().eq("id", data.id).eq("owner_id", user.id);
     throw e;
@@ -243,6 +245,17 @@ export async function savePersonalShares(id: string, memberIds: string[]): Promi
     if (remove.length) {
       const { error } = await db.from("worship_session_shares").delete().eq("session_id", id).in("member_id", remove);
       if (error) throw error;
+      // Unshared: its "shared with you" notice goes from their inbox too.
+      await db.from("roster_updates").delete().eq("kind", "session_shared").eq("plan_id", id).in("member_id", remove);
+    }
+    // Each person it's newly shared with hears in their inbox.
+    if (add.length) {
+      const [user, { data: plan }] = await Promise.all([signedIn(), db.from("worship_sessions").select("service_name").eq("id", id).maybeSingle()]);
+      const { error } = await db
+        .from("roster_updates")
+        .insert(add.map((a) => ({ kind: "session_shared", plan_id: id, actor_id: user.id, member_id: a.member_id, detail: (plan?.service_name as string | null) ?? null })));
+      // The share stands even if its notice couldn't be sent.
+      if (error) console.warn(`Session ${id}: share notices not sent:`, error);
     }
     revalidatePath("/sessions");
     return { ok: true };

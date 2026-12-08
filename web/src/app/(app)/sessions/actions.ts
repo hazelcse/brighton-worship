@@ -32,6 +32,8 @@ import {
 import type { OwnSet } from "@/lib/own-set";
 import { asPresentationNav, type PresentationNav } from "@/lib/prefs";
 import { ownSetOf } from "@/lib/session-sets";
+import { caposOf } from "@/lib/session-capos";
+import type { Capos } from "@/lib/capo";
 import { cleanPersonalBand } from "@/lib/personal-session";
 import { readSheetKey, storeSessionSheet, sweepSessionUploads } from "@/lib/session-uploads";
 
@@ -67,6 +69,8 @@ export type SessionPreview = {
   myRole: string | null;
   /** The viewer's own uploaded copy of the set. */
   ownSet: OwnSet | null;
+  /** The viewer's own capos ("Add capo"): only presentation mode shows them, only to them. */
+  capos: Capos;
   /** A confirmed worship leader of it: may edit sequences in presentation mode. */
   canEdit: boolean;
   /** Published: saved edits go to its unpublished changes, not straight to the band. */
@@ -95,6 +99,7 @@ export async function previewSession(id: string): Promise<SessionPreview | null>
     names: Object.fromEntries(w.band.map((m) => [m.id, m.name])),
     myRole: w.myRole,
     ownSet: await ownSetOf(id, user.id),
+    capos: await caposOf(id, user.id),
     canEdit: access.canEdit,
     published: w.status === "published",
     // The unpublished revision is only for the worship leaders who edit it.

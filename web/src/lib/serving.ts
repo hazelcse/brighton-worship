@@ -192,7 +192,9 @@ export type UpdateKind =
   // "+ New takeover": someone offered to take over a person's place, and that person said no
   // (saying yes logs "taken").
   | "takeover_offered"
-  | "takeover_declined";
+  | "takeover_declined"
+  // Someone shared their personal session with the viewer (detail: its name then; plan_id: it).
+  | "session_shared";
 
 /** The kinds a republished roster sends, one per person affected. */
 export const ROSTER_CHANGE_KINDS: UpdateKind[] = ["roster_added", "roster_removed", "roster_part_changed", "roster_session_changed", "roster_band_changed"];
@@ -1107,6 +1109,7 @@ const PRIVATE: UpdateKind[] = [
   "band_role_refused",
   "takeover_offered",
   "takeover_declined",
+  "session_shared",
   ...ROSTER_CHANGE_KINDS,
 ];
 /** Swaps not done yet: leads don't see these unless they're one of the two people. */
@@ -1145,14 +1148,14 @@ const UPDATE_LIFETIME_DAYS = 14;
 const updatesFor = cache(async (userId: string, isLead: boolean, isRoot: boolean, teamId: string | null): Promise<UpdateItem[]> => {
   const user = { id: userId, isLead, isRoot };
   const db = createAdminClient();
-  const columns = "id, kind, session_id, other_session_id, role, actor_id, member_id, reason, detail, created_at, resolved_at, team_id";
+  const columns = "id, kind, session_id, other_session_id, role, actor_id, member_id, reason, detail, created_at, resolved_at, team_id, plan_id";
   // Updates expire from the inbox after two weeks (the rows stay in the database).
   const since = new Date(Date.now() - UPDATE_LIFETIME_DAYS * 24 * 60 * 60 * 1000).toISOString();
   // Only the signed-in team's sessions: a lead or admin of one team doesn't hear about another's.
   // Root also hears about leads adding or removing people, on every team.
   // A team's lead also hears about other teams linking to (or unlinking from) its sessions.
   const leadOfTeam = user.isLead && !user.isRoot && teamId;
-  const [sessions, { data: memberRows }, { data: teamRows }, { data: linkRows }] = await Promise.all([
+  const [sessions, { data: memberRows }, { data: teamRows }, { data: linkRows }, { data: sharedRows }] = await Promise.all([
     publishedSessions(db, teamId ?? undefined),
     user.isRoot
       ? db.from("roster_updates").select(columns).in("kind", MEMBER_KINDS).gte("created_at", since).order("created_at", { ascending: false }).limit(100)
@@ -1161,13 +1164,15 @@ const updatesFor = cache(async (userId: string, isLead: boolean, isRoot: boolean
     leadOfTeam
       ? db.from("roster_updates").select(columns).in("kind", LINK_KINDS).eq("team_id", teamId).gte("created_at", since).order("created_at", { ascending: false }).limit(100)
       : Promise.resolve({ data: [] as never[] }),
+    // Personal sessions shared with them: about no roster session, so fetched on their own.
+    db.from("roster_updates").select(columns).eq("kind", "session_shared").eq("member_id", userId).gte("created_at", since).order("created_at", { ascending: false }).limit(50),
   ]);
   const teamKind = new Map((teamRows ?? []).map((t) => [t.id as string, t.kind as string]));
   // Sessions on a published roster now (before cancelled ones are added for naming): a link notice
   // opens the lead's service page only for these.
   const live = new Set(sessions.keys());
   const teamName = new Map((teamRows ?? []).map((t) => [t.id as string, t.name as string]));
-  if (!sessions.size && !memberRows?.length && !linkRows?.length) return [];
+  if (!sessions.size && !memberRows?.length && !linkRows?.length && !sharedRows?.length) return [];
   // Roster changes are also about sessions since cancelled or deleted: fetched on their own.
   let changes = db.from("roster_updates").select(columns).in("kind", ROSTER_CHANGE_KINDS).gte("created_at", since);
   // Bandmates' notes are one per person: root gets only their own, so they don't crowd the limit.
@@ -1196,6 +1201,7 @@ const updatesFor = cache(async (userId: string, isLead: boolean, isRoot: boolean
     ...(changeRows ?? []).filter((u) => !seenIds.has(u.id)),
     ...(memberRows ?? []),
     ...(linkRows ?? []).filter((u) => !seenIds.has(u.id) && !changeIds.has(u.id)),
+    ...(sharedRows ?? []),
   ].sort((a, b) =>
     b.created_at.localeCompare(a.created_at),
   );
@@ -1259,7 +1265,9 @@ const updatesFor = cache(async (userId: string, isLead: boolean, isRoot: boolean
     : [{ data: [] as { id: string; roster_session_id: string }[] }, { data: [] as { session_id: string }[] }];
   const planFor = new Map((plans ?? []).map((p) => [p.roster_session_id as string, p.id as string]));
   const confirmed = new Set((confirmedRows ?? []).map((r) => r.session_id as string));
-  const href = (u: { kind: string; session_id: string; team_id?: string | null; detail?: string | null }) => {
+  const href = (u: { kind: string; session_id: string; team_id?: string | null; detail?: string | null; plan_id?: string | null }) => {
+    // A personal session shared with them: that session.
+    if (u.kind === "session_shared") return u.plan_id ? `/sessions/${u.plan_id}` : null;
     // A link notice: the lead's own service page (Services), while the session's on a published roster.
     if (LINK_KINDS.includes(u.kind as UpdateKind)) {
       if (!live.has(u.session_id) || !u.team_id) return null;

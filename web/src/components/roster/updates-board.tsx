@@ -28,6 +28,7 @@ const DOT: Record<UpdateItem["kind"], string> = {
   service_unlinked: "bg-indigo-300",
   takeover_offered: "bg-amber-400",
   takeover_declined: "bg-red-300",
+  session_shared: "bg-sky-500",
 };
 
 const day = (date: string) => formatDate(date, { weekday: "short", day: "numeric", month: "short" });
@@ -135,6 +136,13 @@ export function updateText(u: UpdateItem): React.ReactNode {
       return (
         <>
           Session for {b(`${u.session?.name ?? "a service"} – ${u.session ? day(u.session.date) : ""}`)} has been updated
+          {u.href && <span className="ml-1 text-muted">→</span>}
+        </>
+      );
+    case "session_shared":
+      return (
+        <>
+          {b(u.actor)} shared {b(u.detail ?? "a session")} with you
           {u.href && <span className="ml-1 text-muted">→</span>}
         </>
       );

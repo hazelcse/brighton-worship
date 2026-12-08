@@ -5,6 +5,7 @@ import { normalisePlan, sessionAccess } from "@/lib/sessions";
 import { withProjectionAccess } from "@/lib/projection";
 import { customSheetPdf, sheetKeysFor, songsheetInKey } from "@/lib/session-songsheets";
 import { cleanCustomSheet, isSecondary, publishedSheet, type PlanItem } from "@/lib/session-plan";
+import { CAPO_MAX, capoCustomSheet, shapeKey } from "@/lib/capo";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -15,6 +16,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
  * A song with a published customised songsheet gets that instead (made from the saved plan), unless
  * ?original=1 asks for the library's (the customising page shows it beside the new one).
  * A published session's worship leaders get the song as their revised draft has it, if it has one.
+ * ?capo=n (-11 to 11): the viewer's own capo, from presentation mode: the sheet n semitones lower.
  */
 export async function GET(req: Request, { params }: { params: Promise<{ id: string; itemId: string }> }) {
   const user = await getCurrentUser();
@@ -53,6 +55,8 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
 
   const search = new URL(req.url).searchParams;
   const download = search.has("download");
+  const capoRaw = Number(search.get("capo") ?? 0);
+  const capo = Number.isInteger(capoRaw) && Math.abs(capoRaw) <= CAPO_MAX ? capoRaw : 0;
   const send = (pdf: Blob | ArrayBuffer, fileName: string) =>
     new Response(pdf, {
       headers: {
@@ -78,7 +82,8 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
           .maybeSingle();
         second = next?.kind === "song" && next.secondary ? (next as unknown as PlanItem) : null;
       }
-      const made = await customSheetPdf(song, second, custom);
+      const c = capoCustomSheet(song, second, custom, capo);
+      const made = await customSheetPdf(c.item, c.second, c.sheet);
       return send(made.pdf, made.fileName);
     }
     if (!song.song_id) return NextResponse.json({ error: "Not found" }, { status: 404 });
@@ -90,6 +95,14 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
     }
     // ?key=: the key as the page has it (maybe not saved yet), for the customising page.
     if (search.get("original") === "1" && search.get("key")) key = search.get("key");
+    if (capo) {
+      // No key chosen for the song: the capo goes on the key its songsheet's written in.
+      if (!key) {
+        const { data: v } = await db.from("song_versions").select("keys").eq("song_id", song.song_id).limit(1).maybeSingle();
+        key = (v?.keys as string[] | null)?.[0] ?? null;
+      }
+      key = shapeKey(key, capo) ?? key;
+    }
     const sheet = await songsheetInKey(song.song_id, key);
     return send(sheet.pdf, sheet.fileName);
   } catch (e) {

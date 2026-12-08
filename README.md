@@ -624,7 +624,7 @@ media teams share the nav bar, so they get the roster Inbox (Main Media also has
 
 | Where | What it is | Code |
 |---|---|---|
-| **Inbox** (nav, left of the account icon) | Roster updates from the last 14 days, with an unread count. Opening it marks them all read (`profiles.updates_seen_at`). | `loadUpdates` in `web/src/lib/serving.ts`, `components/inbox.tsx` |
+| **Inbox** (nav, left of the account icon) | Roster updates from the last 14 days, with an unread count, plus "X shared Y with you" when someone shares a personal session with them (opens it; goes if it’s unshared). Opening it marks them all read (`profiles.updates_seen_at`). | `loadUpdates` in `web/src/lib/serving.ts`, `components/inbox.tsx` |
 | **Notices box** (home page) | Things to act on: plans to publish, sessions to confirm, plans published, band changes. | `app/(app)/home/page.tsx` |
 | **Broadcasts** (home page) | Messages from the team's lead. | `web/src/lib/broadcasts.ts` |
 | **Requests / Actionables** (Roster page) | Requests waiting on the viewer. | `loadRequestsBoard` in `web/src/lib/serving.ts` |

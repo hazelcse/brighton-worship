@@ -23,6 +23,7 @@ import { usePinchZoom } from "@/components/sessions/use-pinch-zoom";
 import { LeavePrompt } from "@/components/sessions/workbench";
 import { PdfSheet } from "@/components/songs/pdf-viewer-dialog";
 import { isText, type Mark, type SheetInk, type Stroke, type TextBox } from "@/lib/annotations";
+import { capoBySong, capoLabel } from "@/lib/capo";
 import { OWN_SET_CHOICE_KEY } from "@/lib/own-set";
 import { LOCK_RENEW_MS, isSecondary, keyLabel, leadOf, stepsFrom, withSecondariesJoined, type PlanItem, type PlanLink, type PlanSection, type SeqStep } from "@/lib/session-plan";
 
@@ -618,6 +619,8 @@ function Slides({
     session.plan.flatMap((s) => s.items),
     session.sheetKeys,
   );
+  /** The viewer's own capo on each song ("Add capo"): its songsheets come that many semitones lower. */
+  const capos = useMemo(() => capoBySong(session.plan, session.capos), [session.plan, session.capos]);
   const [settled, setSettled] = useState(0);
   const [ink, setInk] = useState<InkSettings>(readInkSettings);
   const changeInk = (s: InkSettings) => {
@@ -1032,7 +1035,7 @@ function Slides({
                 >
                   {mine.map((s) => {
                     const order = sheets.indexOf(s);
-                    const src = sessionSheetSrc(planId, s);
+                    const src = sessionSheetSrc(planId, s, capos.get(s.item.id) ?? 0);
                     return order <= settled ? (
                       <PdfSheet
                         key={`${s.item.id}${s.to ? "-to" : ""}`}
@@ -1061,7 +1064,7 @@ function Slides({
           <div className={phone ? "" : "hidden"}>
             <BottomSheet label="Sequence" overNav={false} snap={firstLine} height={height} onHeight={setHeight} collapsed={collapsed} onCollapsed={setCollapsed}>
               <div key={song.id} aria-live="polite" style={{ fontSize: size, lineHeight: LINE }} className="h-full overflow-y-auto overscroll-contain px-4 pb-[calc(1rem+env(safe-area-inset-bottom))] [overflow-wrap:anywhere]">
-                <SongTitle song={song} n={songs.indexOf(song) + 1} names={session.names} />
+                <SongTitle song={song} n={songs.indexOf(song) + 1} names={session.names} capo={session.capos[song.id]} />
                 <div ref={sequence} className="mt-2">
                   {editing && phone ? editor(song) : <SongSequence song={withSequence(song)} highlight={session.myRole} flow />}
                 </div>
@@ -1090,7 +1093,7 @@ function Slides({
               // Being edited: full size (not enlarged), so the box and its buttons fit.
               className={`origin-left transition duration-200 motion-reduce:transition-none ${item === song ? (editing ? "" : "scale-115") : "opacity-35"}`}
             >
-              <SongTitle song={item} n={i + 1} names={session.names} />
+              <SongTitle song={item} n={i + 1} names={session.names} capo={session.capos[item.id]} />
               <div className="mt-[0.5em]">
                 {editing && item === song && !phone ? editor(item) : <SongSequence song={withSequence(item)} highlight={session.myRole} />}
               </div>
@@ -1272,13 +1275,21 @@ function useAnnotations(planId: string) {
   };
 }
 
-function SongTitle({ song, n, names }: { song: PlanItem; n: number; names: Record<string, string> }) {
+/** `capo`: the viewer's own capo on it ("Add capo"), in orange after its title and key (a medley: after the last song's key). */
+function SongTitle({ song, n, names, capo }: { song: PlanItem; n: number; names: Record<string, string>; capo?: number }) {
   const key = keyLabel(song.key, song.transpose_to);
   const lead = leadOf(song, (id) => names[id]);
+  const c = capoLabel(capo);
   return (
     <p className="font-bold">
       {n}. {song.title || "Song to be chosen"}
       {key && ` (${key})`}
+      {c && (
+        <span title={`Your capo: songsheet ${Math.abs(capo!)} semitone${Math.abs(capo!) === 1 ? "" : "s"} ${capo! > 0 ? "lower" : "higher"}`} className="text-orange-500">
+          {" "}
+          {c}
+        </span>
+      )}
       {song.bpm && ` - ${song.bpm}bpm`}
       {lead && ` [${lead}]`}
     </p>
