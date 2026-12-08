@@ -438,8 +438,10 @@ right), Text box (a T in a box), a line, Undo, Redo. Tapping the chosen tool aga
 slider (10–80%) and 5 colours; Eraser: Thickness slider. **Text boxes:** Text box puts an empty box ("Type here") on the
 page at the reading line, chosen and ready to type in; the chosen one has an orange outline on 60% white and shows its
 options box (an "Aa" preview, Text size slider, the pen's 6 colours; new boxes use the last ones), others a dashed muted
-outline. Any pointer drags a box (the chosen one by a 10px margin round it, its text placing the caret); a tap chooses it;
-an 18px dark × at its top right deletes it; tapping elsewhere or Esc puts it down, and one left empty goes. Boxes are
+outline. Any pointer drags a box (the chosen one by a 10px margin round it, its text placing the caret); a tap chooses it.
+Only the chosen box shows two 18px dark circles just outside its right corners: × at the top deletes it; a diagonal
+arrow at the bottom is dragged to set its width (from 6% of the page to its right edge; the text wraps inside, and until
+then the box fits its text). Tapping elsewhere or Esc puts it down, and one left empty goes. Boxes are
 kept as their own objects (not drawn into the ink, untouched by the eraser), sized and placed as fractions of the page's
 width, so they stay movable and editable every time. Outside annotating they're just the text, in the body font. "Saving…" / "Not saved, retrying" shows in a small box under the
 island. Only a pen (Apple Pencil, S Pen, Surface Pen) draws; a mouse or a finger never does: it scrolls and pinches, and a

@@ -400,13 +400,16 @@ export function focusTextBox(id: string) {
 
 /** Dragged less than this (px), it's a tap. */
 const DRAG_SLOP = 5;
+/** The narrowest a text box can be made (a fraction of the page's width). */
+const MIN_TEXT_WIDTH = 0.06;
 /** The text as typed (a browser may keep a line break at the very end). */
 const typed = (el: HTMLElement) => el.innerText.replace(/\n$/, "");
 
 /**
  * One text box. While annotating: dragged by any pointer (finger, pen or mouse) from anywhere on it,
  * except the text of the chosen one, where a tap places the caret instead; a tap chooses it and brings
- * up the keyboard; the × deletes it. Otherwise it's just the text.
+ * up the keyboard. The chosen one has a × at its top right that deletes it, and a handle at its bottom
+ * right that sets its width. Otherwise it's just the text.
  */
 function TextBoxView({ box, active, selected, events }: { box: TextBox; active: boolean; selected: boolean; events: React.RefObject<{ text: TextEvents }> }) {
   const frame = useRef<HTMLDivElement>(null);
@@ -449,8 +452,37 @@ function TextBoxView({ box, active, selected, events }: { box: TextBox; active: 
     }
   };
 
+  // Resizing: the corner handle sets the box's width (the text wraps inside it).
+  const sizing = useRef<{ id: number; cx: number; w: number; px: number } | null>(null);
+  const [width, setWidth] = useState<number | null>(null);
+  const resizeDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.button > 0 || sizing.current) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const el = frame.current!;
+    const layer = el.parentElement!;
+    e.currentTarget.setPointerCapture(e.pointerId);
+    // Unzoomed widths for the start, the zoomed page's for how far the pointer goes.
+    sizing.current = { id: e.pointerId, cx: e.clientX, w: el.offsetWidth / layer.offsetWidth, px: layer.getBoundingClientRect().width };
+  };
+  const resizeMove = (e: React.PointerEvent) => {
+    const r = sizing.current;
+    if (!r || r.id !== e.pointerId) return;
+    e.stopPropagation();
+    setWidth(Math.min(1 - box.x, Math.max(MIN_TEXT_WIDTH, r.w + (e.clientX - r.cx) / r.px)));
+  };
+  const resizeUp = (e: React.PointerEvent) => {
+    const r = sizing.current;
+    if (!r || r.id !== e.pointerId) return;
+    e.stopPropagation();
+    sizing.current = null;
+    if (width !== null) events.current.text.change(box.id, { w: Math.round(width * 1e4) / 1e4 });
+    setWidth(null);
+  };
+
   const x = at?.x ?? box.x;
   const y = at?.y ?? box.y;
+  const w = width ?? box.w;
   return (
     <div
       ref={frame}
@@ -459,7 +491,7 @@ function TextBoxView({ box, active, selected, events }: { box: TextBox; active: 
       onPointerMove={move}
       onPointerUp={up}
       onPointerCancel={up}
-      style={{ left: `${x * 100}cqw`, top: `${y * 100}cqw`, maxWidth: `${(1 - x) * 100}cqw`, fontSize: `${box.s * 100}cqw`, color: box.c, touchAction: active ? "none" : undefined }}
+      style={{ left: `${x * 100}cqw`, top: `${y * 100}cqw`, width: w ? `${w * 100}cqw` : undefined, maxWidth: `${(1 - x) * 100}cqw`, fontSize: `${box.s * 100}cqw`, color: box.c, touchAction: active ? "none" : undefined }}
       // While annotating, a margin round it (behind the text) to drag it by, even when it's being typed in.
       className={`absolute z-0 rounded-[0.2em] p-[0.2em] leading-tight ${
         active
@@ -491,7 +523,30 @@ function TextBoxView({ box, active, selected, events }: { box: TextBox; active: 
           active ? (selected ? "cursor-text select-text" : "cursor-move select-none") : ""
         }`}
       />
-      {active && (
+      {active && selected && (
+        <div
+          role="separator"
+          aria-orientation="vertical"
+          aria-label="Resize text box"
+          title="Drag to resize"
+          onPointerDown={resizeDown}
+          onPointerMove={resizeMove}
+          onPointerUp={resizeUp}
+          onPointerCancel={resizeUp}
+          style={{ touchAction: "none" }}
+          // A bigger target than it looks, for a finger.
+          // Just outside the corner, so it stays clear of the × on a one-line box.
+          className="absolute -bottom-5 -right-5 flex size-7 cursor-nwse-resize items-center justify-center"
+        >
+          <span aria-hidden className="flex size-[18px] items-center justify-center rounded-full bg-foreground text-background shadow">
+            {/* A two-headed diagonal arrow */}
+            <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={3} strokeLinecap="round" strokeLinejoin="round">
+              <path d="M5 5l14 14M5 12V5h7M19 12v7h-7" />
+            </svg>
+          </span>
+        </div>
+      )}
+      {active && selected && (
         <button
           type="button"
           aria-label="Delete text box"
@@ -499,7 +554,7 @@ function TextBoxView({ box, active, selected, events }: { box: TextBox; active: 
           onPointerDown={(e) => e.stopPropagation()}
           onClick={() => events.current.text.remove(box.id)}
           // A bigger target than it looks, for a finger.
-          className="absolute -right-3.5 -top-3.5 flex size-7 items-center justify-center"
+          className="absolute -right-5 -top-5 flex size-7 items-center justify-center"
         >
           <span aria-hidden className="flex size-[18px] items-center justify-center rounded-full bg-foreground text-background shadow">
             <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={3.5} strokeLinecap="round">

@@ -20,9 +20,10 @@ export const POINT = 3;
 /**
  * A text box: kept as its own object (never drawn into the ink), so it can be moved, edited or deleted
  * any time later. `x`, `y`: its top left corner; `s`: the text's size, as a fraction of the page's
- * width; `v`: the text. The eraser doesn't touch it.
+ * width; `w`: the box's width, once resized (the text wraps inside it; until then it fits the text);
+ * `v`: the text. The eraser doesn't touch it.
  */
-export type TextBox = { t: "tx"; id: string; x: number; y: number; s: number; c: string; v: string };
+export type TextBox = { t: "tx"; id: string; x: number; y: number; s: number; c: string; v: string; w?: number };
 
 /** What's on a page: strokes in the order drawn, and text boxes. */
 export type Mark = Stroke | TextBox;
@@ -50,10 +51,11 @@ export function cleanInk(pages: unknown): Mark[][] | null {
     for (const s of page as Record<string, unknown>[]) {
       if (!s || typeof s !== "object") return null;
       if (s.t === "tx") {
-        const { id, x, y, s: size, c, v } = s;
+        const { id, x, y, s: size, c, v, w } = s;
         if (typeof id !== "string" || !TEXT_ID.test(id) || !num(x, 0, 1) || !num(y, 0, 10) || !num(size, 0.005, 0.2)) return null;
         if (typeof c !== "string" || !COLOUR.test(c) || typeof v !== "string" || v.length > MAX_TEXT) return null;
-        strokes.push({ t: "tx", id, x: x as number, y: y as number, s: size as number, c, v });
+        if (w !== undefined && !num(w, 0.01, 1)) return null;
+        strokes.push({ t: "tx", id, x: x as number, y: y as number, s: size as number, c, v, ...(w === undefined ? {} : { w: w as number }) });
         continue;
       }
       const p = s.p;
