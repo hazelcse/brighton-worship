@@ -233,7 +233,7 @@ muted, Vox for vocalists, then the name, 12px). No Requests / Actionables box: a
 button (an open envelope with a "?" sheet; while something waits on you (a request to confirm,
 someone asking you to cover, a band leader / talkback handover offered to you, or a session you're
 away for that needs sorting) the envelope shakes left, right, left every 2s, since 2 Dec 2026; still
-for reduced motion) at the bottom right above the bottom bar opens
+for reduced motion; and a small orange dot at its top right shows how many, 99+ past 99, since 8 Dec 2026) at the bottom right above the bottom bar opens
 **`/roster/requests`**, the same board on its own page: a short 32px top bar (pulled 12px up into
 the page padding) with a ← arrow (to the Roster page) and "Requests" (leads: "Actionables"), the bottom bar still below; the board in no card,
 edge to edge with a line above and below. "Asked to cover" rows stay one line with the → at the

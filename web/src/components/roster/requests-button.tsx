@@ -18,20 +18,26 @@ export function RequestsIcon({ size = 24 }: { size?: number }) {
 /**
  * Phones only (below 640px): the Roster page's Requests / Actionables box is a page of its own, opened
  * by this round black button at the bottom right (above the bottom bar), like the absences page's +.
- * needsYou: something there waits on them (a request to confirm or answer); the envelope shakes
- * left, right, left every two seconds (2 Dec 2026, at the owner's request).
+ * count: how many things there wait on them (requests to confirm or answer). While there are any, the
+ * envelope shakes left, right, left every two seconds (2 Dec 2026, at the owner's request), and a
+ * small orange dot at its top right shows the number (8 Dec 2026, at the owner's request).
  */
-export function RequestsButton({ title, needsYou = false }: { title: string; needsYou?: boolean }) {
+export function RequestsButton({ title, count = 0 }: { title: string; count?: number }) {
   return (
     <Link
       href="/roster/requests"
-      aria-label={title}
+      aria-label={count ? `${title}, ${count} waiting on you` : title}
       title={title}
       className="fixed bottom-[calc(1.25rem+var(--bottom-nav))] right-5 z-20 flex size-14 items-center justify-center rounded-full bg-ink text-ink-foreground shadow-lg hover:bg-ink/90 sm:hidden"
     >
-      <span className={needsYou ? "envelope-shake" : undefined}>
+      <span className={count ? "envelope-shake" : undefined}>
         <RequestsIcon />
       </span>
+      {count > 0 && (
+        <span aria-hidden className="absolute -right-0.5 -top-0.5 min-w-5 rounded-full bg-orange-500 px-1 text-center text-[11px] font-semibold leading-5 text-white">
+          {count > 99 ? "99+" : count}
+        </span>
+      )}
     </Link>
   );
 }
