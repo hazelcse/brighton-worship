@@ -62,7 +62,7 @@ Decided by the owner on 1 Dec 2026:
   (`--part-tint`, 15% → 38%); the dashed border on draft session cards (`/sessions`): a muted amber
   `oklch(62% 0.08 70)`, `oklch(70% 0.09 70)` on hover, instead of amber-500; the session's
   simplified view (`simple-plan.tsx`) and Show changes (`plan-diff.tsx`): light grey text `#c9c4bc` instead of Gmail's `#222`, comments
-  `#a39d94` instead of `#666`, links `#8ab4f8` instead of `#1155cc` (the copied email is unchanged). The calendar's absence bars keep their translucent tints with pale text in the same hue (`schedule-view.tsx`), and the service card headers have deep versions of their tints (`service-card.tsx`), 3 Dec 2026. `dark:` classes follow the Settings switch (`@custom-variant dark`).
+  `#a39d94` instead of `#666`, links `#8ab4f8` instead of `#1155cc` (the copied email is unchanged). The calendar's absence bars keep their translucent tints with pale text in the same hue (`schedule-view.tsx`), and the service card headers have deep versions of their tints (`service-card.tsx`), 3 Dec 2026. The roster page's outlined Edit roster pencil (`revision-controls.tsx`, `/roster/current`) has a muted `#a39d94` outline and a light `#ece8e2` icon instead of `--ink`, which nearly vanished on the dark page (8 Dec 2026). `dark:` classes follow the Settings switch (`@custom-variant dark`).
 
 | Token | Dark |
 |---|---|

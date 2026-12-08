@@ -226,7 +226,8 @@ export function SimplePlan({
             {s.items.map((item, i) =>
               item.kind === "transition" ? (
                 <li key={item.id}>
-                  {"// Transition"}{item.notes ? `: ${item.notes}` : ""}
+                  <span className="font-bold">{"// Transition"}{item.notes ? ":" : ""}</span>
+                  {item.notes ? ` ${item.notes}` : ""}
                 </li>
               ) : (
                 // Songs are numbered on their own; transitions don't count.

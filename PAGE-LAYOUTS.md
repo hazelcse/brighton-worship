@@ -466,7 +466,7 @@ plan's. Messages (saved, locked, errors) show in a box under the bar (full width
 right from 640px). Desktop style: the
 songsheets fill the left half and every song's sequence is in the right half (no panel, no scroll bar), at 35%
 opacity except the song on screen, which is 15% bigger (a scale) and always in the middle, up and down, gliding there as
-the songsheets scroll (like a lyrics screen; since 4 Dec 2026). The top and bottom 18% of the column fade out. A song too tall for the rest starts under the top fade. In both styles a step with
+the songsheets scroll (like a lyrics screen; since 4 Dec 2026). The top and bottom 18% of the column fade out. A song too tall for the rest starts under the top fade. In both styles a transition shows under the sequence of the song before it (a bold "Transition" line, then its text; "No details yet." greyed when blank; one at the top of a section follows the previous section's last song, one before the first song isn't shown; since 8 Dec 2026). In both styles a step with
 instruments has one pill after it ("AG", or "Keys, AG" in a shared bronze, #a8741a; 72% of the text size), and if the viewer plays one, the step's text is in the pill's colour. Their text
 grows with the window (1.7% of its width or 3% of its height, 15–28px; about 24px at 1440px).
 Every card lifts under the pointer like the Your Services, Songs and
