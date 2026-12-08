@@ -81,25 +81,67 @@ export async function loadRoster(id: string, teamId: string): Promise<{ roster: 
   };
 }
 
-/** Rules that apply to this roster: the team's defaults plus its own. */
-export async function loadRules(rosterId: string, teamId: string): Promise<Rule[]> {
-  const { data, error } = await createAdminClient()
-    .from("roster_rules")
-    .select("id, hard, weight, enabled, permanent, roster_id, template, params")
-    .eq("team_id", teamId)
-    .or(`roster_id.is.null,roster_id.eq.${rosterId}`)
-    .order("permanent", { ascending: false })
-    .order("created_at");
-  if (error) throw error;
-  return (data ?? []).map((r) => ({
-    id: r.id as string,
-    hard: r.hard as boolean,
+type RuleRow = { id: string; hard: boolean; weight: number | string; enabled: boolean; permanent: boolean; roster_id?: string | null; template: string; params: object };
+
+function toRule(r: RuleRow, rosterId: string | null): Rule {
+  return {
+    id: r.id,
+    hard: r.hard,
     weight: Number(r.weight),
-    enabled: r.enabled as boolean,
-    permanent: r.permanent as boolean,
-    rosterId: (r.roster_id as string | null) ?? null,
-    params: { ...(r.params as object), template: r.template } as RuleParams,
-  }));
+    enabled: r.enabled,
+    permanent: r.permanent,
+    rosterId,
+    params: { ...r.params, template: r.template } as RuleParams,
+  };
+}
+
+/**
+ * Rules that apply to this roster: the team's defaults plus its own. A generated roster keeps the
+ * defaults as they were when it was generated (rosters.default_rules), so later changes to them
+ * don't reach it. `liveDefaults` gives the team's current defaults instead: a draft's rules editor
+ * edits those, and generating again uses them.
+ */
+export async function loadRules(rosterId: string, teamId: string, { liveDefaults = false } = {}): Promise<Rule[]> {
+  const db = createAdminClient();
+  const [{ data: roster }, { data, error }] = await Promise.all([
+    liveDefaults ? Promise.resolve({ data: null }) : db.from("rosters").select("default_rules").eq("id", rosterId).eq("team_id", teamId).maybeSingle(),
+    db
+      .from("roster_rules")
+      .select("id, hard, weight, enabled, permanent, roster_id, template, params")
+      .eq("team_id", teamId)
+      .or(`roster_id.is.null,roster_id.eq.${rosterId}`)
+      .order("permanent", { ascending: false })
+      .order("created_at"),
+  ]);
+  if (error) throw error;
+  const rows = (data ?? []) as RuleRow[];
+  const own = rows.filter((r) => r.roster_id).map((r) => toRule(r, rosterId));
+  const kept = (roster?.default_rules as RuleRow[] | null | undefined) ?? null;
+  const defaults = (kept ?? rows.filter((r) => !r.roster_id)).map((r) => toRule(r, null));
+  // Permanent first, then oldest first (own rules are always newer than the defaults they join).
+  return [...defaults.filter((r) => r.permanent), ...defaults.filter((r) => !r.permanent), ...own];
+}
+
+/** Whether the team's default rules have changed since this roster was generated (false if it never was). */
+export async function defaultRulesChanged(rosterId: string, teamId: string): Promise<boolean> {
+  const db = createAdminClient();
+  const [{ data: roster }, { data }] = await Promise.all([
+    db.from("rosters").select("default_rules").eq("id", rosterId).eq("team_id", teamId).maybeSingle(),
+    db.from("roster_rules").select("id, hard, weight, enabled, template, params").eq("team_id", teamId).is("roster_id", null),
+  ]);
+  const kept = roster?.default_rules as RuleRow[] | null | undefined;
+  if (!kept) return false;
+  const key = (r: Pick<RuleRow, "id" | "hard" | "weight" | "enabled" | "template" | "params">) =>
+    JSON.stringify([r.id, r.hard, Number(r.weight), r.enabled, r.template, sortKeys(r.params)]);
+  const a = kept.map(key).sort();
+  const b = ((data ?? []) as RuleRow[]).map(key).sort();
+  return a.length !== b.length || a.some((k, i) => k !== b[i]);
+}
+
+function sortKeys(v: unknown): unknown {
+  if (Array.isArray(v)) return v.map(sortKeys);
+  if (v && typeof v === "object") return Object.fromEntries(Object.entries(v).sort(([x], [y]) => x.localeCompare(y)).map(([k, x]) => [k, sortKeys(x)]));
+  return v;
 }
 
 /** Every rule of a team (defaults and each roster's own), with the roster a roster-only rule belongs to. */
@@ -144,6 +186,8 @@ export async function loadPeople(team: { id: string; config: TeamConfig }): Prom
         instruments: t.instruments,
         emPercent: t.emPercent,
         serves: t.serves,
+        // Advanced config only counts on teams with EM/CM or "serves at" (as in the generator).
+        serving: team.config.memberFields.ministry || team.config.memberFields.serves ? t.serving : null,
       },
       team.config,
     );
@@ -193,7 +237,7 @@ export type GenerationResult = {
     /** Main services vs Prayer & Praise (older results don't have these). */
     main?: number;
     pnp?: number;
-    /** Below 1 = serves less (from the fairness rule). */
+    /** Below 1 = serves less, above 1 = serves more (from the fairness rule). */
     factor?: number;
     weighted: number;
     em: number;

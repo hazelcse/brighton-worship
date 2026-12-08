@@ -638,7 +638,12 @@ function Slides({
   }
   const scroller = useRef<HTMLDivElement>(null);
   const pages = useRef<HTMLDivElement>(null);
-  const zoom = usePinchZoom(scroller, pages, phone);
+  // Settings › Display › Presentation Mode: flipping a page at a time (not while writing on them, or zoomed in).
+  const flipping = session.nav !== "scroll" && !annotating;
+  /** A tap at this x in the left or right third of the songsheets: a flip in tap mode. */
+  const sideTap = useRef<((x: number) => boolean) | null>(null);
+  const zoom = usePinchZoom(scroller, pages, phone, sideTap);
+  const flips = flipping && zoom === 1;
   // Writing: a two-finger tap on the songsheets undoes the last stroke.
   useTwoFingerTap(scroller, annotating && notes.ready, notes.undo);
 
@@ -779,6 +784,111 @@ function Slides({
   };
   useEffect(() => () => cancelAnimationFrame(locating.current), []);
 
+  // ---- Flipping a page at a time (tap or swipe mode) ----
+  /**
+   * The next (1) or previous (-1) songsheet page, its top at the top of the screen. A page taller than
+   * the screen (or than what the sequence sheet leaves of it) is gone through a screenful at a time first.
+   */
+  const flip = useCallback(
+    (d: 1 | -1) => {
+      const el = scroller.current;
+      const content = pages.current;
+      if (!el || !content) return;
+      keep();
+      const box = el.getBoundingClientRect();
+      const view = box.height - (phone ? Math.min(covered, box.height * 0.8) : 0);
+      // The padding above the first page: every page sits that far down.
+      const gap = phone ? 8 : 16;
+      const top = box.top + gap;
+      const units = Array.from(content.querySelectorAll<HTMLElement>("[data-pdf-page], [data-flip]")).map((u) => u.getBoundingClientRect());
+      if (!units.length) return;
+      let cur = 0;
+      units.forEach((r, i) => {
+        if (r.top <= top + 2) cur = i;
+      });
+      const r = units[cur]!;
+      let by: number | null = null;
+      // Less of a page than this left to see (under the sequence sheet, say) isn't a flip of its own:
+      // it'd look like the same page nudged up.
+      const nudge = view * 0.15;
+      if (d > 0) {
+        if (r.top <= top + 2 && r.bottom - (box.top + view) > nudge) by = Math.min(view * 0.9, r.bottom - (box.top + view));
+        else {
+          const next = units.find((u) => u.top > top + 2);
+          if (next) by = next.top - top;
+        }
+      } else if (r.top < top - nudge) by = Math.max(-view * 0.9, r.top - top);
+      else if (cur > 0) by = units[cur - 1]!.top - top;
+      else by = r.top - top;
+      if (by) el.scrollTop += by;
+    },
+    [phone, covered],
+  );
+  const inSide = useCallback((x: number) => {
+    const r = scroller.current?.getBoundingClientRect();
+    return Boolean(r) && (x < r!.left + r!.width / 3 || x > r!.left + (r!.width * 2) / 3);
+  }, []);
+  useLayoutEffect(() => {
+    sideTap.current = flipping && session.nav === "tap" ? inSide : null;
+  });
+  /** Tap mode: the left third goes back a page, the right third on. */
+  const onTap = (e: React.MouseEvent) => {
+    if (!flips || session.nav !== "tap" || !pages.current?.contains(e.target as Node)) return;
+    if ((e.target as Element).closest?.("[data-text-box], button, a, input, textarea")) return;
+    const r = scroller.current!.getBoundingClientRect();
+    if (e.clientX < r.left + r.width / 3) flip(-1);
+    else if (e.clientX > r.left + (r.width * 2) / 3) flip(1);
+  };
+  // Swipe mode: a quick sideways swipe on the songsheets; left goes on a page, right goes back.
+  useEffect(() => {
+    const el = pages.current;
+    if (!el || !flips || session.nav !== "swipe") return;
+    let start: { x: number; y: number; at: number } | null = null;
+    const down = (e: TouchEvent) => {
+      start = e.touches.length === 1 ? { x: e.touches[0]!.clientX, y: e.touches[0]!.clientY, at: e.timeStamp } : null;
+    };
+    const up = (e: TouchEvent) => {
+      const s = start;
+      start = null;
+      const t = e.changedTouches[0];
+      if (!s || !t || e.touches.length) return;
+      const dx = t.clientX - s.x;
+      const dy = t.clientY - s.y;
+      if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5 && e.timeStamp - s.at < 800) flip(dx < 0 ? 1 : -1);
+    };
+    const cancel = () => (start = null);
+    el.addEventListener("touchstart", down, { passive: true });
+    el.addEventListener("touchend", up);
+    el.addEventListener("touchcancel", cancel);
+    return () => {
+      el.removeEventListener("touchstart", down);
+      el.removeEventListener("touchend", up);
+      el.removeEventListener("touchcancel", cancel);
+    };
+  }, [flips, session.nav, flip]);
+  // Either mode, with a keyboard or a mouse: the arrow keys (and Page Up / Down, Space), and the
+  // wheel a page per turn (a trackpad's flick keeps sending: only the first of a run flips).
+  useEffect(() => {
+    if (!flips) return;
+    const key = (e: KeyboardEvent) => {
+      if ((e.target as Element).closest?.("input, textarea, select, [contenteditable='true']")) return;
+      const d = ["ArrowRight", "ArrowDown", "PageDown", " "].includes(e.key) ? 1 : ["ArrowLeft", "ArrowUp", "PageUp"].includes(e.key) ? -1 : 0;
+      if (!d) return;
+      e.preventDefault();
+      flip(d);
+    };
+    document.addEventListener("keydown", key);
+    return () => document.removeEventListener("keydown", key);
+  }, [flips, flip]);
+  const lastWheel = useRef(0);
+  const onWheel = (e: React.WheelEvent) => {
+    keep();
+    if (!flips || Math.abs(e.deltaY) < 4) return;
+    const quiet = e.timeStamp - lastWheel.current > 300;
+    lastWheel.current = e.timeStamp;
+    if (quiet) flip(e.deltaY > 0 ? 1 : -1);
+  };
+
   // Switching styles resizes the songsheets: stay at the same place in the same song.
   useLayoutEffect(() => {
     const el = scroller.current;
@@ -896,9 +1006,11 @@ function Slides({
           onTextStyle={styleText}
         />
       )}
-      <div ref={scroller} onScroll={onScroll} onWheel={keep} onPointerDown={keep} onTouchStart={keep} onKeyDown={keep} className={`min-w-0 overflow-y-auto overscroll-contain ${phone ? "flex-1" : "w-1/2 flex-none"}`}>
+      {/* Flipping: it doesn't scroll freely (until zoomed in), only a page at a time. */}
+      <div ref={scroller} onScroll={onScroll} onWheel={onWheel} onClick={onTap} onPointerDown={keep} onTouchStart={keep} onKeyDown={keep} className={`min-w-0 overscroll-contain ${flips ? "overflow-hidden" : "overflow-y-auto"} ${phone ? "flex-1" : "w-1/2 flex-none"}`}>
         <div>
-          <div ref={pages} className={`space-y-3 ${phone ? "touch-pan-x touch-pan-y p-2" : "p-4"}`}>
+          {/* Flipping: a finger drag moves nothing (else a swipe's slight up or down scrolls the window behind). */}
+          <div ref={pages} className={`space-y-3 ${phone ? "p-2" : "p-4"} ${flips ? "touch-none" : phone ? "touch-pan-x touch-pan-y" : ""}`}>
             {own && session.ownSet && (
               <PdfSheet
                 key={session.ownSet.id}
@@ -932,13 +1044,13 @@ function Slides({
                         overlay={overlay(`${s.item.id}${s.to ? "-to" : ""}`, `${s.item.song_id ?? ""}|${src}`)}
                       />
                     ) : (
-                      <div key={`${s.item.id}${s.to ? "-to" : ""}`} className="flex aspect-[8.5/11] w-full items-center justify-center rounded-lg bg-surface text-sm text-muted">
+                      <div key={`${s.item.id}${s.to ? "-to" : ""}`} data-flip className="flex aspect-[8.5/11] w-full items-center justify-center rounded-lg bg-surface text-sm text-muted">
                         {s.name ?? s.item.title}
                       </div>
                     );
                   })}
                   {!mine.length && (
-                    <div className="flex min-h-64 items-center justify-center rounded-lg border border-dashed border-border bg-surface p-4 text-center text-sm text-muted">
+                    <div data-flip className="flex min-h-64 items-center justify-center rounded-lg border border-dashed border-border bg-surface p-4 text-center text-sm text-muted">
                       {item.title || "Song to be chosen"}: no songsheet
                     </div>
                   )}
@@ -1004,14 +1116,22 @@ type InkStep = { sheet: string; before: SheetInk | undefined; after: SheetInk | 
 /** Where a text box is: its songsheet (and what that is now), page, and id. */
 type TextAt = { sheet: string; fingerprint: string; page: number; id: string };
 /** Text boxes left empty are tidied away. */
+/**
+ * Notes written on a songsheet still belong on it now: the same song and file. A fingerprint is the
+ * song's id and the sheet's address; the address's query (?key=…, &to=1, ?v=<customised version>) is
+ * only its key or version, so a song moved to another key keeps its notes.
+ */
+const sameSong = (a: string, b: string) => a.split("?")[0] === b.split("?")[0];
+
 const dropEmptyText = (ink: SheetInk): SheetInk =>
   ink.pages.some((p) => p.some((m) => isText(m) && !m.v.trim())) ? { ...ink, pages: ink.pages.map((p) => p.filter((m) => !isText(m) || m.v.trim())) } : ink;
 
 /**
  * The viewer's handwriting on this session's songsheets: loaded once, autosaved a moment after each
  * stroke (and straight away when presentation mode closes or the app is put away), with undo and redo.
- * A songsheet whose fingerprint has changed since (the worship leader changed its song, key or file)
- * shows clean, and its next stroke replaces the old notes; the other songsheets keep theirs.
+ * A songsheet whose song has changed since (the worship leader chose another song, or attached another
+ * file) shows clean, and its next stroke replaces the old notes; the other songsheets keep theirs. A
+ * new key (or customised sheet) keeps them: see sameSong.
  */
 type Annotations = ReturnType<typeof useAnnotations>;
 
@@ -1087,7 +1207,7 @@ function useAnnotations(planId: string) {
   };
   const shown = (sheet: string, fingerprint: string) => {
     const ink = all?.[sheet];
-    return ink && ink.fingerprint === fingerprint ? ink : null;
+    return ink && sameSong(ink.fingerprint, fingerprint) ? ink : null;
   };
   /**
    * Change one page's marks, as a step to undo. With `merge` the same as the last step's, it joins
@@ -1095,7 +1215,7 @@ function useAnnotations(planId: string) {
    */
   const edit = (sheet: string, fingerprint: string, page: number, change: (marks: Mark[]) => Mark[], merge?: string, drop?: (last: InkStep) => boolean) => {
     const before = store.current[sheet];
-    const pages = before?.fingerprint === fingerprint ? before.pages.slice() : [];
+    const pages = before && sameSong(before.fingerprint, fingerprint) ? before.pages.slice() : [];
     while (pages.length <= page) pages.push([]);
     pages[page] = change(pages[page]!);
     const after = { fingerprint, pages };
@@ -1111,7 +1231,7 @@ function useAnnotations(planId: string) {
   /** A text box as it is now (from the store, so a page's handlers from an earlier render still see the latest). */
   const text = (at: TextAt) => {
     const ink = store.current[at.sheet];
-    return ink?.fingerprint === at.fingerprint ? ink.pages[at.page]?.find((m): m is TextBox => isText(m) && m.id === at.id) : undefined;
+    return ink && sameSong(ink.fingerprint, at.fingerprint) ? ink.pages[at.page]?.find((m): m is TextBox => isText(m) && m.id === at.id) : undefined;
   };
   return {
     ready: all !== null,
@@ -1132,7 +1252,7 @@ function useAnnotations(planId: string) {
       if (!box) return;
       // Made and left empty (nothing else done since): as if it never was.
       const empty = !box.v.trim();
-      const madeIn = (step: InkStep) => !step.before || step.before.fingerprint !== at.fingerprint || !step.before.pages[at.page]?.some((m) => isText(m) && m.id === at.id);
+      const madeIn = (step: InkStep) => !step.before || !sameSong(step.before.fingerprint, at.fingerprint) || !step.before.pages[at.page]?.some((m) => isText(m) && m.id === at.id);
       edit(at.sheet, at.fingerprint, at.page, (marks) => marks.filter((m) => !(isText(m) && m.id === at.id)), empty ? `tx:${at.id}` : undefined, empty ? madeIn : undefined);
     },
     canUndo: history.undo.length > 0,

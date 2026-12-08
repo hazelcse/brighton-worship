@@ -12,6 +12,8 @@ import type { CoverDetail, MySession } from "@/lib/serving";
 import { REPEATS, defaultUntil, repeatLabel, repeatLimitDays, type AbsenceInput, type Repeat } from "@/lib/absence";
 import type { AbsenceClash } from "@/lib/serving";
 import { AbsenceCoverDialog } from "./absence-cover-dialog";
+import { DateField, formatDdMonYyyy } from "@/components/date-field";
+import { PersonPicker, type Person } from "./person-picker";
 import { CoverPanel } from "./cover-panel";
 
 /**
@@ -97,8 +99,13 @@ type Props = {
   mySessions?: MySession[];
   /** Opened from a request to cover: that day is highlighted and the panel offers take over / swap. */
   cover?: CoverDetail | null;
+  /** A team's lead: the others on their team(s), whose absences they can add and change just as each person would. */
+  team?: Person[];
+  /** The viewer's name (a lead's "who is it for" box finds "Me" by it too). */
+  userName?: string;
 };
 
+const NO_ONE: Person[] = [];
 const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 /** Row sizes (px) used to work out how many bars fit in a week row. */
 const DAY_HEADER = 28;
@@ -184,6 +191,11 @@ function shortDate(date: string) {
 }
 export function shortDates(a: { startsOn: string; endsOn: string }) {
   return a.startsOn === a.endsOn ? shortDate(a.startsOn) : `${shortDate(a.startsOn)} – ${shortDate(a.endsOn)}`;
+}
+
+/** The Absences list: "08 Dec 2026", or "08 Dec 2026 – 10 Dec 2026" for a range (DD MON YYYY). */
+function listDates(a: { startsOn: string; endsOn: string }) {
+  return a.startsOn === a.endsOn ? formatDdMonYyyy(a.startsOn) : `${formatDdMonYyyy(a.startsOn)} – ${formatDdMonYyyy(a.endsOn)}`;
 }
 
 type Segment = { absence: Absence; col: number; span: number; lane: number; startsHere: boolean; endsHere: boolean };
@@ -330,7 +342,7 @@ function onDay(absences: Absence[], date: string) {
   return absences.filter((a) => a.startsOn <= date && a.endsOn >= date);
 }
 
-export function ScheduleView({ absences: all, services, today, userId, isLead, readOnly = false, teamFilter, servicesOnly = false, mySessions = [], cover }: Props) {
+export function ScheduleView({ absences: all, services, today, userId, isLead, readOnly = false, teamFilter, servicesOnly = false, mySessions = [], cover, team = NO_ONE, userName = "" }: Props) {
   const [month, setMonth] = useState(() => monthStart(cover?.session.date ?? today));
   // Days to point out while choosing a swap: every option, and the one picked.
   const [focus, setFocus] = useState<{ options: string[]; selected: string[] }>({ options: [], selected: [] });
@@ -418,8 +430,11 @@ export function ScheduleView({ absences: all, services, today, userId, isLead, r
     [absences, today],
   );
 
-  // Only the person who made an absence can change it (root included: they can view, not edit).
-  const canEdit = (a: Absence) => a.memberId === userId;
+  // The person it's for can change it, and so can their team's lead (root only views).
+  const editable = useMemo(() => new Set(team.map((p) => p.id)), [team]);
+  // A lead's create form starts with "who is it for": Me, then their team.
+  const picker = useMemo(() => (!readOnly && team.length ? { me: { id: userId, name: userName }, people: team } : undefined), [readOnly, team, userId, userName]);
+  const canEdit = (a: Absence) => a.memberId === userId || (!readOnly && editable.has(a.memberId));
 
   function openDay(date: string) {
     setSelectedDay(date);
@@ -695,7 +710,7 @@ export function ScheduleView({ absences: all, services, today, userId, isLead, r
                       <span aria-hidden className={`w-[3px] shrink-0 rounded-full ${colourFor(a.memberId).dot}`} />
                       <span className="min-w-0 flex-1 truncate text-sm">
                         <span className="font-medium">{a.memberName}</span>
-                        <span className="text-muted"> – {shortDates(a)}</span>
+                        <span className="text-muted"> – {listDates(a)}</span>
                       </span>
                     </button>
                   </li>
@@ -773,6 +788,8 @@ export function ScheduleView({ absences: all, services, today, userId, isLead, r
           defaultStart={draftStart}
           today={today}
           readOnly={editing ? !canEdit(editing) : false}
+          onBehalf={Boolean(editing && editing.memberId !== userId)}
+          {...(picker ? { picker } : {})}
           onDone={() => dialogRef.current?.close()}
         />
       </dialog>
@@ -954,14 +971,21 @@ export function AbsenceForm({
   defaultStart,
   today,
   readOnly,
+  onBehalf = false,
+  picker,
   onDone,
 }: {
   absence: Absence | null;
   defaultStart: string;
   today: string;
   readOnly: boolean;
+  /** A lead changing someone on their team's absence: worded for that person, done as they would. */
+  onBehalf?: boolean;
+  /** A lead's new absence: who it's for ("Me" first, then their team), picked at the top. */
+  picker?: { me: Person; people: Person[] };
   onDone: () => void;
 }) {
+  const [forId, setForId] = useState(picker?.me.id ?? "");
   const [start, setStart] = useState(absence?.startsOn ?? defaultStart);
   const [end, setEnd] = useState(absence?.endsOn ?? defaultStart);
   const [singleDay, setSingleDay] = useState(absence ? absence.startsOn === absence.endsOn : true);
@@ -1008,11 +1032,21 @@ export function AbsenceForm({
     );
   }
 
+  // Whose absence it is when that's not the viewer: the one being changed, or the person picked for a new one.
+  const subject: Person | null = absence
+    ? onBehalf
+      ? { id: absence.memberId, name: absence.memberName }
+      : null
+    : picker && forId !== picker.me.id
+      ? (picker.people.find((p) => p.id === forId) ?? null)
+      : null;
+
   const save = () =>
     start_(async () => {
       setError(null);
       const input: AbsenceInput = {
         id: absence?.id,
+        ...(!absence && subject ? { memberId: subject.id } : {}),
         startsOn: start,
         endsOn: singleDay ? start : end,
         reason,
@@ -1044,34 +1078,36 @@ export function AbsenceForm({
       className="space-y-4 p-6"
     >
       <h2 id="absence-title" className="text-lg font-semibold">
-        {absence ? "Edit absence" : "Create absence"}
+        {absence ? (onBehalf ? `Edit ${absence.memberName}'s absence` : "Edit absence") : "Create absence"}
       </h2>
+
+      {!absence && picker && (
+        <label className="block space-y-1">
+          <span className="text-sm font-medium">Name</span>
+          <PersonPicker me={picker.me} people={picker.people} value={forId} onChange={setForId} className={inputClass} />
+        </label>
+      )}
 
       <div className={`grid gap-3 ${singleDay ? "" : "sm:grid-cols-2"}`}>
         <label className="block space-y-1">
-          <span className="text-sm font-medium">
-            {singleDay ? "Date" : "Start date"} <span className="text-xs font-normal text-muted">mm/dd/yyyy</span>
-          </span>
-          <input
-            type="date"
+          <span className="text-sm font-medium">{singleDay ? "Date" : "Start date"}</span>
+          <DateField
             required
             value={start}
-            min={absence ? undefined : today}
-            onChange={(e) => {
-              setStart(e.target.value);
-              if (end < e.target.value) setEnd(e.target.value);
+            {...(absence ? {} : { min: today })}
+            onChange={(v) => {
+              setStart(v);
+              if (end < v) setEnd(v);
               // Repeating: an end before the new start moves on with it.
-              if (until && e.target.value && until < e.target.value) setUntil(defaultUntil(repeat, e.target.value));
+              if (until && v && until < v) setUntil(defaultUntil(repeat, v));
             }}
             className={inputClass}
           />
         </label>
         {!singleDay && (
           <label className="block space-y-1">
-            <span className="text-sm font-medium">
-              End date <span className="text-xs font-normal text-muted">mm/dd/yyyy</span>
-            </span>
-            <input type="date" required value={end} min={start} onChange={(e) => setEnd(e.target.value)} className={inputClass} />
+            <span className="text-sm font-medium">End date</span>
+            <DateField required value={end} min={start} onChange={setEnd} className={inputClass} />
           </label>
         )}
       </div>
@@ -1112,16 +1148,13 @@ export function AbsenceForm({
           </label>
           {repeat !== "none" && (
             <label className="block space-y-1">
-              <span className="text-sm font-medium">
-                Ends <span className="text-xs font-normal text-muted">mm/dd/yyyy</span>
-              </span>
-              <input
-                type="date"
+              <span className="text-sm font-medium">Ends</span>
+              <DateField
                 required
                 value={until || (start ? defaultUntil(repeat, start) : "")}
                 min={start}
-                max={start ? new Date(Date.parse(start) + repeatLimitDays(repeat) * 86_400_000).toISOString().slice(0, 10) : undefined}
-                onChange={(e) => setUntil(e.target.value)}
+                {...(start ? { max: new Date(Date.parse(start) + repeatLimitDays(repeat) * 86_400_000).toISOString().slice(0, 10) } : {})}
+                onChange={setUntil}
                 className={inputClass}
               />
             </label>
@@ -1189,12 +1222,15 @@ export function AbsenceForm({
       <AbsenceCoverDialog
         absence={covering.input}
         clashes={covering.clashes}
+        {...(subject ? { member: subject } : {})}
         onCancel={() => {
           setCovering(null);
           setError(
-            covering.clashes.length === 1
-              ? "Not saved. You're serving that day, so find someone to cover it to add this absence."
-              : "Not saved. You're serving on days in this absence, so find someone to cover them to add it.",
+            subject
+              ? `Not saved. ${subject.name.split(" ")[0]} is serving on ${covering.clashes.length === 1 ? "that day" : "days in this absence"}, so find someone to cover ${covering.clashes.length === 1 ? "it" : "them"} first.`
+              : covering.clashes.length === 1
+                ? "Not saved. You're serving that day, so find someone to cover it to add this absence."
+                : "Not saved. You're serving on days in this absence, so find someone to cover them to add it.",
           );
         }}
         onSaved={() => {

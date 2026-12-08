@@ -1,6 +1,7 @@
 import { createAdminClient } from "@/lib/supabase/admin";
 import { teamMemberIds } from "@/lib/teams";
 import { ROLE_LABEL, isRole, type TeamGroup } from "@/lib/team-config";
+import { readServing, type Serving } from "@/lib/advanced-serving";
 
 /**
  * Labels for what a member can play or do on any team (worship instruments and media roles).
@@ -40,6 +41,10 @@ export type Member = {
   /** "MM-DD" (no year), or null if not set. */
   birthday: string | null;
   serves: Serves;
+  /** Advanced config is on for them on this team (where they serve per instrument and service type). */
+  advanced: boolean;
+  /** Their advanced settings, kept while advanced config is off too (null if never set). */
+  serving: Serving | null;
   isLead: boolean;
   /** The other teams they're on (linked: same person and login, a separate profile on each). */
   otherTeams: string[];
@@ -72,6 +77,8 @@ type TeamProfileRow = {
   no_roster_roles: string[] | null;
   em_percent: number | null;
   serves: Serves | null;
+  advanced: boolean | null;
+  advanced_serving: unknown;
   teams: { name: string } | null;
 };
 
@@ -89,6 +96,8 @@ function toMember(r: Row, teamId: string): Member {
     gender: r.gender,
     birthday: r.birthday ?? null,
     serves: t?.serves ?? "both",
+    advanced: Boolean(t?.advanced),
+    serving: readServing(t?.advanced_serving),
     isLead: Boolean(t?.is_lead),
     otherTeams: (r.team_members ?? []).filter((x) => x.team_id !== teamId && x.teams).map((x) => x.teams!.name),
     isDeveloper: Boolean(r.is_developer),
@@ -102,7 +111,7 @@ function toMember(r: Row, teamId: string): Member {
 }
 
 const SELECT =
-  "id, uid, full_name, email, gender, birthday, is_developer, observer_group, is_active, user_groups(groups(name, team_id)), team_members(team_id, is_lead, instruments, no_roster_roles, em_percent, serves, teams(name))";
+  "id, uid, full_name, email, gender, birthday, is_developer, observer_group, is_active, user_groups(groups(name, team_id)), team_members(team_id, is_lead, instruments, no_roster_roles, em_percent, serves, advanced, advanced_serving, teams(name))";
 
 /**
  * One team's members. Developer and observer accounts aren't on any team: they're left out unless

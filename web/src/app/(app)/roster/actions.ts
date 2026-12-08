@@ -573,21 +573,21 @@ export async function setRuleEnabled(ruleId: string, enabled: boolean): Promise<
 }
 
 /**
- * Root only: let a member serve less under "Share the load fairly". factor 1 (or null) = normal;
- * below 1 = their fair share is scaled down (0.5 = about half as often as others who could fill
- * the same places).
+ * Root only: let a member serve less or more under "Share the load fairly". factor 1 (or null) =
+ * normal; their fair share is scaled by it, from 0.1 to 2 (0.5 = about half as often as others who
+ * could fill the same places, 2 = about twice as often). Kept in the rule's params.reduced.
  */
 export async function setServeLess(memberId: string, factor: number | null): Promise<ActionState> {
   try {
     const user = await getCurrentUser();
-    if (!user?.isLead) return { ok: false, message: "Only the lead can change who serves less." };
+    if (!user?.isLead) return { ok: false, message: "Only the lead can change who serves less or more." };
     const db = createAdminClient();
     const { data: rule } = await db.from("roster_rules").select("id, params").eq("team_id", inTeam(user).team.id).eq("template", "fairness").maybeSingle();
     if (!rule) return { ok: false, message: "The fairness rule is missing." };
     const reduced: Record<string, number> = { ...((rule.params as { reduced?: Record<string, number> })?.reduced ?? {}) };
     const f = factor == null ? 1 : Math.round(Number(factor) * 100) / 100;
-    if (!(f >= 0.1 && f <= 1)) return { ok: false, message: "Choose a number between 0.1 and 1." };
-    if (f >= 1) delete reduced[memberId];
+    if (!(f >= 0.1 && f <= 2)) return { ok: false, message: "Choose a number between 0.1 and 2." };
+    if (f === 1) delete reduced[memberId];
     else reduced[memberId] = f;
     const { error } = await db
       .from("roster_rules")

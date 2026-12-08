@@ -10,8 +10,15 @@ const TAP_SLOP = 24; // px between two taps that still make a double tap
  * else on the page. It's a transform, so nothing in it is laid out again; the scroller pans it.
  * `content` has to be at the scroller's top left corner, with `touch-action: pan-x pan-y` (or the
  * browser zooms the page). Returns the zoom as of the last let go, to redraw sharply for.
+ * `skipTap`: taps it says yes to (at this x, unzoomed) aren't half of a double tap (presentation mode's
+ * tap-to-flip thirds).
  */
-export function usePinchZoom(scroller: RefObject<HTMLElement | null>, content: RefObject<HTMLElement | null>, on: boolean) {
+export function usePinchZoom(
+  scroller: RefObject<HTMLElement | null>,
+  content: RefObject<HTMLElement | null>,
+  on: boolean,
+  skipTap?: RefObject<((x: number) => boolean) | null>,
+) {
   const [settled, setSettled] = useState(1);
   // Layout effect: turned off, the zoom is gone before anything measures the page.
   useLayoutEffect(() => {
@@ -111,6 +118,10 @@ export function usePinchZoom(scroller: RefObject<HTMLElement | null>, content: R
         if (t) last = null;
         return;
       }
+      if (zoom === 1 && skipTap?.current?.(t.x)) {
+        last = null;
+        return;
+      }
       if (last && t.at - last.at < TAP_MS && Math.hypot(t.x - last.x, t.y - last.y) < TAP_SLOP) {
         last = null;
         if (e.cancelable) e.preventDefault();
@@ -153,6 +164,6 @@ export function usePinchZoom(scroller: RefObject<HTMLElement | null>, content: R
       el.style.transform = el.style.marginBottom = el.style.willChange = "";
       setSettled(1);
     };
-  }, [scroller, content, on]);
+  }, [scroller, content, on, skipTap]);
   return settled;
 }

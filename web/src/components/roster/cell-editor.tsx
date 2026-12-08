@@ -4,6 +4,7 @@ import { useState, useTransition } from "react";
 import { editCell, type CellSlot } from "@/app/(app)/roster/actions";
 import { ATTACHED_ROLES, MINISTRY_LABEL, ROLE_LABEL, ROLE_SHORT, formatDate, usesMinistry } from "@/lib/roster";
 import type { AssignmentRow, SessionRow } from "@/lib/roster-data";
+import { servingAllows, type Serving } from "@/lib/advanced-serving";
 
 export type EditPerson = {
   id: string;
@@ -11,6 +12,8 @@ export type EditPerson = {
   instruments: string[];
   emPercent: number | null;
   serves: "both" | "sunday" | "pnp";
+  /** Advanced config, when it's on: where they serve per instrument and service type. */
+  serving?: Serving | null;
   /** Their absences in this quarter: they can't be picked on these days. */
   away?: { startsOn: string; endsOn: string; reason: string }[];
 };
@@ -30,7 +33,9 @@ function awayReason(p: EditPerson, s: { date: string; rehearsal_date: string | n
 
 const SINGING = ["worship leader", "vocalist"];
 
-function canServe(p: EditPerson, s: SessionRow): boolean {
+function canServe(p: EditPerson, s: SessionRow, role: string): boolean {
+  // Advanced config: decided per instrument and service type.
+  if (p.serving) return servingAllows(p.serving, role, s);
   const em = p.emPercent === null || p.emPercent > 0;
   const cm = p.emPercent === null || p.emPercent < 100;
   const ministryOk = s.ministry === "any" || (s.ministry === "em" ? em : cm);
@@ -93,7 +98,7 @@ export function CellEditor({
   sessions: SessionRow[];
   assignments: AssignmentRow[];
   people: EditPerson[];
-  /** Serve-less shares (below 1); everyone else counts as 1. */
+  /** Serve less / more shares (0.1 to 2); everyone else counts as 1. */
   shares: Record<string, number>;
   onClose: () => void;
   /** After the edit is written: the table shows it and re-checks the roster (the dialog closes first). */
@@ -161,8 +166,8 @@ export function CellEditor({
   const byLoad = (a: EditPerson, b: EditPerson) => relative(a.id) - relative(b.id) || byName(a, b);
   // People marked absent that day are listed last, greyed out and can't be picked.
   const isAway = (p: EditPerson) => awayReason(p, session) !== null;
-  const players = skilled.filter((p) => canServe(p, session) && !isAway(p)).sort(byLoad);
-  const otherPlayers = skilled.filter((p) => !canServe(p, session) && !isAway(p)).sort(byLoad);
+  const players = skilled.filter((p) => canServe(p, session, role) && !isAway(p)).sort(byLoad);
+  const otherPlayers = skilled.filter((p) => !canServe(p, session, role) && !isAway(p)).sort(byLoad);
   const absentPlayers = skilled.filter(isAway).sort(byName);
   // Someone in another place of this cell.
   const takenElsewhereInCell = (id: string, i: number) => slots.some((sl, j) => j !== i && sl.member === id);

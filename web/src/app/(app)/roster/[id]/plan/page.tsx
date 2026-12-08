@@ -6,7 +6,7 @@ import { CalendarLoader } from "@/components/calendar-loader";
 import { requireTeamUser } from "@/lib/auth";
 import { ownerTeams } from "@/lib/teams";
 import { formatRange, hhmm, quarterOf } from "@/lib/roster";
-import { loadPeople, loadResult, loadRoster, loadRules } from "@/lib/roster-data";
+import { defaultRulesChanged, loadPeople, loadResult, loadRoster, loadRules } from "@/lib/roster-data";
 import { GenerateControls } from "@/components/roster/generate-controls";
 import { SessionPlanner } from "@/components/roster/session-planner";
 import { RulesEditor } from "@/components/roster/rules-editor";
@@ -19,10 +19,19 @@ async function PlanView({ params }: { params: Promise<{ id: string }> }) {
   const user = await requireTeamUser(`/roster/${(await params).id}/plan`, "team", async () => ownerTeams.roster((await params).id));
   if (!user.can("roster.edit")) notFound();
   const { id } = await params;
-  const [data, rules, people] = await Promise.all([loadRoster(id, user.team.id), loadRules(id, user.team.id), loadPeople(user.team)]);
+  const data = await loadRoster(id, user.team.id);
   if (!data) notFound();
   const { roster, sessions } = data;
-  const [{ result }, linked] = await Promise.all([loadResult(roster.id), linkedTeamsFor(sessions.map((s) => s.id))]);
+  const draft = roster.status === "draft";
+  // A draft edits (and is generated with) the team's current default rules; any other roster shows
+  // the defaults it was generated with.
+  const [rules, people, { result }, linked, rulesChanged] = await Promise.all([
+    loadRules(id, user.team.id, { liveDefaults: draft }),
+    loadPeople(user.team),
+    loadResult(roster.id),
+    linkedTeamsFor(sessions.map((s) => s.id)),
+    draft ? defaultRulesChanged(roster.id, user.team.id) : Promise.resolve(false),
+  ]);
   // Root's edit of a published roster: its sessions can be changed, but it isn't generated again.
   const revision = roster.status === "revision";
   if (revision && !user.isLead) notFound();
@@ -118,6 +127,12 @@ async function PlanView({ params }: { params: Promise<{ id: string }> }) {
             </p>
           </div>
         </div>
+        {editable && result && rulesChanged && (
+          <p className="text-sm text-muted">
+            The default rules have changed since this draft was generated. Its roster and warnings still follow the rules it was
+            generated with; generate again to use the new ones.
+          </p>
+        )}
         {editable ? (
           <GenerateControls rosterId={roster.id} hasResult={Boolean(result)} />
         ) : (

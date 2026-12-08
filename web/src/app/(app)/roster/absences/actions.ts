@@ -5,7 +5,7 @@ import { getCurrentUser } from "@/lib/auth";
 import { absenceRanges, type AbsenceInput, type DayRange } from "@/lib/absence";
 import { absenceClashes, releaseCoverAfterAbsence, type AbsenceClash } from "@/lib/serving";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { insertAbsence } from "@/lib/absence-server";
+import { canEditAbsencesOf, insertAbsence } from "@/lib/absence-server";
 import { loadSessionDetail, type SessionDetail } from "@/lib/sessions";
 
 export type AbsenceResult = {
@@ -27,14 +27,18 @@ function fail(e: unknown): AbsenceResult {
   return { ok: false, message: e instanceof Error ? e.message : "Something went wrong." };
 }
 
-/** Only the person who made an absence may change it, root included. Returns them, its current dates and its series (if it repeats). */
-async function requireOwner(id: string) {
+/**
+ * Who may change an absence: the person it's for, or the lead of a team they're on (root only
+ * views). Returns the viewer, whose absence it is, its current dates and its series (if it repeats).
+ */
+async function requireEditor(id: string) {
   const user = await getCurrentUser();
   if (!user) throw new Error("You are signed out. Please log in again.");
   const { data } = await createAdminClient().from("absences").select("member_id, starts_on, ends_on, series_id").eq("id", id).maybeSingle();
   if (!data) throw new Error("That absence no longer exists.");
-  if (data.member_id !== user.id) throw new Error("You can only change your own absences.");
-  return { user, old: { startsOn: data.starts_on as string, endsOn: data.ends_on as string }, seriesId: (data.series_id as string | null) ?? null };
+  const memberId = data.member_id as string;
+  if (!(await canEditAbsencesOf(user.id, memberId))) throw new Error("You can only change your own absences, or your team's as its lead.");
+  return { user, memberId, old: { startsOn: data.starts_on as string, endsOn: data.ends_on as string }, seriesId: (data.series_id as string | null) ?? null };
 }
 
 
@@ -52,10 +56,14 @@ export async function saveAbsence(input: AbsenceInput): Promise<AbsenceResult> {
     const reason = String(input.reason ?? "").trim().replace(/\s+/g, " ") || "Absence";
 
     const db = createAdminClient();
-    const owner = input.id ? await requireOwner(input.id) : null;
-    // Absences are personal: anyone signed in can add their own, whatever their permissions.
+    const owner = input.id ? await requireEditor(input.id) : null;
+    // Absences are personal: anyone signed in can add their own, whatever their permissions. A lead
+    // can change their team's too, just as the person would (same clash checks, on the person's sessions).
     const user = owner ? owner.user : await signedInUser();
-    const clashes = await absenceClashes(user.id, ranges);
+    // A new one: the viewer's own, or (a lead adding one) someone on their team's.
+    const memberId = owner ? owner.memberId : input.memberId || user.id;
+    if (!owner && !(await canEditAbsencesOf(user.id, memberId))) throw new Error("You can only add absences for yourself, or your team as its lead.");
+    const clashes = await absenceClashes(memberId, ranges);
     if (clashes.length) return { ok: false, message: null, clashes };
 
     if (input.id && owner) {
@@ -64,11 +72,16 @@ export async function saveAbsence(input: AbsenceInput): Promise<AbsenceResult> {
         .update({ starts_on: startsOn, ends_on: endsOn, reason, updated_at: new Date().toISOString() })
         .eq("id", input.id);
       if (error) return { ok: false, message: error.message };
-      await db.from("audit_log").insert({ actor_id: user.id, action: "absence.update", target: input.id, details: { startsOn, endsOn, reason } });
+      await db.from("audit_log").insert({
+        actor_id: user.id,
+        action: "absence.update",
+        target: input.id,
+        details: { startsOn, endsOn, reason, ...(memberId !== user.id ? { memberId } : {}) },
+      });
       // Days it no longer covers: their cover requests come down.
-      await releaseCoverAfterAbsence(user.id, owner.old);
+      await releaseCoverAfterAbsence(memberId, owner.old);
     } else {
-      await insertAbsence(user.id, ranges, reason, label);
+      await insertAbsence(memberId, ranges, reason, label, user.id);
     }
   } catch (e) {
     return fail(e);
@@ -83,11 +96,11 @@ export async function saveAbsence(input: AbsenceInput): Promise<AbsenceResult> {
  */
 export async function deleteAbsence(id: string, scope: "one" | "following" | "all" = "one"): Promise<AbsenceResult> {
   try {
-    const { user, old, seriesId } = await requireOwner(id);
+    const { user, memberId, old, seriesId } = await requireEditor(id);
     const db = createAdminClient();
     let gone: DayRange[] = [old];
     if (scope !== "one" && seriesId) {
-      let q = db.from("absences").delete().eq("series_id", seriesId).eq("member_id", user.id);
+      let q = db.from("absences").delete().eq("series_id", seriesId).eq("member_id", memberId);
       if (scope === "following") q = q.gte("starts_on", old.startsOn);
       const { data, error } = await q.select("starts_on, ends_on");
       if (error) return { ok: false, message: error.message };
@@ -107,9 +120,9 @@ export async function deleteAbsence(id: string, scope: "one" | "following" | "al
       const { error } = await db.from("absences").delete().eq("id", id);
       if (error) return { ok: false, message: error.message };
     }
-    await db.from("audit_log").insert({ actor_id: user.id, action: "absence.delete", target: id, details: seriesId ? { seriesId, scope, runs: gone.length } : {} });
+    await db.from("audit_log").insert({ actor_id: user.id, action: "absence.delete", target: id, details: { ...(seriesId ? { seriesId, scope, runs: gone.length } : {}), ...(memberId !== user.id ? { memberId } : {}) } });
     // They can make those days now: take down the cover requests nobody has taken yet.
-    await releaseCoverAfterAbsence(user.id, gone);
+    await releaseCoverAfterAbsence(memberId, gone);
   } catch (e) {
     return fail(e);
   }

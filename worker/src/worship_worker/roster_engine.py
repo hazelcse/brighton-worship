@@ -25,7 +25,8 @@ Soft objectives (penalised by weight)
     so the closer two services are the more they cost (weight from the permanent "space out" rule)
   * spacing and "N weeks between services" rules also count each person's services in the last
     weeks of the previous quarter (Person.served_before), so a break isn't broken across the new year
-  * EM/CM split: people serving both have their weighted load split by their EM percentage
+  * EM/CM split: people serving both have their weighted load split by their EM percentage; with
+    advanced config, per instrument and service type (Person.serving), each by its own slider
   * singer balance (a permanent rule, reported like a user soft rule): in each band with 2+
     singers, no more than half of them (rounded up) of one gender
   * BL/TB backup (a permanent rule, reported like a user soft rule): if a band's BL/TB can't make
@@ -74,6 +75,8 @@ DEFAULT_FAIRNESS_WEIGHT = 0.5  # used only if the permanent "share the load fair
 SPLIT_WEIGHT = 0.7  # built-in soft rule: EM/CM split
 VARIETY_SECONDS = 20  # time for the second, team-mixing pass
 LOAD_SCALE = 10  # session weight 0.6 -> 6
+OBJECTIVE_SCALE = 10  # the solver's objective is the penalties x this, so a fractional coefficient (a share's 1/f) stays exact enough
+SHARE_MIN, SHARE_MAX = 0.1, 2.0  # "serve less / more" shares: 1 = a normal share
 
 
 @dataclass
@@ -114,6 +117,19 @@ class Person:
     # "YYYY-MM-DD" dates they served on this team's previous published roster, in the weeks just
     # before this quarter: break and spacing rules count them, so a gap carries over the boundary.
     served_before: list[str] = field(default_factory=list)
+    # Advanced config (team_members.advanced_serving, web/src/lib/advanced-serving.ts), or None:
+    # {instrument: {"sunday": EM % | None, "pnp": EM % | None}}. A part is theirs at a session only
+    # if its instrument is listed, the session's type ("pnp" for P&Ps, else "sunday") is there, and
+    # its EM share allows the session's ministry. em_percent / serves then hold a summary of these
+    # (any type on anywhere; the average share), which the person-level checks use.
+    serving: dict[str, dict[str, int | None]] | None = None
+    # Everything they play on this team, rostered for or not (None: the same as `instruments`).
+    # A hand edit is only flagged for a part they can't play at all.
+    plays: list[str] | None = None
+
+    @property
+    def can_play(self) -> list[str]:
+        return self.instruments if self.plays is None else self.plays
 
 
 @dataclass
@@ -157,6 +173,31 @@ def eligible(p: Person, s: Session) -> bool:
     if (p.serves == "sunday" and s.category == "pnp") or (p.serves == "pnp" and s.category == "service"):
         return False
     return s.ministry == "any" or (s.ministry == "em" and serves_em(p)) or (s.ministry == "cm" and serves_cm(p))
+
+
+def service_type(s: Session) -> str:
+    """Advanced config's service types: P&P, or Sunday services (everything else)."""
+    return "pnp" if s.category == "pnp" else "sunday"
+
+
+def ministry_allows(em: int | None, ministry: str) -> bool:
+    return ministry == "any" or em is None or (em > 0 if ministry == "em" else em < 100)
+
+
+def role_problem(p: Person, s: Session, role: str) -> str | None:
+    """With advanced config, why this part at this session isn't theirs ("serves": the instrument
+    isn't rostered there or its service type is off; "ministry": its EM share rules the session's
+    ministry out), else None. Without advanced config always None (eligible() decides)."""
+    if p.serving is None:
+        return None
+    opts = p.serving.get(role)
+    if opts is None or service_type(s) not in opts:
+        return "serves"
+    return None if ministry_allows(opts[service_type(s)], s.ministry) else "ministry"
+
+
+def role_ok(p: Person, s: Session, role: str) -> bool:
+    return role_problem(p, s, role) is None
 
 
 def subject_members(subject: dict, people: list[Person]) -> list[Person]:
@@ -229,18 +270,17 @@ def check_assignments(sessions: list[Session], people: list[Person],
                 issues.append({**base, "kind": "absent_rehearsal"})
             if s.date in person.elsewhere:
                 issues.append({**base, "kind": "other_team", "team": person.elsewhere[s.date]})
-            if role not in person.instruments:
+            # Who plays the part is all that's checked: where and how they're rostered (rostered for
+            # this instrument or not, "serves at", EM/CM share, advanced config) only guides the
+            # generator, and a hand edit can go past it.
+            if role not in person.can_play:
                 issues.append({**base, "kind": "skill"})
-            if not (s.ministry == "any" or (s.ministry == "em" and serves_em(person)) or (s.ministry == "cm" and serves_cm(person))):
-                issues.append({**base, "kind": "ministry"})
-            if (person.serves == "sunday" and s.category == "pnp") or (person.serves == "pnp" and s.category == "service"):
-                issues.append({**base, "kind": "serves"})
             also = []
             for t in a.get("also") or []:
                 if role not in INSTRUMENTS:
                     issues.append({**base, "kind": "attached_singer", "role": t})
                     continue
-                if t not in person.instruments:
+                if t not in person.can_play:
                     issues.append({**base, "kind": "skill", "role": t})
                 also.append(t)
             rows.append({"member": pid, "role": role, "also": also})
@@ -270,10 +310,11 @@ def solve(sessions: list[Session], people: list[Person], rules: list[Rule], quar
             # The band's parts in their usual order (the solver searches in this order), then a
             # media crew's roles.
             for r in [*MAIN_ROLES, *(r for r in s.composition if r not in MAIN_ROLES and is_main(r))]:
-                if s.composition.get(r, 0) > 0 and r in p.instruments:
+                if s.composition.get(r, 0) > 0 and r in p.instruments and role_ok(p, s, r):
                     x[p.id, s.id, r] = m.NewBoolVar(f"x_{p.id[:6]}_{s.id[:6]}_{r}")
             for t in ATTACHED_ROLES:
-                if s.composition.get(t, 0) > 0 and t in p.instruments and any(i in p.instruments for i in INSTRUMENTS):
+                if (s.composition.get(t, 0) > 0 and t in p.instruments and role_ok(p, s, t)
+                        and any(i in p.instruments and role_ok(p, s, i) for i in INSTRUMENTS)):
                     a[p.id, s.id, t] = m.NewBoolVar(f"a_{p.id[:6]}_{s.id[:6]}_{t}")
     if fixed is not None:
         # Hand edits may use people the optimiser couldn't: give them variables too, then pin
@@ -431,9 +472,10 @@ def solve(sessions: list[Session], people: list[Person], rules: list[Rule], quar
 
     fairness_rule = next((r for r in rules if r.template == "fairness"), None)
     fairness_weight = fairness_rule.weight if fairness_rule else DEFAULT_FAIRNESS_WEIGHT
-    # "Serve less": a factor f < 1 scales a member's fair share; their squared load costs 1/f as much.
-    # (The cheapest split has 2L/f equal for everyone, so load ends up proportional to f: 0.5 = about
-    # half. Dividing by f^2 instead would give f^2, i.e. 0.5 = about a quarter.)
+    # "Serve less / more": a share f (0.1-2, 1 = normal) scales a member's fair share; their squared
+    # load costs 1/f as much. (The cheapest split has 2L/f equal for everyone, so load ends up
+    # proportional to f: 0.5 = about half, 2 = about double. Dividing by f^2 instead would give f^2.)
+    # (Kept in params.reduced, its name from when shares could only go down.)
     reduced = {k: float(v) for k, v in ((fairness_rule.params or {}).get("reduced") or {}).items()} if fairness_rule else {}
     spacing_rule = next((r for r in rules if r.template == "spacing"), None)
     variety_rule = next((r for r in rules if r.template == "variety"), None)
@@ -655,7 +697,7 @@ def solve(sessions: list[Session], people: list[Person], rules: list[Rule], quar
                     holders = [pid for (pid, sid, t) in a if sid == s.id and t == bl and (pid, s.id, i) in x]
                     if not holders:
                         continue
-                    players = [q.id for q in pool if i in q.instruments]
+                    players = [q.id for q in pool if i in q.instruments and role_ok(q, s, i)]
                     free_play = sum(1 - on_date(q, s.date) for q in players) if players else 0
                     free_both = sum(1 - on_date(q, s.date) for q in players if bl in skills[q]) if players else 0
                     parts = []
@@ -696,8 +738,8 @@ def solve(sessions: list[Session], people: list[Person], rules: list[Rule], quar
         load = m.NewIntVar(0, total_weighted, f"load_{person.id[:6]}")
         m.Add(load == sum(w * e for w, e in terms))
         loads[person.id] = load
-        factor = min(1.0, max(0.1, reduced.get(person.id, 1.0)))
-        fair_coef = round(fairness_weight * 10 / factor)
+        factor = min(SHARE_MAX, max(SHARE_MIN, reduced.get(person.id, 1.0)))
+        fair_coef = fairness_weight * 10 / factor  # fractional: the objective is scaled (OBJECTIVE_SCALE)
         if fair_coef > 0 and not hard_only:  # weight 0 switches balancing off
             # Balanced per category (services vs P&P), so P&Ps can't make up for missing Sundays.
             # Within a category the heaviest session counts 10, so both categories pull equally hard.
@@ -718,14 +760,33 @@ def solve(sessions: list[Session], people: list[Person], rules: list[Rule], quar
         em_l = sum(w * e for w, e in em_terms) if em_terms else 0
         cm_l = sum(w * e for w, e in cm_terms) if cm_terms else 0
         em_loads[person.id], cm_loads[person.id] = em_l, cm_l
-        if not hard_only and person.em_percent is not None and 0 < person.em_percent < 100:
+        split_coef = max(1, round(SPLIT_WEIGHT * RULE_UNIT / (100 * LOAD_SCALE)))
+        if not hard_only and person.serving is None and person.em_percent is not None and 0 < person.em_percent < 100:
             target = person.em_percent
             dev = m.NewIntVar(0, 100 * total_weighted, f"split_{person.id[:6]}")
             # |100 * EM - target% * (EM + CM)|
             at_least(dev, 100 * em_l - target * (em_l + cm_l))
             at_least(dev, target * (em_l + cm_l) - 100 * em_l)
             # a whole session (10 units) on the wrong side costs about SPLIT_WEIGHT x a weight-1 rule miss
-            penalties.append((max(1, round(SPLIT_WEIGHT * RULE_UNIT / (100 * LOAD_SCALE))), dev, "split", person.id))
+            penalties.append((split_coef, dev, "split", person.id))
+        elif not hard_only and person.serving is not None:
+            # Advanced config: each instrument's Sunday services / P&P slider is its own target,
+            # over the sessions of that type where they play that instrument.
+            for role, opts in person.serving.items():
+                for stype, target in opts.items():
+                    if target is None or not 0 < target < 100:
+                        continue
+                    here = [s for s in sessions if service_type(s) == stype and (person.id, s.id, role) in x]
+                    em_r = [(round(s.weight * LOAD_SCALE), x[person.id, s.id, role]) for s in here if s.ministry == "em"]
+                    cm_r = [(round(s.weight * LOAD_SCALE), x[person.id, s.id, role]) for s in here if s.ministry == "cm"]
+                    if not em_r or not cm_r:
+                        continue  # only one side possible: nothing to balance
+                    em_v = sum(w * e for w, e in em_r)
+                    both_v = em_v + sum(w * e for w, e in cm_r)
+                    dev = m.NewIntVar(0, 100 * total_weighted, f"split_{person.id[:6]}_{role[:4]}_{stype}")
+                    at_least(dev, 100 * em_v - target * both_v)
+                    at_least(dev, target * both_v - 100 * em_v)
+                    penalties.append((split_coef, dev, "split", person.id))
 
     # Adult mentor turns, balanced among the mentors on their own (they're not in anyone's load):
     # the sum of squared mentor counts, as strongly as the load is balanced (a session there
@@ -744,7 +805,7 @@ def solve(sessions: list[Session], people: list[Person], rules: list[Rule], quar
     use_variety = bool(variety_rule and variety_rule.weight > 0) and not hard_only
     if fixed is not None and use_variety:
         penalties += add_variety()  # scoring a given roster: just count the repeats
-    main_obj = sum(c * e for c, e, _, _ in penalties)
+    main_obj = sum(round(c * OBJECTIVE_SCALE) * e for c, e, _, _ in penalties)
     m.Minimize(main_obj)
 
     solver = cp_model.CpSolver()
@@ -888,9 +949,10 @@ def solve(sessions: list[Session], people: list[Person], rules: list[Rule], quar
         "within_3_weeks": sum(1 for g in gaps if g <= 21),
     }
 
-    by_kind: dict[str, int] = defaultdict(int)
+    by_kind: dict[str, float] = defaultdict(float)
     for c, e, kind, _ in penalties:
         by_kind[kind] += c * actual(e)
+    by_kind = {k: round(v) for k, v in by_kind.items()}
     res.objective = {"total": int(sum(by_kind.values())), **by_kind}
     res.status = "impossible" if (res.unfilled or res.hard_broken) else ("optimal" if status == cp_model.OPTIMAL else "feasible")
     return res

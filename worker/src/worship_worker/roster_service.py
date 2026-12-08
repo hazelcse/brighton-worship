@@ -29,7 +29,20 @@ def _member_fields(db: Client, team_id: str) -> tuple[bool, bool, bool]:
     return bool(fields.get("ministry", True)), bool(fields.get("serves", True)), bool(fields.get("rules", True))
 
 
-def _load(db: Client, roster_id: str):
+DEFAULT_RULE_FIELDS = ("id", "hard", "weight", "enabled", "permanent", "template", "params", "created_at")
+
+
+def _default_rules(db: Client, team_id: str) -> list[dict]:
+    """The team's default rules as they are now (switched-off ones too), as kept in rosters.default_rules."""
+    rows = (db.table("roster_rules").select(", ".join(DEFAULT_RULE_FIELDS)).eq("team_id", team_id)
+            .is_("roster_id", "null").order("permanent", desc=True).order("created_at").execute().data)
+    return [{k: r[k] for k in DEFAULT_RULE_FIELDS} for r in rows]
+
+
+def _load(db: Client, roster_id: str, live_defaults: bool = False):
+    """live_defaults: use the team's default rules as they are now (generating) rather than the
+    copy the roster kept when it was generated (checking), so later changes to the defaults don't
+    reach rosters already generated. A roster without a copy uses the current defaults."""
     roster = db.table("rosters").select("*").eq("id", roster_id).single().execute().data
     sess_rows = (db.table("roster_sessions").select("*").eq("roster_id", roster_id)
                  .eq("cancelled", False).order("date").execute().data)
@@ -46,14 +59,19 @@ def _load(db: Client, roster_id: str):
     absent = _absent_dates(db, min([roster["starts_on"], *(s.rehearsal for s in sessions if s.rehearsal)]), roster["ends_on"])
     # Each member's profile on this team (what they play here, EM/CM, serves at, personal rule).
     team_profiles = {r["user_id"]: r for r in db.table("team_members")
-                     .select("user_id, instruments, no_roster_roles, em_percent, serves")
+                     .select("user_id, instruments, no_roster_roles, em_percent, serves, advanced, advanced_serving")
                      .eq("team_id", team_id).execute().data}
     elsewhere = _serving_elsewhere(db, team_id, roster["starts_on"], roster["ends_on"])
+    kept = roster.get("default_rules")
+    defaults = _default_rules(db, team_id) if live_defaults or kept is None else kept
+    roster["default_rules"] = defaults
+    own = (db.table("roster_rules").select("*").eq("team_id", team_id).eq("roster_id", roster_id)
+           .order("created_at").execute().data)
     rules = [
         Rule(r["id"], r["hard"], float(r["weight"]), r["template"], r["params"])
         # this team's defaults (roster_id null) plus this roster's own rules
-        for r in db.table("roster_rules").select("*").eq("team_id", team_id).eq("enabled", True)
-        .or_(f"roster_id.is.null,roster_id.eq.{roster_id}").execute().data
+        for r in [*defaults, *own]
+        if r["enabled"]
     ]
     before = _served_before(db, team_id, roster["starts_on"], _lookback_weeks(rules))
     people = [
@@ -62,7 +80,8 @@ def _load(db: Client, roster_id: str):
                [i for i in (t["instruments"] or []) if i not in (t.get("no_roster_roles") or [] if use_rules else [])],
                t["em_percent"] if use_ministry else None,
                (t.get("serves") or "both") if use_serves else "both",
-               absent.get(p["id"], set()), p.get("gender"), elsewhere.get(p["id"], {}), before.get(p["id"], []))
+               absent.get(p["id"], set()), p.get("gender"), elsewhere.get(p["id"], {}), before.get(p["id"], []),
+               _advanced_serving(t, use_ministry, use_serves), list(t["instruments"] or []))
         # only this team's members; developer accounts are never rostered
         for p in (db.table("profiles").select("id, full_name, email, gender")
                   .in_("id", list(team_profiles)).eq("is_active", True).eq("is_developer", False).execute().data
@@ -70,6 +89,25 @@ def _load(db: Client, roster_id: str):
         for t in [team_profiles[p["id"]]]
     ]
     return roster, sessions, people, rules
+
+
+def _advanced_serving(t: dict, use_ministry: bool, use_serves: bool) -> dict[str, dict[str, int | None]] | None:
+    """A member's advanced config (team_members.advanced_serving, see web/src/lib/advanced-serving.ts)
+    when it's on and the team uses EM/CM or "serves at", else None. A team without EM/CM ignores the
+    sliders; one without "serves at" lets an instrument serve both types if either is on."""
+    raw = t.get("advanced_serving")
+    if not t.get("advanced") or not isinstance(raw, dict) or not (use_ministry or use_serves):
+        return None
+    out: dict[str, dict[str, int | None]] = {}
+    for role, opts in raw.items():
+        opts = opts if isinstance(opts, dict) else {}
+        clean = {k: (int(v) if isinstance(v, (int, float)) and use_ministry else None)
+                 for k, v in opts.items() if k in ("sunday", "pnp")}
+        if not use_serves and clean:
+            share = next(iter(clean.values()))
+            clean = {"sunday": share, "pnp": share}
+        out[role] = clean
+    return out
 
 
 def _lookback_weeks(rules: list[Rule]) -> int:
@@ -151,7 +189,7 @@ def _key(rows: list[dict]) -> set[tuple]:
 
 
 def generate(db: Client, roster_id: str, time_limit: float = 30.0) -> dict:
-    roster, sessions, people, rules = _load(db, roster_id)
+    roster, sessions, people, rules = _load(db, roster_id, live_defaults=True)
     if roster["status"] != "draft":
         raise ValueError("Only draft rosters can be generated.")
     if not sessions:
@@ -178,6 +216,7 @@ def generate(db: Client, roster_id: str, time_limit: float = 30.0) -> dict:
     db.table("rosters").update({
         "result": result,
         "generated_assignments": rows,  # for "reset to generated" and to spot hand edits
+        "default_rules": roster["default_rules"],  # later changes to the defaults leave this roster alone
         "check": None,
         "generated_at": now,
         "updated_at": now,

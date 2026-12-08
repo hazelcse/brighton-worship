@@ -30,6 +30,7 @@ import {
   type UploadedSheet,
 } from "@/lib/session-plan";
 import type { OwnSet } from "@/lib/own-set";
+import { asPresentationNav, type PresentationNav } from "@/lib/prefs";
 import { ownSetOf } from "@/lib/session-sets";
 import { cleanPersonalBand } from "@/lib/personal-session";
 import { readSheetKey, storeSessionSheet, sweepSessionUploads } from "@/lib/session-uploads";
@@ -72,6 +73,8 @@ export type SessionPreview = {
   published: boolean;
   /** For those who can edit a published session: their saved, unpublished changes (null: none). */
   revision: PlanSection[] | null;
+  /** Settings › Display › Presentation Mode: scroll, or flip a page at a time by tapping or swiping. */
+  nav: PresentationNav;
 };
 
 /** null: it's gone, or they can't see it. */
@@ -83,7 +86,10 @@ export async function previewSession(id: string): Promise<SessionPreview | null>
   const w = loaded.workbench;
   const access = await sessionAccess(user, { id, roster_session_id: loaded.rosterSessionId, owner_id: loaded.ownerId, status: w.status });
   if (!access.canView) return null;
+  // Not set (or can't be read): one long scroll.
+  const { data: prefs } = await createAdminClient().from("profiles").select("presentation_nav").eq("id", user.id).maybeSingle();
   return {
+    nav: asPresentationNav(prefs?.presentation_nav),
     plan: w.plan,
     sheetKeys: w.sheetKeys,
     names: Object.fromEntries(w.band.map((m) => [m.id, m.name])),

@@ -27,15 +27,19 @@ function ClashCover({
   range,
   choice,
   onChange,
+  member,
 }: {
   clash: AbsenceClash;
   /** The absence being added (a repeating one's every day counts). */
   range: AbsenceInput;
   choice: Choice;
   onChange: (c: Choice) => void;
+  /** A lead changing a team member's absence: whose it is. */
+  member?: { id: string; name: string };
 }) {
   const s = clash.session;
-  const [load] = useState(() => (id: string) => swapOptionsForAbsence(s.id, id, range));
+  const [load] = useState(() => (id: string) => swapOptionsForAbsence(s.id, id, range, member?.id));
+  const first = member?.name.split(" ")[0];
   const swap = useSwapOptions(load, choice.target || null);
   const targetName = clash.candidates.find((c) => c.id === choice.target)?.name ?? "";
   return (
@@ -48,8 +52,8 @@ function ClashCover({
           {s.rehearsal && ` · rehearsal ${when(s.rehearsal)}`} · {ROLE_LABEL[clash.role] ?? clash.role}
         </span>
         <span className="block text-xs text-orange-700">
-          Your absence covers {clash.on.length === 2 ? "the service and its rehearsal" : clash.on[0] === "rehearsal" ? "the rehearsal" : "the service"}.
-          {clash.unanswered && " You hadn't answered this one yet, so it'll be marked as can't serve."}
+          {first ? `${first}'s` : "Your"} absence covers {clash.on.length === 2 ? "the service and its rehearsal" : clash.on[0] === "rehearsal" ? "the rehearsal" : "the service"}.
+          {clash.unanswered && ` ${first ? `${first} hadn't` : "You hadn't"} answered this one yet, so it'll be marked as can't serve.`}
         </span>
       </p>
       <BandRolePicker roles={clash.bandRoles} picks={choice.band} onChange={(band) => onChange({ ...choice, band })} />
@@ -74,11 +78,14 @@ export function AbsenceCoverDialog({
   clashes: initial,
   onCancel,
   onSaved,
+  member,
 }: {
   absence: AbsenceInput;
   clashes: AbsenceClash[];
   onCancel: () => void;
   onSaved: () => void;
+  /** A lead changing a team member's absence: whose it is (cover is found for them, as they would). */
+  member?: { id: string; name: string };
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   useCloseOnLeave(ref);
@@ -152,7 +159,7 @@ export function AbsenceCoverDialog({
             Can&apos;t serve?
           </h2>
           <p className="text-sm text-muted">
-            You&apos;re rostered to serve on {clashes.length === 1 ? "a day" : "days"} in this absence ({dates}). Find someone to cover{" "}
+            {member ? `${member.name} is` : "You're"} rostered to serve on {clashes.length === 1 ? "a day" : "days"} in this absence ({dates}). Find someone to cover{" "}
             {clashes.length === 1 ? "it" : "each one"} to add the absence.
           </p>
         </div>
@@ -176,6 +183,7 @@ export function AbsenceCoverDialog({
               range={range}
               choice={choiceFor(c.session.id)}
               onChange={(ch) => setChoices((all) => ({ ...all, [c.session.id]: ch }))}
+              {...(member ? { member } : {})}
             />
           ))}
           {error && (

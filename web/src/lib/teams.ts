@@ -2,6 +2,7 @@ import "server-only";
 import { cookies } from "next/headers";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { readTeamConfig, type TeamConfig, type TeamGroup, type TeamKind } from "@/lib/team-config";
+import { readServing, type Serving } from "@/lib/advanced-serving";
 
 export type { TeamConfig, TeamGroup, TeamKind };
 
@@ -122,9 +123,11 @@ export type TeamProfile = {
   noRosterRoles: string[];
   emPercent: number | null;
   serves: "both" | "sunday" | "pnp";
+  /** Advanced config, when it's on: where they serve per instrument and service type (advanced-serving.ts). */
+  serving: Serving | null;
 };
 
-const PROFILE_COLUMNS = "user_id, instruments, no_roster_roles, em_percent, serves";
+const PROFILE_COLUMNS = "user_id, instruments, no_roster_roles, em_percent, serves, advanced, advanced_serving";
 
 function toProfile(r: Record<string, unknown>): TeamProfile {
   const sv = r.serves;
@@ -133,6 +136,7 @@ function toProfile(r: Record<string, unknown>): TeamProfile {
     noRosterRoles: (r.no_roster_roles as string[] | null) ?? [],
     emPercent: (r.em_percent as number | null) ?? null,
     serves: sv === "sunday" || sv === "pnp" ? sv : "both",
+    serving: r.advanced ? readServing(r.advanced_serving) : null,
   };
 }
 

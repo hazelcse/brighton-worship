@@ -2,7 +2,7 @@ import { Suspense } from "react";
 import type { Metadata } from "next";
 import { requireUser } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { TEXT_SIZES, asTextSize, asTheme } from "@/lib/prefs";
+import { PRESENTATION_NAVS, TEXT_SIZES, asPresentationNav, asTextSize, asTheme } from "@/lib/prefs";
 import { KIND_TITLE, memberKinds } from "@/lib/teams";
 import { DarkModeRow, SettingsGroup, SettingsLink } from "@/components/settings/settings-list";
 import { birthdayLabel } from "@/lib/birthday";
@@ -14,7 +14,7 @@ async function SettingsView() {
   const user = await requireUser("any");
   const [kinds, { data: profile }] = await Promise.all([
     memberKinds(user.id),
-    createAdminClient().from("profiles").select("landing_kind, theme, text_size, birthday").eq("id", user.id).maybeSingle(),
+    createAdminClient().from("profiles").select("landing_kind, theme, text_size, birthday, presentation_nav").eq("id", user.id).maybeSingle(),
   ]);
   const both = kinds.has("worship") && kinds.has("media");
   const size = asTextSize(profile?.text_size);
@@ -24,6 +24,11 @@ async function SettingsView() {
         <SettingsLink href="/settings/text-size" label="Font Size and Type" value={TEXT_SIZES.find((s) => s.value === size)?.label} />
         <DarkModeRow initial={asTheme(profile?.theme)} canSave={!user.viewingAsPerson} />
         <SettingsLink href="/settings/navbar" label="Mobile Navbar" />
+        <SettingsLink
+          href="/settings/presentation"
+          label="Presentation Mode"
+          value={PRESENTATION_NAVS.find((n) => n.value === asPresentationNav(profile?.presentation_nav))?.label}
+        />
       </SettingsGroup>
       <SettingsGroup label="Profile">
         <SettingsLink href="/settings/birthday" label="Birthday" value={profile?.birthday ? birthdayLabel(profile.birthday as string) : "Not set"} />

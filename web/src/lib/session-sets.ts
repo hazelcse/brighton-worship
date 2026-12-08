@@ -80,6 +80,31 @@ async function docxToPdf(docx: Blob): Promise<ArrayBuffer | Uint8Array> {
   }
 }
 
+/**
+ * Copy the person's set onto another session (a duplicated one), as a set of its own: a new id and
+ * its own file, nothing shared. `items`: each song's old id -> its id in the copy (a page of a song
+ * not in the copy stays with the song before it, as it would for one taken out). Returns the old and
+ * new set ids, or null when they have none.
+ */
+export async function copyOwnSet(fromId: string, toId: string, memberId: string, items: Map<string, string>): Promise<{ from: string; to: string } | null> {
+  const set = await ownSetOf(fromId, memberId);
+  if (!set) return null;
+  const db = createAdminClient();
+  const store = db.storage.from(BUCKET);
+  const id = crypto.randomUUID();
+  const path = `${folder(toId, memberId)}/${id}.pdf`;
+  const { error: copyErr } = await store.copy(`${folder(fromId, memberId)}/${set.id}.pdf`, path);
+  if (copyErr) throw copyErr;
+  const { error } = await db
+    .from("session_own_sets")
+    .insert({ session_id: toId, member_id: memberId, id, file_name: set.fileName, pages: set.pages.map((p) => items.get(p) ?? "") });
+  if (error) {
+    await store.remove([path]);
+    throw error;
+  }
+  return { from: set.id, to: id };
+}
+
 /** A short-lived address for the person's set, or null if there's none. */
 export async function ownSetUrl(sessionId: string, memberId: string): Promise<string | null> {
   const set = await ownSetOf(sessionId, memberId);

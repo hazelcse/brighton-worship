@@ -204,6 +204,29 @@ export async function sweepSessionUploads(sessionId: string): Promise<void> {
   }
 }
 
+/**
+ * Copy a session's attached songsheets (these sheet ids: their PDF, original and transposed copies)
+ * to another session, for a duplicated session that mustn't share files with the one it came from.
+ */
+export async function copySessionUploads(fromId: string, toId: string, sheetIds: string[]): Promise<void> {
+  if (!sheetIds.length) return;
+  const store = createAdminClient().storage.from(BUCKET);
+  const { data: files, error } = await store.list(folder(fromId), { limit: 1000 });
+  if (error) throw error;
+  const wanted = new Set(sheetIds);
+  const copied: string[] = [];
+  for (const f of (files ?? []).filter((f) => wanted.has(f.name.split(".")[0]))) {
+    const to = `${folder(toId)}/${f.name}`;
+    const { error: copyErr } = await store.copy(`${folder(fromId)}/${f.name}`, to);
+    if (copyErr) {
+      // Not left behind: a sweep would keep recent files.
+      if (copied.length) await store.remove(copied);
+      throw copyErr;
+    }
+    copied.push(to);
+  }
+}
+
 /** Attached songsheets are deleted this many days after their session's date. */
 export const UPLOAD_KEEP_DAYS = 30;
 /** How often one server checks for expired ones (it runs in the background of ordinary requests). */

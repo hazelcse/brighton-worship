@@ -8,7 +8,7 @@ import { handOverExtras } from "@/lib/session-extras-server";
 import { loadMyServices } from "@/lib/sessions";
 import { CREW_ROLES } from "@/lib/roster";
 import { absenceRanges, cleanAbsence, declineAbsence, type AbsenceInput, type DayRange } from "@/lib/absence";
-import { insertAbsence } from "@/lib/absence-server";
+import { canEditAbsencesOf, insertAbsence } from "@/lib/absence-server";
 import { deleteAbsence } from "@/app/(app)/roster/absences/actions";
 import {
   BAND_ROLES,
@@ -780,11 +780,15 @@ export async function swapOptionsForAbsence(
   sessionId: string,
   counterpartId: string,
   absence: Pick<AbsenceInput, "startsOn" | "endsOn" | "repeat" | "until">,
+  /** A lead changing a team member's absence: whose place it is (the viewer's own by default). */
+  memberId?: string,
 ): Promise<SwapOption[]> {
   const user = await signedIn();
-  await ownPlace(createAdminClient(), user.id, sessionId);
+  const subject = memberId || user.id;
+  if (!(await canEditAbsencesOf(user.id, subject))) return [];
+  await ownPlace(createAdminClient(), subject, sessionId);
   const plan = absenceRanges({ ...absence, reason: "" });
-  return swapOptions(user.id, counterpartId, sessionId, "error" in plan ? undefined : plan.ranges);
+  return swapOptions(subject, counterpartId, sessionId, "error" in plan ? undefined : plan.ranges);
 }
 
 /**
@@ -806,28 +810,40 @@ export async function saveAbsenceWithCover(input: AbsenceInput & { covers: Cover
 
     const db = createAdminClient();
     let old: { startsOn: string; endsOn: string } | null = null;
+    // Whose absence: the viewer's, or (a lead changing one of their team's) that person's. Everything
+    // below is then done as that person would: their sessions, their cover requests.
+    let memberId = user.id;
     if (input.id) {
       const { data } = await db.from("absences").select("member_id, starts_on, ends_on").eq("id", input.id).maybeSingle();
       if (!data) return { ok: false, message: "That absence no longer exists." };
-      if (data.member_id !== user.id) return { ok: false, message: "You can only change your own absences." };
+      if (!(await canEditAbsencesOf(user.id, data.member_id as string))) {
+        return { ok: false, message: "You can only change your own absences, or your team's as its lead." };
+      }
+      memberId = data.member_id as string;
       old = { startsOn: data.starts_on as string, endsOn: data.ends_on as string };
+    } else if (input.memberId && input.memberId !== user.id) {
+      // A lead adding one for someone on their team.
+      if (!(await canEditAbsencesOf(user.id, input.memberId))) {
+        return { ok: false, message: "You can only add absences for yourself, or your team as its lead." };
+      }
+      memberId = input.memberId;
     }
 
     // Every clashing session needs a request, and each request has to be one that can go ahead.
-    const clashes = await absenceClashes(user.id, days.ranges);
+    const clashes = await absenceClashes(memberId, days.ranges);
     const range = days.ranges;
     const plan: { clash: AbsenceClash; choice: CoverChoice; bandPlan: Awaited<ReturnType<typeof planBandRoles>> }[] = [];
     for (const clash of clashes) {
       const choice = input.covers.find((c) => c.sessionId === clash.session.id);
       if (!choice) return { ok: false, message: "Your sessions on those days have changed. Check them again.", clashes };
       if (!chosen(choice.targetId)) return { ok: false, message: `${clash.session.name}: ${CHOOSE}`, clashes };
-      if (!(await canCover(clash.session.id, clash.role, user.id, choice.targetId))) {
+      if (!(await canCover(clash.session.id, clash.role, memberId, choice.targetId))) {
         return { ok: false, message: `That person can't cover ${clash.session.name}. Pick someone else.`, clashes };
       }
-      if (choice.offerSessionId) await checkSwap(user.id, choice.targetId, clash.session.id, choice.offerSessionId, range);
+      if (choice.offerSessionId) await checkSwap(memberId, choice.targetId, clash.session.id, choice.offerSessionId, range);
       let bandPlan;
       try {
-        bandPlan = await planBandRoles(clash.session.id, user.id, choice.bandRoles, db);
+        bandPlan = await planBandRoles(clash.session.id, memberId, choice.bandRoles, db);
       } catch (e) {
         return { ok: false, message: `${clash.session.name}: ${e instanceof Error ? e.message : "check who takes over"}`, clashes };
       }
@@ -837,11 +853,16 @@ export async function saveAbsenceWithCover(input: AbsenceInput & { covers: Cover
     if (input.id) {
       const { error } = await db.from("absences").update({ starts_on: startsOn, ends_on: endsOn, reason, updated_at: now() }).eq("id", input.id);
       if (error) throw error;
-      await db.from("audit_log").insert({ actor_id: user.id, action: "absence.update", target: input.id, details: { startsOn, endsOn, reason } });
+      await db.from("audit_log").insert({
+        actor_id: user.id,
+        action: "absence.update",
+        target: input.id,
+        details: { startsOn, endsOn, reason, ...(memberId !== user.id ? { memberId } : {}) },
+      });
       // Days it no longer covers: their cover requests come down.
-      if (old) await releaseCoverAfterAbsence(user.id, old);
+      if (old) await releaseCoverAfterAbsence(memberId, old);
     } else {
-      await insertAbsence(user.id, days.ranges, reason, days.label);
+      await insertAbsence(memberId, days.ranges, reason, days.label, user.id);
     }
 
     for (const { clash, choice, bandPlan } of plan) {
@@ -851,15 +872,15 @@ export async function saveAbsenceWithCover(input: AbsenceInput & { covers: Cover
           .from("serve_requests")
           .update({ status: "declined", reason, responded_at: now() })
           .eq("session_id", clash.session.id)
-          .eq("member_id", user.id)
+          .eq("member_id", memberId)
           .eq("status", "pending");
         if (error) throw error;
       }
       // Confirmed or not, the rest of the band hears they can't make it.
-      await logUpdate(db, { kind: "declined", session_id: clash.session.id, role: clash.role, actor_id: user.id, reason });
-      await handOverBandRoles(db, clash.session.id, user.id, bandPlan);
-      const cover = await openCover(db, user.id, clash.session.id, clash.role, choice.targetId, Boolean(choice.offerSessionId));
-      if (choice.offerSessionId) await propose(db, cover, choice.targetId, choice.offerSessionId, user.id);
+      await logUpdate(db, { kind: "declined", session_id: clash.session.id, role: clash.role, actor_id: memberId, reason });
+      await handOverBandRoles(db, clash.session.id, memberId, bandPlan);
+      const cover = await openCover(db, memberId, clash.session.id, clash.role, choice.targetId, Boolean(choice.offerSessionId));
+      if (choice.offerSessionId) await propose(db, cover, choice.targetId, choice.offerSessionId, memberId);
     }
   } catch (e) {
     return fail(e);

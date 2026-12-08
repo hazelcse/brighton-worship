@@ -47,8 +47,10 @@ export function describeCheck(
   };
   const who = (id?: string | null) => people.find((p) => p.id === id)?.name ?? "A removed member";
 
-  // More people in a part than it needs isn't a problem (older checks may still list it as "extra").
-  const hard = check.hard.filter((h) => (h.kind as string) !== "extra").map((h, i): Warning => {
+  // More people in a part than it needs isn't a problem (older checks may still list it as "extra"),
+  // nor is a hand edit past where someone is rostered (P&P / Sunday services, EM/CM): older checks
+  // list those as "serves" and "ministry".
+  const hard = check.hard.filter((h) => !["extra", "serves", "ministry"].includes(h.kind as string)).map((h, i): Warning => {
     const id = `h:${h.kind}:${h.session ?? ""}:${h.member ?? ""}:${h.role ?? ""}:${h.rule ?? ""}:${i}`;
     switch (h.kind) {
       case "unfilled":

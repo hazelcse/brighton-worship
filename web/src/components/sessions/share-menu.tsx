@@ -139,7 +139,9 @@ function ShareDialog({ planId, onClose }: { planId: string; onClose: () => void 
     shareCandidates(planId).then(
       (p) => {
         if (!live) return;
-        setPeople(p);
+        // Who it's already shared with first (stable sort keeps the name order within each group).
+        // Sorted once on load, not on tick, so rows don't jump while picking.
+        setPeople([...p].sort((a, b) => Number(b.shared) - Number(a.shared)));
         setPicked(new Set(p.filter((x) => x.shared).map((x) => x.id)));
       },
       () => live && setError("Couldn't load the team. Close this and try again."),

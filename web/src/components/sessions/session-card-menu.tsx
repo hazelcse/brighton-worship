@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { deletePersonalSession, leavePersonalSession } from "@/app/(app)/sessions/personal-actions";
+import { deletePersonalSession, duplicateSession, leavePersonalSession } from "@/app/(app)/sessions/personal-actions";
 import { previewSession } from "@/app/(app)/sessions/actions";
 import { OwnSetDialog } from "@/components/sessions/own-set-dialog";
 import { Presentation } from "@/components/sessions/presentation";
@@ -10,7 +10,8 @@ import { standardSet } from "@/lib/set-pdf";
 
 /**
  * The ⋮ at a Sessions card's bottom right (phones: top right, its menu opening down). It sits over the card (which is one big link),
- * not in it. Presentation mode; Download set (every songsheet as one PDF); Upload own set; and Delete session, which is only for personal sessions: these are all on a
+ * not in it. Presentation mode; Download set (every songsheet as one PDF); Upload own set; Duplicate session (a copy
+ * as the viewer's own personal session, not linked to this one, opened); and Delete session, which is only for personal sessions: these are all on a
  * roster, so it's greyed out.
  *
  * `changes`: in the session viewer, the same ⋮ sits in its toolbar (left of Share), opening down, with
@@ -60,6 +61,22 @@ export function SessionCardMenu({
     } finally {
       setMaking(null);
     }
+  };
+  const [duplicating, startDuplicate] = useTransition();
+  const duplicate = () => {
+    setOpen(false);
+    if (!planId) return;
+    setError(null);
+    startDuplicate(async () => {
+      // It opens the copy; it only comes back when it couldn't be made.
+      try {
+        const res = await duplicateSession(planId);
+        if (res?.message) setError(res.message);
+      } catch (e) {
+        // redirect() throws to navigate; only real errors land here.
+        if (!(e instanceof Error && e.message.includes("NEXT_REDIRECT"))) setError("Couldn't duplicate it. Try again.");
+      }
+    });
   };
   const [deleting, startDelete] = useTransition();
   const remove = () => {
@@ -164,6 +181,14 @@ export function SessionCardMenu({
             </svg>
             Upload own set
           </button>
+          <button type="button" role="menuitem" disabled={!planId || duplicating} title={planId ? undefined : "Nothing planned yet"} onClick={duplicate} className={item}>
+            {/* Two overlapping pages */}
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden className="shrink-0">
+              <rect x="9" y="9" width="12" height="12" rx="2" />
+              <path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1" />
+            </svg>
+            Duplicate session
+          </button>
           <button type="button" role="menuitem" disabled={!personal || deleting} onClick={remove} title={personal ? undefined : "Rostered sessions can't be deleted"} className={`${item} text-danger`}>
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden className="shrink-0">
               <path d="M3 6h18M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6M10 11v6M14 11v6" />
@@ -171,6 +196,11 @@ export function SessionCardMenu({
             Delete session
           </button>
         </div>
+      )}
+      {duplicating && (
+        <p role="status" className="absolute right-0 top-full z-10 w-56 rounded-lg border border-border bg-surface p-2 text-xs text-muted shadow-lg">
+          Making a copy…
+        </p>
       )}
       {making && (
         <p role="status" className="absolute right-0 top-full z-10 w-56 rounded-lg border border-border bg-surface p-2 text-xs text-muted shadow-lg">

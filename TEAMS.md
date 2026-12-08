@@ -118,7 +118,19 @@ Youth Worship) has:
 
 - **Shared** (`profiles`): name, email, gender, password, absences.
 - **Per team** (`team_members`, one row per person per team): instruments or roles, EM/CM share,
-  "serves at", personal rule, lead or not, plus that team's permission groups and allows/denies.
+  "serves at", personal rule, advanced config, lead or not, plus that team's permission groups and allows/denies.
+
+**Advanced config** (`team_members.advanced`, `advanced_serving`; teams with `memberFields.ministry`
+or `serves`): instead of one EM/CM share and one "serves at", a lead sets, per rostered instrument,
+whether they serve Sunday services (every session that isn't a P&P, ad hoc ones included) and P&P,
+each with its own EM/CM share. The generator only gives them a part where that instrument allows the
+session's type and ministry, and balances each slider on its own over those sessions; the roster
+editor's picker and hand-edit checks follow it too. While it's on, `em_percent`, `serves` and
+`no_roster_roles` are saved as a summary (the average share; every type on anywhere; instruments with
+nothing on), so the Team filters and EM/CM column, the absences page's EM/CM filter, rule groups,
+cover suggestions and the ad hoc picker keep working per person. Turning it off brings the simple
+settings back (from that summary) and keeps the advanced ones for next time. Shape and helpers:
+`web/src/lib/advanced-serving.ts`; generator: `role_ok` in `roster_engine.py`.
 
 So she can be worship leader and vocalist on Main Worship but only worship leader on Youth. Each
 team's roster generator reads only that team's profile; covers, swaps and band-leader handovers use

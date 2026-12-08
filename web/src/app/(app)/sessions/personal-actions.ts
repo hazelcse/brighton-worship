@@ -6,9 +6,10 @@ import { after } from "next/server";
 import { getCurrentUser, type CurrentUser } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { MAX_PERSONAL_SESSIONS, UNTITLED_SESSION, cleanPersonalBand, type PersonalBandMember } from "@/lib/personal-session";
-import { sessionAccess } from "@/lib/sessions";
-import { defaultPlan } from "@/lib/session-plan";
-import { sweepSessionUploads } from "@/lib/session-uploads";
+import { loadWorkbench, sessionAccess } from "@/lib/sessions";
+import { defaultPlan, newId } from "@/lib/session-plan";
+import { copySessionUploads, sweepSessionUploads } from "@/lib/session-uploads";
+import { copyOwnSet } from "@/lib/session-sets";
 import { groupTeams } from "@/lib/teams";
 
 /*
@@ -49,6 +50,100 @@ export async function createPersonalSession(): Promise<{ message: string }> {
   }
   revalidatePath("/sessions");
   redirect(`/sessions/${data.id}`);
+}
+
+/**
+ * A copy of a session the viewer can open (rostered or personal), as a new personal session of
+ * their own, opened. It isn't linked to the one it came from: its plan, links, band, attached
+ * songsheets, and the viewer's own uploaded set and notes on the songsheets are copied, not shared, and it isn't on a roster or shared with anyone. Only returns
+ * (why not) when it can't be made.
+ */
+export async function duplicateSession(id: string): Promise<{ message: string }> {
+  const user = await signedIn();
+  if (!UUID.test(id)) return { message: GONE.message };
+  const loaded = await loadWorkbench(id, user.id, { withRevision: true });
+  if (!loaded) return { message: GONE.message };
+  const w = loaded.workbench;
+  const access = await sessionAccess(user, { id, roster_session_id: loaded.rosterSessionId, owner_id: loaded.ownerId, status: w.status });
+  if (!access.canView) return { message: GONE.message };
+
+  // What they see: an editor's saved unpublished changes, otherwise the plan.
+  const source = access.canEdit && w.revision ? w.revision : { plan: w.plan, links: w.links };
+  // A rostered session's band becomes typed-in names, so its songs keep who leads them.
+  const band = w.personal
+    ? w.personal.band
+    : cleanPersonalBand(w.band.flatMap((m) => [m.role, ...m.also].map((role) => ({ role, name: m.name }))));
+  const leaders = new Set(band.filter((m) => m.role === "worship leader" || m.role === "vocalist").map((m) => m.name));
+  const nameOf = new Map(w.band.map((m) => [m.id, m.name]));
+  // New ids throughout: sections and items are rows of their own. Each item's old id -> its new one.
+  const ids = new Map<string, string>();
+  const plan = source.plan.map((s) => ({
+    ...s,
+    id: newId(),
+    items: s.items.map((i) => {
+      const lead = i.lead_name ?? (i.lead_id ? (nameOf.get(i.lead_id) ?? null) : null);
+      const fresh = newId();
+      ids.set(i.id, fresh);
+      return { ...i, id: fresh, lead_id: null, lead_name: i.kind === "song" && lead && leaders.has(lead) ? lead : null };
+    }),
+  }));
+
+  const db = createAdminClient();
+  const { data, error } = await db
+    .from("worship_sessions")
+    .insert({
+      owner_id: user.id,
+      date: null,
+      service: "personal",
+      service_name: `${w.serviceName} (copy)`.slice(0, 120),
+      personal_band: band,
+      links: source.links,
+      created_by: user.id,
+      updated_by: user.id,
+    })
+    .select("id")
+    .single();
+  if (error?.message.includes("personal_session_limit")) {
+    return { message: `You can have up to ${MAX_PERSONAL_SESSIONS} personal sessions. Delete one to make another.` };
+  }
+  if (error) throw error;
+  try {
+    const { error: planErr } = await db.rpc("save_worship_session_plan", { p_session_id: data.id, p_user_id: user.id, p_plan: plan });
+    if (planErr) throw planErr;
+    const sheets = plan.flatMap((s) => s.items.flatMap((i) => (i.sheet ? [i.sheet.id] : [])));
+    await copySessionUploads(id, data.id, sheets);
+    const own = await copyOwnSet(id, data.id, user.id, ids);
+    await copyAnnotations(id, data.id, user.id, ids, own);
+  } catch (e) {
+    await db.from("worship_sessions").delete().eq("id", data.id).eq("owner_id", user.id);
+    throw e;
+  }
+  revalidatePath("/sessions");
+  redirect(`/sessions/${data.id}`);
+}
+
+/**
+ * The duplicating person's own handwriting on the songsheets (only theirs: everyone's is private),
+ * moved onto the copy's songs. A songsheet's notes are keyed by its item's id, and its fingerprint
+ * has the session's and the item's ids in it (its address), so both are swapped for the copy's.
+ * Their notes on their own uploaded set come too, onto its copy (`own`: its old and new ids).
+ */
+async function copyAnnotations(fromId: string, toId: string, memberId: string, ids: Map<string, string>, own: { from: string; to: string } | null) {
+  const db = createAdminClient();
+  const { data, error } = await db.from("session_annotations").select("sheet, fingerprint, pages").eq("session_id", fromId).eq("member_id", memberId);
+  if (error) throw error;
+  const swap = (s: string) => [...ids].reduce((out, [was, now]) => out.replaceAll(was, now), s.replaceAll(fromId, toId));
+  const rows = (data ?? []).flatMap((r) => {
+    const sheet = r.sheet as string;
+    if (sheet === "own") return own ? [{ session_id: toId, member_id: memberId, sheet, fingerprint: (r.fingerprint as string).replaceAll(own.from, own.to), pages: r.pages }] : [];
+    const item = ids.get(sheet.replace(/-to$/, ""));
+    // A song not in the copy (taken out in the unpublished changes): left behind.
+    if (!item) return [];
+    return [{ session_id: toId, member_id: memberId, sheet: sheet.endsWith("-to") ? `${item}-to` : item, fingerprint: swap(r.fingerprint as string), pages: r.pages }];
+  });
+  if (!rows.length) return;
+  const { error: insertErr } = await db.from("session_annotations").insert(rows);
+  if (insertErr) throw insertErr;
 }
 
 async function change(id: string, patch: { service_name: string } | { personal_band: PersonalBandMember[] }): Promise<Result> {

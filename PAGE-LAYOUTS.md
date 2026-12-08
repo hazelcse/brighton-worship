@@ -298,7 +298,15 @@ with no explanation under them since 2 Dec 2026, only "None of your sessions can
 when Swap is greyed out)
 and the scrolling **Absences** list (root and developers: a borderless filter icon opening a tick-box list, "Only me" and "Everyone" first,
 then each person with an absence (no search); it filters the calendar too), with "+ Create absence"
-under it. The **absence form** (popup): Date (or Start / End date with Single day unticked), Single day, then
+under it. List rows read "Name – 08 Dec 2026" (or "08 Dec 2026 – 10 Dec 2026"), dates in DD MON YYYY
+(since 8 Dec 2026). A team's **lead** can open any of their team's absences (list, calendar bar or day
+popup) in the same form as the person ("Edit Sam Lee's absence") and change or delete it as they would;
+a clash goes through the same cover popup, worded for that person (since 8 Dec 2026). A lead's Create
+absence form starts with a **Name** box (`person-picker.tsx`): "Me" (picked at first), then their team
+A–Z; typing searches, names starting with it first, then a later word starting with it, then names
+containing it ("max": Maxine before Emax). Root only views.
+The **absence form** (popup): date boxes show and take DD MON YYYY ("08 Dec 2026"; `date-field.tsx`: type
+it, or the calendar button at the right opens the browser's picker), Date (or Start / End date with Single day unticked), Single day, then
 for a new absence a **Repeat** select (since 7 Dec 2026; Google Calendar's options, worded from the start
 date: Does not repeat, Daily, Weekly on Wednesday, Monthly on the first / … / last Wednesday, Annually on
 July 1, Every weekday (Monday to Friday)) and, once it repeats, an **Ends** date beside it (3 months on at
@@ -333,9 +341,9 @@ to the roster".
 2. **Rules**: "+ Add rule", three collapsible bordered groups.
 3. **Generate**: a section card, two columns from 640px, then the generate controls.
 
-**`/roster/[id]/generated`** (the roster editor): **wider than the nav**: with a few others, the only
-pages past the 992px cap (`data-wide-page`): max (window + 992px) ÷ 2, so its edges sit halfway between the
-nav's edges and the window's, giving the roster columns more room on desktop. Header stacks below 1024px: title ("Generated roster"
+**`/roster/[id]/generated`** (the roster editor): **the whole window wide** (`<WidePage full />`, no max
+width, since 8 Dec 2026, owner's request; was max (window + 992px) ÷ 2), keeping the usual 16px / 24px side
+padding, so the roster columns get all the room on desktop. Phones are unchanged (already full width). Header stacks below 1024px: title ("Generated roster"
 or the quarter) left; right: Loads (orange pill), back to planning, Reset, Save draft, Publish
 (all `h-10`). Editing a published roster: the Published / Unpublished changes / Editing badges sit
 to the right of the title at every width (each wraps on its own), and the buttons are Load, Reset,
@@ -416,11 +424,11 @@ every kind of card below too. **From 640px** it's the other way up, like a Googl
 then the songs, then a strip of its own along the bottom (line above, `bg-background/60`) with the service name
 (one line, cut off with …), the pills right after it and the date under them, and a 36px ⋮ at its right
 (`session-card-menu.tsx`; not on "To confirm" cards): **Presentation mode**, **Download set** (every songsheet as one PDF, made in the browser; its progress shows in a small box under the ⋮),
-**Upload own set** (a 448px popup like "Upload your own songsheet": PDF or .docx up to 10 MB, one per person per session, only they see it; all three greyed out on a blank
+**Upload own set** (a 448px popup like "Upload your own songsheet": PDF or .docx up to 10 MB, one per person per session, only they see it), **Duplicate session** (a copy of what they see, plan, links, band, attached songsheets, their own uploaded set and their own handwriting on the songsheets and on that set, all copied, as their own personal session named "… (copy)", not linked to the original, and opened; "Making a copy…" shows under the ⋮; all four greyed out on a blank
 draft) and **Delete session** (red; asks first; greyed out except on personal sessions). On phones
 the ⋮ is at the card's top right (badges to its left) and its menu opens down. Presentation mode
 (`presentation.tsx`) is full screen: a 48px bar with the service name, "Standard / Own" (12px, the one in view orange; once they've uploaded their own set or written on a songsheet; keeps the song, and the browser remembers the choice, Own at first and again after each upload. Standard is always the songsheets as they are, never written on; Own is their uploaded set, or without one the standard songsheets with their notes), a 36px text-size button (phone style only; it opens a small rounded menu under it with 40px − and +), a 36px phone / desktop switch (from 640px only), a 36px "Write on the songsheets" button (a pen on a page; everyone; see Writing below), a 36px "Edit the sequences" button (list lines with a pencil; the session's confirmed worship leaders only; see below) and ✕, then every song's songsheet PDF (the
-published plan's; a song that changes key has both) as one long scroll. On phones, the song bank's draggable sheet
+published plan's; a song that changes key has both) as one long scroll; or, with Settings › Presentation Mode on Tap to flip / Swipe to flip, a page at a time (no free scrolling until pinched in; each page's top at the screen's top, a page taller than the screen gone through a screenful at a time): tapping the songsheets' left / right third, or swiping left / right, and in both the arrow keys, Page Up / Down, Space and the mouse wheel; never while writing on them. On phones, the song bank's draggable sheet
 (`bottom-sheet.tsx`, starting 220px tall; it stays at any height, closing only when dragged below the sequence's
 first line) at the very bottom shows the sequence of the song on screen and changes as you scroll, run on with no line breaks (an element that
 doesn't fit starts the next line; the text-size menu's − / + set its and the song title's size: 13px at first, 11–33px in 2px steps, remembered by the browser); pinching
@@ -446,7 +454,7 @@ kept as their own objects (not drawn into the ink, untouched by the eraser), siz
 width, so they stay movable and editable every time. Outside annotating they're just the text, in the body font. "Saving…" / "Not saved, retrying" shows in a small box under the
 island. Only a pen (Apple Pencil, S Pen, Surface Pen) draws; a mouse or a finger never does: it scrolls and pinches, and a
 quick two-finger tap on the songsheets undoes the last stroke (the browser remembers the tools). Each person's notes are their own, per session and
-songsheet; a songsheet whose song, key, file or customised version changes starts clean, the others keep theirs.
+songsheet; a songsheet whose song or file changes starts clean, the others keep theirs (a new key or customised version keeps them, since 8 Dec 2026).
 **Editing (since 5 Dec 2026):** the pencil takes the session's editing
 lock (the same one as the session page's, so the whole session is being edited; if the other worship leader has it, a
 box under the bar says who). While editing, the pencil is an orange "✓ Save" pill (32px tall), and the sequence of
@@ -486,8 +494,8 @@ Where the Band toggle would be: "No band" (muted) and a 32px +, or the same togg
 112px from the left; both open the **Band** dialog (448px): a text box per part, + beside the last for another, ✕, Save.
 A song's lead vox dropdown lists the names typed in as Worship Leader and Vocalist (any name, no account needed; added 4 Dec 2026). If a chosen name is later taken out of the band, the dropdown shows "Name (not in the band any more)".
 
-**`/sessions/[id]` (workbench / session builder)**: **wider than the nav**, the same width as the
-roster editor (`<WidePage />`: max (window + 992px) ÷ 2). Two columns from 1024px: the plan on the left and a
+**`/sessions/[id]` (workbench / session builder)**: **wider than the nav**, the wide width
+(`<WidePage />`: max (window + 992px) ÷ 2; the roster editor used it too until it went whole-window, 8 Dec 2026). Two columns from 1024px: the plan on the left and a
 sticky **song bank** panel on the right (384px at lg, 448px at xl by default; collapses to a 44px strip when
 minimised). The 16px gap between them is a drag handle (line shows on hover; arrow keys move it
 16px, Shift 64px; double-click resets): it moves the split only, never the page width. The bank
@@ -507,7 +515,7 @@ Cancel / Save; on phones the title is 16px on one line, and a × at the top righ
 otherwise as a row under it). **Viewing** always shows the simplified view (no eye, no full view;
 the full view with song cards is only the editor's): "← Sessions" on the left and, at the right of
 the same row, in this order: Edit, Share, the Sessions card's ⋮ (`session-card-menu.tsx`, everyone; a 36px bordered icon like Share, bare on phones, its 224px menu
-opening down: "Show changes" / "Hide changes" first when there's something to compare, then Presentation mode, Download set, Upload own set
+opening down: "Show changes" / "Hide changes" first when there's something to compare, then Presentation mode, Download set, Upload own set, Duplicate session
 and Delete session, which goes back to Sessions) and Publish
 (36px; "Publish" text from 640px, a 36px accent paper plane flying right, about 15° up, on
 phones; on phones Edit is a bare icon in the text colour). Worship leaders with a revised draft of a
@@ -731,7 +739,7 @@ tint orange; sessions marked as no session have no checkbox and show their reaso
 row. List view: collapsible rows (date 112px → 144px at sm), details in two columns from 768px;
 each row ends with a pencil then a bin (same popup, for that one session).
 
-**`/sessions/tracking` as root**: the roster editor's width (`<WidePage />`), same header, search and actions as above, but no table:
+**`/sessions/tracking` as root**: the wide width (`<WidePage />`: max (window + 992px) ÷ 2), same header, search and actions as above, but no table:
 there is no Columns menu and no Table/List switch, and the list holds **every worship team's**
 services (Main and Youth together, newest first, `loadAllServices` in
 `web/src/lib/tracking-data.ts`). The Filters dropdown becomes one 40px button labelled with what's
@@ -1023,7 +1031,7 @@ column, title "Settings" (20px → 24px from 640px), then **one box like the Req
 (`components/settings/settings-list.tsx`, since 2 Dec 2026): rounded border, each group headed by
 a tinted bar of small grey capitals, rows 48px with lines between. **Display**: Font Size and Type
 (its size, grey, on the right), Dark Mode (a switch on the right; changes at once and saves to
-their profile), Mobile Navbar. **Profile** (since 7 Dec 2026): Birthday ("14 March" or "Not set", grey, on the right;
+their profile), Mobile Navbar, Presentation Mode (since 8 Dec 2026: Scroll, Tap to flip or Swipe to flip, grey, on the right; its page `/settings/presentation` is one card of radio rows like Text size, saved to the profile's `presentation_nav`). **Profile** (since 7 Dec 2026): Birthday ("14 March" or "Not set", grey, on the right;
 its page is one card with the member form's Day and Month selects, no year, both or neither, and Save; the same birthday
 their lead sets). **Login**: Change Email or Password, Multi-Team Landing Page (the
 chosen team kind, grey, for someone on both). Every row but Dark Mode ends in a chevron and opens
@@ -1081,7 +1089,15 @@ the month, 29 February allowed);
 shows only the ones they play, then a round "+" that opens a 224px tick-box dropdown of every
 instrument (roles on Main Media). On teams with personal rules (Main and Youth Worship, Main
 Media), clicking a pill switches it between orange (rostered) and plain (can play, not rostered);
-the separate Personal rule card was removed 1 Dec 2026. Root sees
+the separate Personal rule card was removed 1 Dec 2026. **Advanced config** (8 Dec 2026, owner's
+request; edit only, teams with EM/CM or "serves at", i.e. Main Worship): a tick box directly above
+Active, with a 12px muted line under it. Ticked, the instruments, Ministry and Serves at sections give way to
+one stacked list: each instrument pill on its own line (same pills, clicking still turns rostering
+orange / plain), the "+" last; under each rostered one, indented 24px (`ml-6`), a **Sunday services**
+and a **P&P** pill (orange = can serve there), each that's on followed on the same line by its own EM ↔ CM
+slider with the summary ("EM 70% · CM 30%", 14px muted, 112px) beside it rather than under it
+(wraps under the pill on narrow screens). Ticking it starts from their saved advanced settings, or a copy of the
+simple ones; unticking fills the simple ones in from a summary and keeps the advanced settings. Root sees
 two columns from 1024px (3 : 2): "Edit member" left (ending with an **Active** tick box: inactive
 members can't sign in, aren't rostered or emailed; moved here from Manage permissions 1 Dec 2026); the
 Permissions card and, under it, the "Roster rules" card (just its rule list; no "serves at" or
