@@ -33,7 +33,7 @@ async function RosterDetail({ params }: { params: Promise<{ id: string }> }) {
   // Admins see any problems left in the roster (they stay after publishing until fixed).
   let problems: { id: string; text: string }[] = [];
   if (user.can("roster.edit")) {
-    const [{ result, check }, rules, people] = await Promise.all([loadResult(id), loadRules(id, user.team.id), loadPeople(user.team)]);
+    const [{ result, check }, rules, people] = await Promise.all([loadResult(id), loadRules(id, user.team.id), loadPeople(user.team, { withInactive: true })]);
     problems = rosterProblems(check, result, sessions, people, makeSentence(rules, people));
   }
 

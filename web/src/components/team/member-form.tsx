@@ -491,7 +491,8 @@ export function MemberForm({
             Active
           </label>
           <p className="text-xs text-muted">
-            Inactive members can&apos;t sign in, aren&apos;t rostered and don&apos;t get team emails. Their history stays.
+            Inactive members aren&apos;t put on new rosters and don&apos;t get team emails. They can still sign in, and stay on rosters they&apos;re
+            already on.
           </p>
         </fieldset>
       )}

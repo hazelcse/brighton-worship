@@ -29,8 +29,10 @@ async function GeneratedView({ params }: { params: Promise<{ id: string }> }) {
   const user = await requireTeamUser(`/roster/${(await params).id}/generated`, "team", async () => ownerTeams.roster((await params).id));
   if (!user.can("roster.edit")) notFound();
   const { id } = await params;
-  const [data, rules, people] = await Promise.all([loadRoster(id, user.team.id), loadRules(id, user.team.id), loadPeople(user.team)]);
+  const [data, rules, people] = await Promise.all([loadRoster(id, user.team.id), loadRules(id, user.team.id), loadPeople(user.team, { withInactive: true })]);
   if (!data) notFound();
+  // Inactive members are named where they're already rostered, but never picked or listed as free.
+  const activePeople = people.filter((p) => !p.inactive);
   const { roster, sessions } = data;
   const [{ result: generated, generatedAt, check, hasSnapshot, generatedKeys }, assignments, absences] = await Promise.all([
     loadResult(id),
@@ -134,7 +136,7 @@ async function GeneratedView({ params }: { params: Promise<{ id: string }> }) {
         <div className="flex flex-wrap items-center gap-2">
           <MobileRosterFilter />
           <LoadsButton>
-            <LoadsTable result={result} people={people} ministry={showMinistry} pnp={sessions.some((s) => s.kind.endsWith("_pnp"))} />
+            <LoadsTable result={result} people={activePeople} ministry={showMinistry} pnp={sessions.some((s) => s.kind.endsWith("_pnp"))} />
           </LoadsButton>
           {revision ? (
             <RevisionActions revisionId={roster.id} problems={hard.length} unpublished={unpublished} />

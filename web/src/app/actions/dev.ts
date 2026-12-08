@@ -75,10 +75,10 @@ export async function setViewAs(view: string | null, teamSlug?: string): Promise
     if (view.startsWith(VIEW_AS_PERSON)) {
       const { data } = await createAdminClient()
         .from("profiles")
-        .select("id, is_active, is_developer")
+        .select("id, is_developer")
         .eq("id", view.slice(VIEW_AS_PERSON.length))
         .maybeSingle();
-      if (!data || !data.is_active || data.is_developer) return { ok: false, message: "That person can't be viewed as." };
+      if (!data || data.is_developer) return { ok: false, message: "That person can't be viewed as." };
       // Someone on another team: switch to that team first (a person is viewed as within one team).
       if (teamSlug && teamSlug !== user.team?.slug) {
         const team = await teamBySlug(teamSlug);

@@ -294,25 +294,28 @@ async function publishedSessions(db: Db = createAdminClient(), teamId?: string):
   );
 }
 
-/** An active person, with what they play on each team they're on (their profile there), by team id. */
-type Person = { id: string; name: string; plays: Map<string, string[]> };
+/**
+ * A person, with what they play on each team they're on (their profile there), by team id.
+ * Inactive people are included so their names still show where they're rostered, but they're
+ * never offered to cover or take over anything (playsOn gives them nothing).
+ */
+type Person = { id: string; name: string; active: boolean; plays: Map<string, string[]> };
 
 async function activePeople(db: Db = createAdminClient()): Promise<Map<string, Person>> {
   const { data } = await db
     .from("profiles")
-    .select("id, full_name, email, team_members(team_id, instruments)")
-    .eq("is_active", true)
+    .select("id, full_name, email, is_active, team_members(team_id, instruments)")
     .eq("is_developer", false);
   return new Map(
     (data ?? []).map((p) => {
       const teams = (p.team_members ?? []) as { team_id: string; instruments: string[] | null }[];
-      return [p.id, { id: p.id, name: p.full_name || p.email, plays: new Map(teams.map((t) => [t.team_id, t.instruments ?? []])) }];
+      return [p.id, { id: p.id, name: p.full_name || p.email, active: Boolean(p.is_active), plays: new Map(teams.map((t) => [t.team_id, t.instruments ?? []])) }];
     }),
   );
 }
 
-/** What someone plays on this team: [] when they aren't on it (a person on two teams can play different parts on each). */
-const playsOn = (p: Person | undefined, teamId: string | undefined): string[] => (p && teamId ? (p.plays.get(teamId) ?? []) : []);
+/** What someone plays on this team: [] when they aren't on it or are inactive (a person on two teams can play different parts on each). */
+const playsOn = (p: Person | undefined, teamId: string | undefined): string[] => (p?.active && teamId ? (p.plays.get(teamId) ?? []) : []);
 
 /** The team whose roster a session is on. */
 async function sessionTeam(db: Db, sessionId: string): Promise<string | undefined> {
@@ -969,7 +972,7 @@ export async function takeoverPeople(viewerId: string, teamId: string): Promise<
   const { data } = await db.from("roster_assignments").select("member_id, role").in("session_id", coming.map((s) => s.id));
   const ids = new Set((data ?? []).filter((a) => a.member_id !== viewerId && plays.has(a.role as string)).map((a) => a.member_id as string));
   return [...ids]
-    .filter((id) => people.has(id))
+    .filter((id) => people.get(id)?.active)
     .map((id) => ({ id, name: people.get(id)!.name }))
     .sort((a, b) => a.name.localeCompare(b.name));
 }

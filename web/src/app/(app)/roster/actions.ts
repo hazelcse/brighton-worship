@@ -706,7 +706,7 @@ export async function editCell(
       draftFor(rosterId, user),
       db.from("roster_sessions").select("id, name, kind, date, rehearsal_date, composition").eq("id", sessionId).eq("roster_id", rosterId).maybeSingle(),
       db.from("roster_assignments").select("member_id, role, also_roles").eq("session_id", sessionId),
-      ids.length ? db.from("profiles").select("id, full_name, email").in("id", ids) : Promise.resolve({ data: [] as { id: string; full_name: string; email: string }[] }),
+      ids.length ? db.from("profiles").select("id, full_name, email, is_active").in("id", ids) : Promise.resolve({ data: [] as { id: string; full_name: string; email: string; is_active: boolean }[] }),
       teamProfiles(inTeam(user).team.id, ids),
     ]);
     if (!session) return { ok: false, message: "Session not found." };
@@ -725,6 +725,9 @@ export async function editCell(
     // (An ad hoc event and a standard service the same day don't clash: the event is taken to be later.)
     const inCellNow = before.filter((b) => b.role === role).map((b) => b.member_id as string);
     const added = [...new Set(members.filter((m) => !inCellNow.includes(m)))];
+    // Inactive members stay where they already are, but can't be put anywhere new or handed a band role.
+    const inactive = [...added, ...Object.values(handOver)].find((m) => person.get(m) && !person.get(m)!.is_active);
+    if (inactive) return { ok: false, message: `${nameOf(inactive)} is inactive, so can't be rostered.` };
     if (added.length) {
       const days = [session.date as string, ...(session.rehearsal_date ? [session.rehearsal_date as string] : [])];
       const first = days.reduce((a, b) => (a < b ? a : b));

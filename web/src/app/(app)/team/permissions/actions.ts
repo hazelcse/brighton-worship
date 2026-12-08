@@ -181,9 +181,6 @@ export async function updateUserAccess(
       if (error) throw error;
     }
 
-    // Deactivated users are blocked from signing in again.
-    if (sendsProfile) await admin.auth.admin.updateUserById(userId, { ban_duration: isActive ? "none" : "876000h" });
-
     await audit(actor, "user.update_access", userId, { ...(sendsProfile ? { isActive } : {}), groupIds, overrides });
   } catch (e) {
     return fail(e);

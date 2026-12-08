@@ -446,6 +446,8 @@ export type People = {
   serves?: "both" | "sunday" | "pnp";
   /** Advanced config (advanced-serving.ts), when it's on: per instrument and service type. */
   serving?: Serving | null;
+  /** Inactive (only loaded with withInactive): named where they're already rostered, never picked again. */
+  inactive?: boolean;
 }[];
 
 export function subjectText(s: Subject, people: People): string {

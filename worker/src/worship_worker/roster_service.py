@@ -39,10 +39,12 @@ def _default_rules(db: Client, team_id: str) -> list[dict]:
     return [{k: r[k] for k in DEFAULT_RULE_FIELDS} for r in rows]
 
 
-def _load(db: Client, roster_id: str, live_defaults: bool = False):
+def _load(db: Client, roster_id: str, live_defaults: bool = False, with_inactive: bool = False):
     """live_defaults: use the team's default rules as they are now (generating) rather than the
     copy the roster kept when it was generated (checking), so later changes to the defaults don't
-    reach rosters already generated. A roster without a copy uses the current defaults."""
+    reach rosters already generated. A roster without a copy uses the current defaults.
+    with_inactive: include inactive members too (checking a roster they're already on: they stay
+    in their places). Generating leaves them out, so they're never put on a new roster."""
     roster = db.table("rosters").select("*").eq("id", roster_id).single().execute().data
     sess_rows = (db.table("roster_sessions").select("*").eq("roster_id", roster_id)
                  .eq("cancelled", False).order("date").execute().data)
@@ -83,12 +85,17 @@ def _load(db: Client, roster_id: str, live_defaults: bool = False):
                absent.get(p["id"], set()), p.get("gender"), elsewhere.get(p["id"], {}), before.get(p["id"], []),
                _advanced_serving(t, use_ministry, use_serves), list(t["instruments"] or []))
         # only this team's members; developer accounts are never rostered
-        for p in (db.table("profiles").select("id, full_name, email, gender")
-                  .in_("id", list(team_profiles)).eq("is_active", True).eq("is_developer", False).execute().data
-                  if team_profiles else [])
+        for p in (_team_people(db, list(team_profiles), with_inactive) if team_profiles else [])
         for t in [team_profiles[p["id"]]]
     ]
     return roster, sessions, people, rules
+
+
+def _team_people(db: Client, ids: list[str], with_inactive: bool) -> list[dict]:
+    q = db.table("profiles").select("id, full_name, email, gender").in_("id", ids).eq("is_developer", False)
+    if not with_inactive:
+        q = q.eq("is_active", True)
+    return q.execute().data
 
 
 def _advanced_serving(t: dict, use_ministry: bool, use_serves: bool) -> dict[str, dict[str, int | None]] | None:
@@ -241,7 +248,7 @@ def evaluate(db: Client, roster_id: str, full: bool = False) -> dict | None:
     No scoring: soft rules, fairness, spacing, EM/CM split and variety aren't worked out again after
     an edit (that took two full solves per edit). The side panels keep the generated roster's soft
     results; the hard ones (unfilled places, broken hard rules) and the loads are the edited roster's."""
-    roster, sessions, people, rules = _load(db, roster_id)
+    roster, sessions, people, rules = _load(db, roster_id, with_inactive=True)
     current = _current_assignments(db, [s.id for s in sessions])
     generated = roster.get("generated_assignments") or []
     active = {s.id for s in sessions}

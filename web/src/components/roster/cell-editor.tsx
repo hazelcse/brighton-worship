@@ -16,6 +16,8 @@ export type EditPerson = {
   serving?: Serving | null;
   /** Their absences in this quarter: they can't be picked on these days. */
   away?: { startsOn: string; endsOn: string; reason: string }[];
+  /** Inactive: kept where they're already rostered, but never picked again. */
+  inactive?: boolean;
 };
 
 /** Why they're away on that date, or null if they're available. */
@@ -148,7 +150,7 @@ export function CellEditor({
   // Only people who play this part; those outside this session's ministry / session type come
   // second and get flagged if picked.
   const byName = (a: EditPerson, b: EditPerson) => a.name.localeCompare(b.name);
-  const skilled = people.filter((p) => p.instruments.includes(role));
+  const skilled = people.filter((p) => !p.inactive && p.instruments.includes(role));
   // How much each person serves this month (each session they're on counts its weight), relative
   // to their share: someone on 0.4 counts as "full" at 40% of a normal load.
   const month = session.date.slice(0, 7);
@@ -181,7 +183,7 @@ export function CellEditor({
         !SINGING.includes(a.role) &&
         !current.some((c) => c.member_id === a.member_id) &&
         !inCell.has(a.member_id) &&
-        Boolean(byId.get(a.member_id)?.instruments.includes(t)),
+        Boolean(!byId.get(a.member_id)?.inactive && byId.get(a.member_id)?.instruments.includes(t)),
     ) ||
     (!singing && slots.some((sl, j) => j !== i && sl.member && byId.get(sl.member)?.instruments.includes(t)));
   const mustDo = (i: number) =>
@@ -198,7 +200,14 @@ export function CellEditor({
   // Keep anyone already in the cell selectable even if they don't play it (so the picker shows them).
   const unskilledNow = slots
     .map((sl) => (sl.member ? byId.get(sl.member) : undefined))
-    .filter((p): p is EditPerson => Boolean(p) && !p!.instruments.includes(role));
+    .filter((p): p is EditPerson => Boolean(p) && !p!.inactive && !p!.instruments.includes(role));
+  // Inactive members already in this cell stay where they are (only their own place can keep them).
+  const inactiveNow = current.flatMap((a) => (byId.get(a.member_id)?.inactive ? [byId.get(a.member_id)!] : []));
+  const inactiveOption = (p: EditPerson, i: number) => (
+    <option key={p.id} value={p.id} disabled={slots[i]?.was?.member !== p.id} className="text-muted">
+      {p.name} · inactive
+    </option>
+  );
   // Current load ÷ supposed load. Supposed = their share × the average load-per-share of everyone
   // who plays this part here. 1 = on target, below 1 = room to take this on.
   const avgPerShare = players.length ? players.reduce((t, p) => t + relative(p.id), 0) / players.length : 0;
@@ -243,7 +252,7 @@ export function CellEditor({
     const seen = new Set<string>();
     const bandmates = others.filter((a) => {
       if (seen.has(a.member_id) || SINGING.includes(a.role) || a.also_roles.includes(t) || inCell.has(a.member_id)) return false;
-      if (current.some((c) => c.member_id === a.member_id) || !byId.get(a.member_id)?.instruments.includes(t)) return false;
+      if (current.some((c) => c.member_id === a.member_id) || byId.get(a.member_id)?.inactive || !byId.get(a.member_id)?.instruments.includes(t)) return false;
       seen.add(a.member_id);
       return true;
     });
@@ -322,6 +331,7 @@ export function CellEditor({
                   )}
                   {unskilledNow.length > 0 && <optgroup label="In this cell now (not set up for this part)">{unskilledNow.map((p) => option(p, i))}</optgroup>}
                   {absentPlayers.length > 0 && <optgroup label="Absent that day or at the rehearsal">{absentPlayers.map(absentOption)}</optgroup>}
+                  {inactiveNow.length > 0 && <optgroup label="Inactive (can stay, can't be picked again)">{inactiveNow.map((p) => inactiveOption(p, i))}</optgroup>}
                 </select>
                 <button
                   type="button"

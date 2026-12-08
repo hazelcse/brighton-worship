@@ -25,12 +25,13 @@ export async function signIn(_prev: LoginState, formData: FormData): Promise<Log
 
   const { data: profile } = await supabase
     .from("profiles")
-    .select("is_active, is_root, is_developer, must_change_password, observer_group, landing_kind")
+    .select("is_root, is_developer, must_change_password, observer_group, landing_kind")
     .eq("id", data.user.id)
     .single();
-  if (!profile?.is_active) {
+  // Inactive members still sign in (inactive only keeps them off new rosters and team emails).
+  if (!profile) {
     await supabase.auth.signOut({ scope: "local" });
-    return { error: "This account has been deactivated. Contact a team admin.", email };
+    return { error: "That email and password don't match an account.", email };
   }
   const jar = await cookies();
   jar.delete(VIEW_AS_COOKIE); // "view as" names a group or person in the last team

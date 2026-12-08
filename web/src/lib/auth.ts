@@ -133,12 +133,13 @@ export const getSessionUser = cache(async (): Promise<CurrentUser | null> => {
   const [{ data: profile }, chosen] = await Promise.all([
     supabase
       .from("profiles")
-      .select("id, email, full_name, is_root, is_developer, is_active, must_change_password, observer_group, observer_manages_permissions, observer_sees_absences")
+      .select("id, email, full_name, is_root, is_developer, must_change_password, observer_group, observer_manages_permissions, observer_sees_absences")
       .eq("id", userId)
       .single(),
     cookieSlug ? teamBySlug(cookieSlug) : Promise.resolve(null),
   ]);
-  if (!profile || !profile.is_active) return null;
+  // Inactive members still use their accounts (inactive only keeps them off new rosters and team emails).
+  if (!profile) return null;
   const isRoot = Boolean(profile.is_root);
   const observerGroup = (profile.observer_group as TeamGroup | null) ?? null;
   const isRealObserver = Boolean(observerGroup) && !isRoot && !profile.is_developer;
@@ -227,11 +228,11 @@ export const getSessionUser = cache(async (): Promise<CurrentUser | null> => {
       // See the app exactly as this person does in this team: their identity and their permissions.
       const personId = wanted.slice(VIEW_AS_PERSON.length);
       const [{ data: person }, { data: theirMembership }, { data: theirPerms }] = await Promise.all([
-        admin.from("profiles").select("id, email, full_name, is_developer, is_active").eq("id", personId).maybeSingle(),
+        admin.from("profiles").select("id, email, full_name, is_developer").eq("id", personId).maybeSingle(),
         admin.from("team_members").select("is_lead").eq("team_id", team.id).eq("user_id", personId).maybeSingle(),
         admin.rpc("team_permissions", { p_user_id: personId, p_team_id: team.id }),
       ]);
-      if (person && person.is_active && !person.is_developer && theirMembership) {
+      if (person && !person.is_developer && theirMembership) {
         const perms = new Set<string>((theirPerms as string[] | null) ?? []);
         return {
           id: person.id,

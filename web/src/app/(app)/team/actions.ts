@@ -236,7 +236,8 @@ export async function updateMember(id: string, _prev: MemberFormState, formData:
         return { ok: false, message: /already|registered|exists/i.test(error.message) ? "That email already has an account." : error.message };
       }
     }
-    // Active / inactive (only when the form has the switch). Inactive: can't sign in, not rostered or emailed.
+    // Active / inactive (only when the form has the switch). Inactive: not rostered from now on or
+    // emailed, but they still sign in and stay on rosters they're already on.
     const setsActive = formData.get("active_field") === "1";
     const isActive = formData.get("is_active") === "on";
     if (setsActive && !isActive && id === actor.id) return { ok: false, message: "You can't make your own account inactive." };
@@ -258,8 +259,6 @@ export async function updateMember(id: string, _prev: MemberFormState, formData:
         .eq("user_id", id);
       if (tErr) return { ok: false, message: tErr.message };
     }
-    // Inactive accounts are blocked from signing in again (as Manage permissions used to do).
-    if (setsActive) await db.auth.admin.updateUserById(id, { ban_duration: isActive ? "none" : "876000h" });
     await db.from("audit_log").insert({ actor_id: actor.id, action: "member.update", target: id, details: { name, instruments, emPercent, gender, serves, ...(fields.advanced === undefined ? {} : { advanced: fields.advanced }), ...(setsActive ? { isActive } : {}), team: actor.team.slug } });
   } catch (e) {
     return fail(e);

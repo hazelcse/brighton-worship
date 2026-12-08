@@ -165,17 +165,21 @@ export async function loadAllRules(teamId: string): Promise<(Rule & { roster: { 
   }));
 }
 
-/** A team's active members, for rule pickers and capacity checks. */
-export async function loadPeople(team: { id: string; config: TeamConfig }): Promise<People> {
+/**
+ * A team's active members, for rule pickers and capacity checks. withInactive: inactive members too,
+ * marked `inactive`, so a roster they're already on still names them (they're never picked again).
+ */
+export async function loadPeople(team: { id: string; config: TeamConfig }, { withInactive = false }: { withInactive?: boolean } = {}): Promise<People> {
   // What each member plays, their EM/CM share and "serves at" come from their profile on this team.
   const profiles = await teamProfiles(team.id);
-  const { data, error } = await createAdminClient()
+  let q = createAdminClient()
     .from("profiles")
     .select("id, full_name, email, is_active")
     .in("id", [...profiles.keys()])
-    .eq("is_active", true)
     .eq("is_developer", false) // developer accounts are never rostered
     .order("full_name");
+  if (!withInactive) q = q.eq("is_active", true);
+  const { data, error } = await q;
   if (error) throw error;
   return (data ?? []).map((p) => {
     const t = profiles.get(p.id as string)!;
@@ -188,6 +192,7 @@ export async function loadPeople(team: { id: string; config: TeamConfig }): Prom
         serves: t.serves,
         // Advanced config only counts on teams with EM/CM or "serves at" (as in the generator).
         serving: team.config.memberFields.ministry || team.config.memberFields.serves ? t.serving : null,
+        ...(p.is_active ? {} : { inactive: true }),
       },
       team.config,
     );

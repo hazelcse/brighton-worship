@@ -1099,7 +1099,7 @@ slider with the summary ("EM 70% · CM 30%", 14px muted, 112px) beside it rather
 (wraps under the pill on narrow screens). Ticking it starts from their saved advanced settings, or a copy of the
 simple ones; unticking fills the simple ones in from a summary and keeps the advanced settings. Root sees
 two columns from 1024px (3 : 2): "Edit member" left (ending with an **Active** tick box: inactive
-members can't sign in, aren't rostered or emailed; moved here from Manage permissions 1 Dec 2026); the
+members aren't put on new rosters or emailed but can still sign in and stay on rosters they're on; moved here from Manage permissions 1 Dec 2026); the
 Permissions card and, under it, the "Roster rules" card (just its rule list; no "serves at" or
 "share of the load" line, no footnote; the rules as a plain 13px bulleted list, no badges,
 hard/soft, weight or default/quarter labels) right. At the bottom of the right column, level with the
