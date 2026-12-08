@@ -182,7 +182,7 @@ function MineToggle({ on, onChange }: { on: boolean; onChange: (v: boolean) => v
       aria-label={label}
       title={label}
       onClick={() => onChange(!on)}
-      className={`flex size-8 items-center justify-center rounded-full border ${on ? "border-ink bg-ink text-ink-foreground" : "border-ink bg-surface text-ink"}`}
+      className={`flex size-8 items-center justify-center rounded-full border ${on ? "border-ink bg-ink text-ink-foreground" : "border-foreground bg-surface text-foreground"}`}
     >
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
         <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z" />

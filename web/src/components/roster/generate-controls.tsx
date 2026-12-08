@@ -60,7 +60,7 @@ export function GenerateControls({ rosterId, hasResult }: { rosterId: string; ha
       {hasResult && !running && (
         <Link
           href={`/roster/${rosterId}/generated`}
-          className="rounded-lg border border-ink px-5 py-2.5 text-sm font-medium text-ink hover:bg-ink hover:text-ink-foreground"
+          className="rounded-lg border border-foreground px-5 py-2.5 text-sm font-medium text-foreground hover:bg-ink hover:text-ink-foreground"
         >
           View generated roster
         </Link>

@@ -106,7 +106,7 @@ export function CoverPanel({ cover, onFocus }: { cover: CoverDetail; onFocus: (o
                     setMode("swap");
                     onFocus(allDates(cover.swapOptions), []);
                   }}
-                  className={`${btn} border border-ink bg-surface hover:bg-ink hover:text-ink-foreground`}
+                  className={`${btn} border border-foreground bg-surface hover:bg-ink hover:text-ink-foreground`}
                 >
                   {waiting || incoming.length ? "Propose a date" : "Swap"}
                 </button>

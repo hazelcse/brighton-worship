@@ -58,7 +58,7 @@ export function EditPublishedButton({ rosterId, revisionId, compact = false }: {
             if (r && !r.ok) setError(r.message ?? "Couldn't start editing.");
           });
         }}
-        className={compact ? small : "inline-flex size-10 items-center justify-center rounded-lg border border-ink text-ink hover:bg-ink hover:text-ink-foreground disabled:opacity-50"}
+        className={compact ? small : "inline-flex size-10 items-center justify-center rounded-lg border border-foreground text-foreground hover:bg-ink hover:text-ink-foreground disabled:opacity-50"}
       >
         <PencilIcon pulse={pending} />
       </button>

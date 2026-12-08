@@ -181,12 +181,15 @@ _DIATONIC = {
 
 def _chord_fit(chord: Chord, tonic: int) -> float:
     degree = (chord.root_pc - tonic) % 12
+    if chord.is_diminished:
+        # vii° (B° in C) belongs to the key; a diminished chord elsewhere is a passing chord.
+        if degree == 11:
+            return 0.5
+        return -0.5 if degree in _DIATONIC else -1.0
     if degree not in _DIATONIC:
         return -1.0
     expected, weight = _DIATONIC[degree]
     actual = "min" if chord.is_minor else "maj"
-    if chord.is_diminished:
-        return 0.5 if degree == 11 else -0.5
     if actual != expected:
         # Sus/power chords have no third, so don't penalise them.
         if "sus" in chord.quality or chord.quality == "5":

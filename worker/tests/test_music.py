@@ -23,6 +23,15 @@ def test_key_estimation():
     assert estimate_key(chords)[0] == "C"
 
 
+def test_diminished_chords():
+    from worship_worker.music import _chord_fit
+
+    assert _chord_fit(parse_chord("B°"), 0) == 0.5  # vii° belongs to C
+    assert _chord_fit(parse_chord("Bdim"), 0) == 0.5
+    assert _chord_fit(parse_chord("D°"), 0) == -0.5  # on a key degree, but not the key's chord
+    assert _chord_fit(parse_chord("C#dim"), 0) == -1.0  # outside the key altogether
+
+
 def test_key_names_and_intervals():
     assert parse_key_name("F# Major") == "F#"
     assert parse_key_name("bb") == "Bb"

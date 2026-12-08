@@ -32,9 +32,33 @@ async function SongView({ params, searchParams }: Params) {
   const canEditLinks = user.can("songs.edit_links");
   // The pencil edits whatever this person may change: the details, the links, or both.
   const editing = (canEdit || canEditLinks) && edit === "1";
+  const canDelete = user.can("songs.delete");
+  const canTranspose = user.can("songs.transpose") && hasPreview;
 
   return (
     <div className="space-y-6">
+      {/* Phones and tablets (below 1024px; tablets since 8 Dec 2026): a toolbar at the top of the
+          screen, like the session editor's (full width, a line under it, on --background): delete
+          (bin) then transpose, at the right. From 1024px they're the Delete song card and the
+          Songsheet card's "Transpose…" instead. */}
+      {(canDelete || canTranspose) && (
+        // mb-3: 12px down to "← Songs" (not the page's 24px), 8 Dec 2026, owner's request. space-y-6
+        // gives this element its 24px as a bottom margin (Tailwind v4), so mb-3 replaces it.
+        <div className="-mx-4 -mt-6 mb-3 flex items-center justify-end gap-1 border-b border-border bg-background px-2 py-1.5 sm:-mx-6 sm:px-4 lg:hidden">
+          {canDelete && <DeleteSongButton songId={song.id} title={song.title} variant="icon" />}
+          {canTranspose && (
+            <Link
+              href={`/songs/transpose?song=${song.id}`}
+              aria-label="Transpose"
+              title="Transpose"
+              className="flex size-9 items-center justify-center rounded-lg text-foreground"
+            >
+              <TransposeIcon />
+            </Link>
+          )}
+        </div>
+      )}
+
       {/* While editing, the back arrow leaves edit mode (edits are dropped) and shows the song. */}
       <Link href={editing ? `/songs/${song.id}` : "/songs"} scroll={!editing} className="text-sm text-muted hover:text-foreground">
         {editing ? "← Back to song" : "← Songs"}
@@ -205,10 +229,28 @@ async function SongView({ params, searchParams }: Params) {
             canRescan={canEdit}
             canTranspose={user.can("songs.transpose")}
           />
-          {user.can("songs.delete") && <DeleteSongButton songId={song.id} title={song.title} />}
+          {canDelete && (
+            <div className="max-lg:hidden">
+              <DeleteSongButton songId={song.id} title={song.title} />
+            </div>
+          )}
         </div>
       </div>
     </div>
+  );
+}
+
+/**
+ * Transpose: a key letter (C) with a sharp above and a flat below (8 Dec 2026, owner's choice).
+ * Drawn as lines, not text, so it doesn't depend on a font having ♯ and ♭.
+ */
+function TransposeIcon() {
+  return (
+    <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <path d="M12 7.2A5.6 5.6 0 1 0 12 16.8" strokeWidth={2.2} />
+      <path d="M17 2.5v7.5M20 2v7.5M15.5 5l6-1.2M15.5 8.2l6-1.2" strokeWidth={1.5} />
+      <path d="M16.5 13v8.5c1.8-.6 4.2-1.8 4.2-3.4 0-1.6-2.4-1.6-4.2-.2" strokeWidth={1.5} />
+    </svg>
   );
 }
 

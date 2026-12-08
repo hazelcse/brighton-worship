@@ -87,11 +87,11 @@ export function Transposer({
   const fromKey = mode === "library" ? song?.key ?? null : keyOverride || analysis?.key || null;
   const keyKnown = pcOf(fromKey) !== null;
   const useKey = byKey && keyKnown;
-  const shift = useKey ? (target && fromKey ? shiftBetween(fromKey, target) : null) : semitones;
+  // No new key picked yet: the sheet as it is (so View and the downloads work straight away).
+  const shift = useKey ? (target && fromKey ? shiftBetween(fromKey, target) : 0) : semitones;
   // A library song in its own key needs no transposing: its stored songsheet is shown as it is.
-  const original = mode === "library" && Boolean(song?.versionId) && useKey && shift === 0;
-  const ready =
-    (mode === "library" ? Boolean(song) : Boolean(file && analysis)) && shift !== null && (shift !== 0 || original) && !busy;
+  const original = mode === "library" && Boolean(song?.versionId) && shift === 0;
+  const ready = (mode === "library" ? Boolean(song) : Boolean(file && analysis)) && !busy;
 
   const matches = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -229,7 +229,8 @@ export function Transposer({
         {mode === "library" ? (
           song ? (
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-background px-3 py-2">
-              <p>
+              {/* 14px (was 16px), 8 Dec 2026, owner's request. */}
+              <p className="text-sm">
                 <span className="font-medium">{song.title}</span>
                 <span className="text-muted"> · in {song.key}</span>
               </p>
@@ -387,7 +388,7 @@ export function Transposer({
           </div>
         )}
 
-        {fromKey && shift !== null && (
+        {fromKey && (target || !useKey) && (
           <p className="text-sm text-muted">
             {fromKey} → {useKey ? target : transposeName(fromKey, semitones)} ({describeShift(shift)})
             {original && ": this is the songsheet as it's stored, nothing is transposed"}
@@ -395,15 +396,17 @@ export function Transposer({
         )}
       </section>
 
-      <div className="flex flex-wrap items-center gap-3">
+      {/* Phones (8 Dec 2026, owner's request): the three buttons share one row, each a third wide,
+          14px text, tighter padding; while busy, "Working…" with no icon so it still fits a 320px phone. */}
+      <div className="flex flex-wrap items-center gap-3 max-sm:gap-2">
         <button
           type="button"
           disabled={!ready}
           onClick={() => generate("view")}
-          className="inline-flex items-center gap-2 rounded-lg bg-ink px-5 py-2.5 font-medium text-ink-foreground transition hover:bg-ink/90 disabled:opacity-50"
+          className="inline-flex items-center gap-2 rounded-lg bg-ink px-5 py-2.5 font-medium text-ink-foreground transition hover:bg-ink/90 disabled:opacity-50 max-sm:flex-1 max-sm:justify-center max-sm:gap-1.5 max-sm:whitespace-nowrap max-sm:px-2 max-sm:py-2 max-sm:text-sm"
         >
-          <EyeIcon />
-          {busyFormat === "view" ? "Transposing…" : "View"}
+          <span className={`contents ${busyFormat === "view" ? "max-sm:hidden" : ""}`}><EyeIcon /></span>
+          {busyFormat === "view" ? <Busy label="Transposing…" /> : "View"}
         </button>
         <button
           type="button"
@@ -411,10 +414,10 @@ export function Transposer({
           onClick={() => generate("docx")}
           aria-label="Download .docx"
           title="Download .docx"
-          className="inline-flex items-center gap-2 rounded-lg border border-ink px-5 py-2.5 font-medium text-ink transition hover:bg-ink hover:text-ink-foreground disabled:opacity-50"
+          className="inline-flex items-center gap-2 rounded-lg border border-foreground px-5 py-2.5 font-medium text-foreground transition hover:bg-ink hover:text-ink-foreground disabled:opacity-50 max-sm:flex-1 max-sm:justify-center max-sm:gap-1.5 max-sm:whitespace-nowrap max-sm:px-2 max-sm:py-2 max-sm:text-sm"
         >
-          <DownloadIcon />
-          {busyFormat === "docx" ? "Transposing…" : ".docx"}
+          <span className={`contents ${busyFormat === "docx" ? "max-sm:hidden" : ""}`}><DownloadIcon /></span>
+          {busyFormat === "docx" ? <Busy label="Transposing…" /> : ".docx"}
         </button>
         <button
           type="button"
@@ -422,13 +425,13 @@ export function Transposer({
           onClick={() => generate("pdf")}
           aria-label="Download PDF"
           title="Download PDF"
-          className="inline-flex items-center gap-2 rounded-lg border border-ink px-5 py-2.5 font-medium text-ink transition hover:bg-ink hover:text-ink-foreground disabled:opacity-50"
+          className="inline-flex items-center gap-2 rounded-lg border border-foreground px-5 py-2.5 font-medium text-foreground transition hover:bg-ink hover:text-ink-foreground disabled:opacity-50 max-sm:flex-1 max-sm:justify-center max-sm:gap-1.5 max-sm:whitespace-nowrap max-sm:px-2 max-sm:py-2 max-sm:text-sm"
         >
-          <DownloadIcon />
-          {busyFormat === "pdf" ? "Making PDF…" : "PDF"}
+          <span className={`contents ${busyFormat === "pdf" ? "max-sm:hidden" : ""}`}><DownloadIcon /></span>
+          {busyFormat === "pdf" ? <Busy label="Making PDF…" /> : "PDF"}
         </button>
         {error && (
-          <p role="alert" className="text-sm text-danger">
+          <p role="alert" className="text-sm text-danger max-sm:basis-full">
             {error}
           </p>
         )}
@@ -460,6 +463,16 @@ export function Transposer({
 
       {viewing && <PdfViewerDialog src={viewing.url} title={viewing.name.replace(/\.pdf$/i, "")} fileName={viewing.name} onClose={closeView} />}
     </div>
+  );
+}
+
+/** A button's busy label; "Working…" on phones, where the three buttons share one row. */
+function Busy({ label }: { label: string }) {
+  return (
+    <>
+      <span className="sm:hidden">Working…</span>
+      <span className="max-sm:hidden">{label}</span>
+    </>
   );
 }
 
