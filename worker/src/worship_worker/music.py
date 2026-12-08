@@ -32,6 +32,10 @@ CHORD_RE = re.compile(
     re.VERBOSE,
 )
 
+# Punctuation and marks written against a chord ("G/B*", "(Am)", "G~"): not part of the
+# chord, so stripped before parsing and kept as they are when transposing.
+CHORD_MARKS = "().,;:*~"
+
 # Tokens that may appear in a chord line without being chords.
 NON_CHORD_TOKENS = re.compile(
     r"""^(
@@ -94,7 +98,7 @@ def chords_in_line(line: str) -> list[Chord] | None:
     chords: list[Chord] = []
     other_words = 0
     for t in tokens:
-        c = parse_chord(t.strip("().,;:") if len(t) > 1 else t)
+        c = parse_chord(t.strip(CHORD_MARKS) if len(t) > 1 else t)
         if c:
             chords.append(c)
         elif NON_CHORD_TOKENS.match(t):

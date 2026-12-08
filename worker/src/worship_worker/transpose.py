@@ -27,7 +27,7 @@ from dataclasses import dataclass, field
 from lxml import etree
 
 from .fonts import text_width_pt
-from .music import NOTE_TO_PC, chords_in_line, inline_chord_spans, parse_chord, parse_key_name, semitones_between
+from .music import CHORD_MARKS, NOTE_TO_PC, chords_in_line, inline_chord_spans, parse_chord, parse_key_name, semitones_between
 from .scanner import (
     KEY_CHANGE_RE, KEY_HEADER_RE, KEY_IN_TITLE_RE, KEY_LINE_RE, LABEL_KEY_IN_RE, LABEL_KEY_RE, ORIGINAL_KEY_RE,
     SECTION_BARE_RE, SECTION_RE, _normalise, scan_docx,
@@ -450,7 +450,7 @@ class TransposeReport:
 
 
 _TOKEN_RE = re.compile(r"[^\s|]+")
-_STRIP = "():.,"
+_STRIP = CHORD_MARKS  # "G/B*": transpose "G/B", keep the "*"
 
 
 def _chord_edits(text: str, lo: int, hi: int, pieces: list[Piece], n: int, key_ctx: str) -> list[tuple[int, int, str]]:

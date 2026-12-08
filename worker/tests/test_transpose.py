@@ -68,6 +68,15 @@ def test_transpose_document_keeps_lines_and_runs():
     assert scan_docx(out).key_display == "G"
 
 
+def test_marked_chords_are_transposed():
+    # Take You At Your Word, last bridge line: "G/B*" (a marked chord) was left untransposed.
+    data = make_docx([["SONG"], ["G Major"], ["||: C  | G/D  | Em7  | G/B* - :||"], ["| D | C | G~ | (Am) |"]])
+    out, _ = transpose_docx(data, target_key="A")
+    lines = extract(out).all_lines()
+    assert lines[2].split() == ["||:", "D", "|", "A/E", "|", "F#m7", "|", "A/C#*", "-", ":||"]
+    assert lines[3].split() == ["|", "E", "|", "D", "|", "A~", "|", "(Bm)", "|"]
+
+
 def test_semitones_option():
     data = make_docx([["SONG"], ["|| C  | F  | G  | C ||"]])
     out, rep = transpose_docx(data, semitones=-2)
