@@ -6,6 +6,11 @@ layouts:
 - [English songsheets](#english-songsheets)
 - [Chinese songsheets](#chinese-songsheets)
 
+Customised songsheets made in a session (`worker/src/worship_worker/custom_sheet.py`) follow the
+same two layouts. A sheet counts as Chinese when its title and lyrics are mostly Chinese characters
+(`isChineseSheet` in `web/src/lib/session-plan.ts`). Its details line and Sequence box come from the
+session's own key, BPM, artist, YouTube link and sequence for the song.
+
 Items marked *(convention)* were settled while converting sheets, or read off the reference sheets,
 rather than set as a rule.
 

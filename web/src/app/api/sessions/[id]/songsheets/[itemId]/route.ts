@@ -29,7 +29,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
     db.from("worship_sessions").select("id, roster_session_id, owner_id, status, draft_plan").eq("id", id).maybeSingle(),
     db
       .from("worship_session_items")
-      .select("id, kind, song_id, key, transpose_to, title, bpm, position, section_id, custom_sheet, worship_session_sections!inner(session_id)")
+      .select("id, kind, song_id, key, transpose_to, title, bpm, artist, links, sequence, position, section_id, custom_sheet, worship_session_sections!inner(session_id)")
       .eq("id", itemId)
       .eq("worship_session_sections.session_id", id)
       .maybeSingle(),
@@ -76,7 +76,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
       if (!revised) {
         const { data: next } = await db
           .from("worship_session_items")
-          .select("id, kind, title, key, transpose_to, secondary")
+          .select("id, kind, title, key, transpose_to, artist, links, secondary")
           .eq("section_id", song.section_id!)
           .eq("position", song.position! + 1)
           .maybeSingle();

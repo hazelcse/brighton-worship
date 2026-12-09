@@ -4,6 +4,7 @@ import { createHash } from "node:crypto";
 import {
   cleanSheet,
   customSheetLayout,
+  customSheetTitle,
   majorKey,
   ownSheetKeys,
   semitonesBetween,
@@ -179,7 +180,8 @@ export async function customSheetPdf(item: PlanItem, second: PlanItem | null, sh
   const hash = createHash("sha256").update(json).digest("hex");
   const store = createAdminClient().storage.from(BUCKET);
   const path = `custom-sheets/${hash}.pdf`;
-  const fileName = `${layout.title.replace(/[\/:*?"<>|]/g, "")}.pdf`;
+  // The file name has the key in it, a Chinese sheet's too (its title doesn't).
+  const fileName = `${customSheetTitle(item, second).replace(/[\/:*?"<>|]/g, "")}.pdf`;
   const { data: kept } = await store.download(path);
   if (kept) return { pdf: kept, fileName };
   const url = process.env.WORKER_URL;

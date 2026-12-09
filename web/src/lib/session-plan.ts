@@ -228,8 +228,66 @@ export function transposeChordLines(lines: string[], from: string | null, to: st
   );
 }
 
-/** What the worker lays out as the PDF (see worker/custom_sheet.py). */
+/**
+ * Whether a customised songsheet is a Chinese one (laid out in the Chinese songsheet format): its
+ * title and lyrics are mostly Chinese characters rather than English letters.
+ */
+export function isChineseSheet(item: Pick<PlanItem, "title">, second: Pick<PlanItem, "title"> | null, sheet: SheetContent): boolean {
+  const text = [item.title, second?.title ?? "", ...sheet.lyrics.flatMap((p) => p.lines)].join("\n");
+  const han = text.match(/\p{Script=Han}/gu)?.length ?? 0;
+  const latin = text.match(/[A-Za-z]/g)?.length ?? 0;
+  // A Chinese character is about a word, so it counts against a few English letters.
+  return han > 0 && han * 3 >= latin;
+}
+
+/** The first YouTube link of a song, if it has one. */
+const youtubeLink = (i: Pick<PlanItem, "links"> | null) => i?.links?.find((l) => /youtu\.?be/i.test(l.url))?.url.trim() || null;
+
+/**
+ * A Chinese customised songsheet (SONGSHEET-FORMAT.md, Chinese songsheets): the title without the
+ * key; the details line (key, BPM, artist, YouTube link, separated by "|"); the Sequence box from
+ * the song's sequence; headers without ":"; a key change is "Chorus (in B)" when only one section is
+ * in the new key, otherwise every part (the first one too) has its key heading.
+ */
+function chineseSheetLayout(item: PlanItem, second: PlanItem | null, sheet: SheetContent) {
+  const title = (i: PlanItem) => i.title.trim() || "Song to be chosen";
+  const keys = [item, second].flatMap((i) => (i ? [keyLabel(i.key, i.transpose_to)] : [])).filter(Boolean) as string[];
+  const artists = [...new Set([item.artist, second?.artist].map((a) => a?.trim()).filter(Boolean) as string[])];
+  const details = [
+    keys.length ? `Key: ${keys.join(" + ")}` : null,
+    item.bpm ? `${item.bpm} BPM` : null,
+    artists.join(", ") || null,
+    youtubeLink(item) ?? youtubeLink(second),
+  ].filter(Boolean).join(" | ");
+
+  const changes = chordKeyLines(item, second, sheet.chords);
+  // Where each key starts: the sections in each key run up to the next change.
+  const starts = changes.flatMap((k, i) => (k ? [i] : []));
+  const runLength = (start: number) => (starts.find((s) => s > start) ?? sheet.chords.length) - start;
+  const inHeader = starts.length > 0 && starts.every((s) => runLength(s) === 1);
+  const firstKey = majorKey(sheet.chords[0]?.key ?? null) ?? majorKey(item.key);
+  const chords = sheet.chords.map((p, i) => {
+    const label = partHeading(p, second);
+    const key = changes[i]?.replace(/ Major$/, "") ?? null;
+    if (!starts.length) return { label, lines: p.lines, key_line: null };
+    if (inHeader) return { label: key ? `${label || "Chords"} (in ${key})` : label, lines: p.lines, key_line: null };
+    return { label, lines: p.lines, key_line: changes[i] ?? (i === 0 && firstKey ? `${firstKey} Major` : null) };
+  });
+
+  const sequence = (item.sequence ?? []).map(stepLabel).map((s) => s.trim()).filter(Boolean);
+  return {
+    format: "zh" as const,
+    title: second ? `${title(item)} + ${title(second)}` : title(item),
+    details,
+    sequence: sequence.length ? sequence : null,
+    lyrics: sheet.lyrics.map((p) => ({ label: partHeading(p, second), lines: p.lines })),
+    chords,
+  };
+}
+
+/** What the worker lays out as the PDF (see worker/custom_sheet.py), in the English or Chinese songsheet format. */
 export function customSheetLayout(item: PlanItem, second: PlanItem | null, sheet: SheetContent) {
+  if (isChineseSheet(item, second, sheet)) return chineseSheetLayout(item, second, sheet);
   const mainKey = majorKey(item.key);
   const keyLines = chordKeyLines(item, second, sheet.chords);
   return {
