@@ -1,11 +1,34 @@
 import "server-only";
 
 /**
- * The transposer's version, part of every stored transposed copy's path. Raise it after changing how
- * the worker transposes, so copies made by the old code are remade when next opened. Deploy the
- * worker first: a copy made before then would be stored under the new version with the old result.
+ * The transposer's version, part of every kept transposed copy's path: a fingerprint the worker
+ * takes of its scanner and transposer code (worker/src/worship_worker/refresh.py), so it changes by
+ * itself whenever that code does. Copies made by older code are remade by the worker when it starts,
+ * and otherwise when next opened. Asked of the worker at most once a minute; null if it can't be
+ * reached (a kept copy is then used whatever made it).
  */
-export const TRANSPOSER_REV = "r2";
+let knownRev: { rev: string; at: number } | null = null;
+export async function transposerRev(): Promise<string | null> {
+  if (knownRev && Date.now() - knownRev.at < 60_000) return knownRev.rev;
+  const url = process.env.WORKER_URL;
+  if (!url) return null;
+  try {
+    const res = await fetch(`${url}/health`, { signal: AbortSignal.timeout(5_000), cache: "no-store" });
+    const rev = res.ok ? ((await res.json()) as { transposer_rev?: string }).transposer_rev : undefined;
+    if (!rev) return knownRev?.rev ?? null;
+    knownRev = { rev, at: Date.now() };
+    return rev;
+  } catch {
+    return knownRev?.rev ?? null;
+  }
+}
+
+/** The version a transposed file from the worker was made by (its X-Transposer-Rev header). */
+export function revOf(res: Response): string | null {
+  const rev = res.headers.get("x-transposer-rev");
+  if (rev) knownRev = { rev, at: Date.now() };
+  return rev;
+}
 
 /** Calls the songsheet worker (worker/), which stores, converts and scans songsheets. */
 export async function workerFetch<T>(path: string, init: RequestInit = {}, timeoutMs = 90_000): Promise<T> {
@@ -33,6 +56,11 @@ export async function workerFetch<T>(path: string, init: RequestInit = {}, timeo
 
 /** A file from the worker (workerFetch is for JSON). `failed`: what to say if it gives no reason. */
 export async function workerFile(path: string, body: FormData, failed: string, timeoutMs = 90_000): Promise<ArrayBuffer> {
+  return (await workerFileWithRev(path, body, failed, timeoutMs)).bytes;
+}
+
+/** workerFile, plus the transposer version that made it (for a transposed file). */
+export async function workerFileWithRev(path: string, body: FormData, failed: string, timeoutMs = 90_000): Promise<{ bytes: ArrayBuffer; rev: string | null }> {
   const url = process.env.WORKER_URL;
   const token = process.env.WORKER_TOKEN;
   if (!url || !token) throw new Error("The songsheet worker isn't configured.");
@@ -46,7 +74,7 @@ export async function workerFile(path: string, body: FormData, failed: string, t
     const err = (await res.json().catch(() => null)) as { detail?: string } | null;
     throw new Error(err?.detail ?? `${failed} (${res.status})`);
   }
-  return res.arrayBuffer();
+  return { bytes: await res.arrayBuffer(), rev: revOf(res) };
 }
 
 export type UploadResult = {

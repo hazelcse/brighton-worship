@@ -310,16 +310,21 @@ function Transition({ row }: { row: Row<PlanItem> }) {
   const b = row.b;
   return (
     <li className={blockClass(row.state)}>
-      {"// Transition"}
       {row.state === "same" ? (
-        (a!.notes || b!.notes) && (
-          <>
-            {": "}
-            <Changed a={a!.notes} b={b!.notes} />
-          </>
-        )
+        <>
+          <span className="font-bold">{"// Transition"}{a!.notes || b!.notes ? ":" : ""}</span>
+          {(a!.notes || b!.notes) && (
+            <>
+              {" "}
+              <Changed a={a!.notes} b={b!.notes} />
+            </>
+          )}
+        </>
       ) : (
-        (row.b ?? row.a)!.notes && `: ${(row.b ?? row.a)!.notes}`
+        <>
+          <span className="font-bold">{"// Transition"}{(row.b ?? row.a)!.notes ? ":" : ""}</span>
+          {(row.b ?? row.a)!.notes && ` ${(row.b ?? row.a)!.notes}`}
+        </>
       )}
     </li>
   );

@@ -601,6 +601,25 @@ function Slides({
   }, [session.plan]);
   // The songs (and their songsheets) are the plan's; the sequences, the edited ones where there are.
   const edited = new Map((sequences ?? []).flatMap((s) => s.items).map((i) => [i.id, i]));
+  /**
+   * Each song -> the transitions straight after it (or after its secondary song), in order, shown under
+   * its sequence. A transition at the top of a section follows the last song of the one before; one
+   * before the first song has no song to go under, so it isn't shown. The text is the edited one where there is.
+   */
+  const transitionsAfter = useMemo(() => {
+    const out = new Map<string, PlanItem[]>();
+    let last: string | null = null;
+    for (const s of session.plan)
+      s.items.forEach((item, i) => {
+        if (item.kind === "song") {
+          if (!isSecondary(s.items, i)) last = item.id;
+        } else if (last) out.set(last, [...(out.get(last) ?? []), item]);
+      });
+    return out;
+  }, [session.plan]);
+  const transitions = (song: PlanItem) => (
+    <SongTransitions items={(transitionsAfter.get(song.id) ?? []).map((t) => edited.get(t.id) ?? t)} />
+  );
   const withSequence = (item: PlanItem): PlanItem => {
     const e = edited.get(item.id);
     return e ? { ...item, sequence: e.sequence } : item;
@@ -1068,6 +1087,7 @@ function Slides({
                 <div ref={sequence} className="mt-2">
                   {editing && phone ? editor(song) : <SongSequence song={withSequence(song)} highlight={session.myRole} flow />}
                 </div>
+                {transitions(song)}
               </div>
             </BottomSheet>
           </div>
@@ -1097,6 +1117,7 @@ function Slides({
               <div className="mt-[0.5em]">
                 {editing && item === song && !phone ? editor(item) : <SongSequence song={withSequence(item)} highlight={session.myRole} />}
               </div>
+              {transitions(item)}
             </div>
           ))}
         </div>
@@ -1293,6 +1314,21 @@ function SongTitle({ song, n, names, capo }: { song: PlanItem; n: number; names:
       {song.bpm && ` - ${song.bpm}bpm`}
       {lead && ` [${lead}]`}
     </p>
+  );
+}
+
+/** The transitions after a song, under its sequence: "Transition", then what happens in it. */
+function SongTransitions({ items }: { items: PlanItem[] }) {
+  if (!items.length) return null;
+  return (
+    <>
+      {items.map((t) => (
+        <div key={t.id} className="mt-[1em]">
+          <p className="font-bold">Transition</p>
+          <p className="mt-[0.25em] whitespace-pre-wrap">{t.notes.trim() || <span className="text-muted">No details yet.</span>}</p>
+        </div>
+      ))}
+    </>
   );
 }
 

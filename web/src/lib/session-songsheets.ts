@@ -13,7 +13,7 @@ import {
   type UploadedSheet,
 } from "@/lib/session-plan";
 import { loadSessionDocx, loadSessionSheet } from "@/lib/session-uploads";
-import { TRANSPOSER_REV, workerFetch } from "@/lib/worker";
+import { revOf, transposerRev, workerFetch } from "@/lib/worker";
 
 /**
  * The songsheets of a published session: each library song's sheet in the key the session plays
@@ -38,7 +38,7 @@ async function baseVersion(db: Db, songId: string) {
 }
 
 /** Raw bytes from the worker (workerFetch is for JSON). */
-async function workerPdf(path: string, body: FormData): Promise<{ bytes: ArrayBuffer; fileName: string | null }> {
+async function workerPdf(path: string, body: FormData): Promise<{ bytes: ArrayBuffer; fileName: string | null; rev: string | null }> {
   const url = process.env.WORKER_URL;
   const token = process.env.WORKER_TOKEN;
   if (!url || !token) throw new Error("The songsheet worker isn't configured.");
@@ -59,7 +59,7 @@ async function workerPdf(path: string, body: FormData): Promise<{ bytes: ArrayBu
     throw new Error(err?.detail ?? "The transposer couldn't make this songsheet.");
   }
   const name = res.headers.get("x-file-name");
-  return { bytes: await res.arrayBuffer(), fileName: name ? decodeURIComponent(name) : null };
+  return { bytes: await res.arrayBuffer(), fileName: name ? decodeURIComponent(name) : null, rev: revOf(res) };
 }
 
 /**
@@ -82,9 +82,11 @@ export async function songsheetInKey(songId: string, key: string | null): Promis
     return { pdf: data, fileName: (v.file_name as string).replace(/\.docx?$/i, ".pdf") };
   }
 
-  const path = `transposed/${v.file_sha256}/${TRANSPOSER_REV}/${target.replace("#", "sharp")}.pdf`;
+  // Kept copies are stored under the transposer version that made them (see transposerRev).
+  const pathFor = (rev: string) => `transposed/${v.file_sha256}/${rev}/${target.replace("#", "sharp")}.pdf`;
+  const rev = await transposerRev();
   const { data: cached } = await db.from("transposed_songsheets").select("path, file_name").eq("version_id", v.id).eq("key", target).maybeSingle();
-  if (cached?.path === path) {
+  if (cached && (rev === null || cached.path === pathFor(rev))) {
     const { data } = await store.download(cached.path);
     if (data) return { pdf: data, fileName: cached.file_name };
   }
@@ -94,6 +96,7 @@ export async function songsheetInKey(songId: string, key: string | null): Promis
   body.append("format", "pdf");
   const made = await workerPdf(`/transpose/song/${songId}`, body);
   const fileName = made.fileName ?? (v.file_name as string).replace(/\.docx?$/i, ` (${target}).pdf`);
+  const path = pathFor(made.rev ?? rev ?? "r2");
   const { error } = await store.upload(path, made.bytes, { contentType: "application/pdf", upsert: true });
   if (!error) {
     await db.from("transposed_songsheets").upsert({ version_id: v.id, key: target, path, file_name: fileName });

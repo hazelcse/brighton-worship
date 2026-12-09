@@ -466,7 +466,7 @@ plan's. Messages (saved, locked, errors) show in a box under the bar (full width
 right from 640px). Desktop style: the
 songsheets fill the left half and every song's sequence is in the right half (no panel, no scroll bar), at 35%
 opacity except the song on screen, which is 15% bigger (a scale) and always in the middle, up and down, gliding there as
-the songsheets scroll (like a lyrics screen; since 4 Dec 2026). The top and bottom 18% of the column fade out. A song too tall for the rest starts under the top fade. In both styles a step with
+the songsheets scroll (like a lyrics screen; since 4 Dec 2026). The top and bottom 18% of the column fade out. A song too tall for the rest starts under the top fade. In both styles a transition shows under the sequence of the song before it (a bold "Transition" line, then its text; "No details yet." greyed when blank; one at the top of a section follows the previous section's last song, one before the first song isn't shown; since 8 Dec 2026). In both styles a step with
 instruments has one pill after it ("AG", or "Keys, AG" in a shared bronze, #a8741a; 72% of the text size), and if the viewer plays one, the step's text is in the pill's colour. Their text
 grows with the window (1.7% of its width or 3% of its height, 15–28px; about 24px at 1440px).
 Every card lifts under the pointer like the Your Services, Songs and
@@ -784,14 +784,17 @@ takes the session off Pending for good without tracking it, and the next one ope
 #### Customise songsheet (`/sessions/[id]/songsheet/[itemId]`)
 
 For the session's worship leaders only (others get a 404). Wide like the session editor
-(`<WidePage />`). View mode: "← Session" on the left and the pencil (Edit) on the right of one row,
+(`<WidePage />`). **Tablets get the phone layout** (since 9 Dec 2026, owner's request): everything
+below that's described as "on phones" applies below **1024px** (`max-lg:`), and the wide layout only
+from 1024px (`lg:`); between 640px and 1023px the edge-to-edge parts go out through the 24px gutter
+instead of 16px. Only the text sizes (the title and the sheet's) still step up at 640px. View mode: "← Session" on the left and the pencil (Edit) on the right of one row,
 with **Publish** right of the pencil while the saved songsheet differs from the published one (from
-640px the session's orange accent "Publish" button; on phones its paper-plane icon on the accent),
+1024px the session's orange accent "Publish" button; on phones and tablets its paper-plane icon on the accent),
 then the title "Customise songsheet" with a pill: amber "Not published" / "Unpublished changes", or
 green "Published". Edits save to a working copy; only the published copy replaces the song's
 songsheets (in the session and Presentation), so saving never changes what the band sees until
 Publish (publishing an emptied sheet takes the published one away). Editing: the session editor's toolbar under the title (on phones
-at the top of the screen, full width, hairline under it). From 640px **Add lyrics** (lines with a
+at the top of the screen, full width, hairline under it). From 1024px **Add lyrics** (lines with a
 plus) and **Add chords** (a music note), 36px bordered buttons with their names, on the left, and × and
 the floppy disk at the right; on phones × and the floppy disk on the left and the Add buttons (icons
 only) at the right. Each opens a 288px menu under it (phones: the screen's width less 16px each side) listing the
@@ -809,7 +812,7 @@ with no heading (the songsheet has the title); on
 phones and tablets they're in a **Songsheets** pull-up (the song bank's bottom sheet, opened from a
 floating "Songsheets" button at the bottom right, closed by its ✕), where they run edge to edge
 (no side padding, square corners). On the right the new sheet: a white
-page (black text, 1px border, 20px padding, 32px from 640px, at least 576px tall), the title bold
+page (black text, 1px border, 20px padding, 32px from 1024px, at least 384px tall, 576px from 1024px), the title bold
 ("A Pure Heart (E) + Agnus Dei (A)"), then the lyric sections down the left (14px, headers bold
 ending in ":", a secondary song's "Chorus (Agnus Dei)") and the chord box at the top right (38% wide,
 1px black border, 11px bold: tempo, the key underlined, a blank line before each section, the
@@ -934,9 +937,13 @@ has no Preview card (no "Preview" heading or "Full size" link; tapping a page st
 size).
 
 **`/songs/transpose`**: narrow **768px**. Back link, title "Transpose songsheet", intro (hidden on
-phones, from 2 Dec 2026). "From the library / Upload a songsheet" toggle stays on one line on
+"From the library / Upload a songsheet / Input chords" toggle stays on one line on
 phones (12px, tighter padding; 14px from 640px) and spans the full width like the step cards
-below, each option half; from 640px it shrinks to fit its text. Step
+below, each option a third (people without the song library get only the last two, each half);
+from 640px it shrinks to fit its text. **Input chords**: step card "1. Chords" holds a textarea,
+a "Scan chords" button and, once scanned, the detected key with a Key dropdown to pick another;
+"2. New key" as for songsheets; instead of the View / .docx / PDF row, a "3. Transposed to X" card
+shows the chords in the new key (updating live) with a Copy button at its top right. Step
 cards "1. Songsheet" and "2. New key" (key grid 4 → 6 columns), action row, success box.
 Picking a library song's own key opens its stored songsheet's PDF straight away (nothing is
 transposed); View / .docx / PDF then give the stored sheet too. Before a key is picked, View / .docx / PDF

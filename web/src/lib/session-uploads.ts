@@ -2,7 +2,7 @@ import "server-only";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { cleanSheet, majorKey, semitonesBetween, sheetIntervals, type SheetScan, type SongType, type UploadedSheet } from "@/lib/session-plan";
 import { purgeOwnSets } from "@/lib/session-sets";
-import { TRANSPOSER_REV, workerFetch, workerFile } from "@/lib/worker";
+import { transposerRev, workerFetch, workerFileWithRev } from "@/lib/worker";
 
 /**
  * Songsheets a worship leader attaches to one session's song themselves (PDF or .docx), instead of
@@ -135,9 +135,19 @@ export async function loadSessionSheet(sessionId: string, sheet: UploadedSheet, 
   const target = majorKey(key);
   if (sheet.transposable && sheet.key && target && target !== majorKey(sheet.key)) {
     const stem = `${sheet.id}.${target.replace("#", "sharp")}`;
-    const path = `${folder(sessionId)}/${stem}.${TRANSPOSER_REV}.pdf`;
-    const { data: cached } = await store.download(path);
-    if (cached) return cached;
+    // Kept under the transposer version that made it (see transposerRev).
+    const pathFor = (rev: string) => `${folder(sessionId)}/${stem}.${rev}.pdf`;
+    const rev = await transposerRev();
+    if (rev) {
+      const { data: cached } = await store.download(pathFor(rev));
+      if (cached) return cached;
+    } else {
+      // The worker can't be asked: any kept copy will do.
+      const { data: files } = await store.list(folder(sessionId), { search: `${stem}.`, limit: 100 });
+      const kept = (files ?? []).find((f) => f.name.startsWith(`${stem}.`));
+      const { data: cached } = kept ? await store.download(`${folder(sessionId)}/${kept.name}`) : { data: null };
+      if (cached) return cached;
+    }
     const { data: original } = await store.download(`${folder(sessionId)}/${sheet.id}.docx`);
     if (original) {
       const body = new FormData();
@@ -145,7 +155,8 @@ export async function loadSessionSheet(sessionId: string, sheet: UploadedSheet, 
       body.append("from_key", sheet.key);
       body.append("target_key", target);
       body.append("format", "pdf");
-      const bytes = await workerFile("/transpose/upload", body, "The transposer couldn't transpose this songsheet.");
+      const { bytes, rev: madeBy } = await workerFileWithRev("/transpose/upload", body, "The transposer couldn't transpose this songsheet.");
+      const path = pathFor(madeBy ?? rev ?? "r2");
       const { error } = await store.upload(path, bytes, { contentType: "application/pdf", upsert: true });
       if (!error) {
         // Copies in this key made by an older transposer (<stem>.pdf, <stem>.<old rev>.pdf).
