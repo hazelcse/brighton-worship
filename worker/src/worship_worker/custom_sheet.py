@@ -6,8 +6,8 @@
   (Times New Roman 11, all bold), headed by the tempo and the key, underlined.
 - Chinese ("format": "zh"): the title (STKaiti 26, dark blue) with a blue line under it, then the
   details line (Cambria 12: key, BPM, artist, YouTube link). Lyrics down the left (Hannotate SC 12,
-  headers bold with no ":"); on the right the Sequence box, then the chord box touching it
-  (Times New Roman 11, headers bold with no ":", chords regular).
+  headers bold with no ":"); on the right the chord box (Times New Roman 11, headers bold with
+  no ":", chords regular). No Sequence box: the session has the song's sequence.
 
 The sheet comes from the web app, already put together (which sections, in which order, with their
 headers, e.g. "Chorus (Agnus Dei)"); this only lays it out. The worker turns it into the PDF the band sees.
@@ -19,7 +19,6 @@ import io
 
 from docx import Document
 from docx.enum.table import WD_CELL_VERTICAL_ALIGNMENT, WD_TABLE_ALIGNMENT
-from docx.enum.text import WD_ALIGN_PARAGRAPH
 from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
 from docx.shared import Emu, Inches, Pt, RGBColor
@@ -72,15 +71,13 @@ def _width(cell, width: int) -> None:
     tc_w.set(qn("w:w"), str(int(width) // 635))
 
 
-def _fill(cell, lines: list[tuple], align=None) -> None:
+def _fill(cell, lines: list[tuple]) -> None:
     """Write the lines into the cell, one paragraph each, no space around them (the cell's own first paragraph first)."""
     for i, (text, font, size, bold, underline) in enumerate(lines):
         p = cell.paragraphs[0] if i == 0 else cell.add_paragraph()
         p.paragraph_format.space_before = Pt(0)
         p.paragraph_format.space_after = Pt(0)
         p.paragraph_format.line_spacing = 1.0
-        if align is not None:
-            p.alignment = align
         if text:
             _run(p, text, font, size, bold=bold, underline=underline)
         else:
@@ -100,7 +97,7 @@ def build_custom_sheet(sheet: dict) -> bytes:
     """sheet: {"format" ("zh" for a Chinese sheet, else English), "title", "tempo" (bpm or null),
     "key_line" ("E Major" or null), "lyrics": [{"label", "lines"}],
     "chords": [{"label", "lines", "key_line" (a key heading before it, or null)}]}.
-    A Chinese sheet also has "details" (the line under the title) and "sequence" (its lines, or null)."""
+    A Chinese sheet also has "details" (the line under the title)."""
     if sheet.get("format") == "zh":
         return _build_chinese(sheet)
     doc = _new_document()
@@ -169,7 +166,6 @@ ZH_DETAILS_FONT = "Cambria"
 ZH_LYRIC_FONT = "Hannotate SC"
 ZH_TITLE_COLOR = RGBColor(0x1F, 0x38, 0x64)  # dark blue
 ZH_LINE_COLOR = "4472C4"  # the blue line under the title
-ZH_SEQUENCE_WIDTH = Inches(1.25)
 ZH_CHORD_BOX_WIDTH = Inches(2.35)
 
 
@@ -208,18 +204,16 @@ def _build_chinese(sheet: dict) -> bytes:
 
     lyrics = [s for s in sheet.get("lyrics") or [] if s.get("label") or s.get("lines")]
     chords = [s for s in sheet.get("chords") or [] if s.get("label") or s.get("lines")]
-    sequence = [line for line in sheet.get("sequence") or [] if isinstance(line, str)]
     usable = PAGE_WIDTH - 2 * MARGIN
-    boxes = (ZH_SEQUENCE_WIDTH if sequence else 0) + (ZH_CHORD_BOX_WIDTH if chords else 0)
 
-    # One row: the lyrics, then (if any boxes) the boxes at the top right.
-    table = doc.add_table(rows=1, cols=2 if boxes else 1)
+    # One row: the lyrics, then (if any chords) the chord box at the top right.
+    table = doc.add_table(rows=1, cols=2 if chords else 1)
     table.alignment = WD_TABLE_ALIGNMENT.LEFT
     table.autofit = False
     left = table.rows[0].cells[0]
     _borders(left, False)
     _top(left)
-    _width(left, usable - boxes - GAP if boxes else usable)
+    _width(left, usable - ZH_CHORD_BOX_WIDTH - GAP if chords else usable)
 
     left_lines: list[tuple] = []
     for part in lyrics:
@@ -230,41 +224,31 @@ def _build_chinese(sheet: dict) -> bytes:
         left_lines += [(line, ZH_LYRIC_FONT, 12, False, False) for line in part.get("lines") or []]
     _fill(left, left_lines)
 
-    if boxes:
+    if chords:
         right = table.rows[0].cells[1]
         _borders(right, False)
         _top(right)
-        _width(right, boxes)
-        # The boxes in a table of their own: touching, the same height, only as tall as they need.
-        inner = right.add_table(rows=1, cols=(1 if sequence else 0) + (1 if chords else 0))
+        _width(right, ZH_CHORD_BOX_WIDTH)
+        # The chord box in a table of its own, so it's only as tall as it needs (not the lyrics' height).
+        inner = right.add_table(rows=1, cols=1)
         inner.alignment = WD_TABLE_ALIGNMENT.RIGHT
         inner.autofit = False
-        cells = list(inner.rows[0].cells)
-        if sequence:
-            seq = cells.pop(0)
-            _borders(seq, True)
-            _top(seq)
-            _width(seq, ZH_SEQUENCE_WIDTH)
-            seq_lines = [("Sequence", CHORD_FONT, 11, True, False), ("", CHORD_FONT, 11, False, False)]
-            seq_lines += [(line, CHORD_FONT, 11, False, False) for line in sequence]
-            _fill(seq, seq_lines, align=WD_ALIGN_PARAGRAPH.CENTER)
-        if chords:
-            box = cells.pop(0)
-            _borders(box, True)
-            _top(box)
-            _width(box, ZH_CHORD_BOX_WIDTH)
-            box_lines: list[tuple] = []
-            for part in chords:
-                if part.get("key_line"):
-                    if box_lines:
-                        box_lines.append(("", CHORD_FONT, 11, False, False))
-                    box_lines.append((part["key_line"], CHORD_FONT, 11, True, True))
+        box = inner.rows[0].cells[0]
+        _borders(box, True)
+        _top(box)
+        _width(box, ZH_CHORD_BOX_WIDTH)
+        box_lines: list[tuple] = []
+        for part in chords:
+            if part.get("key_line"):
                 if box_lines:
-                    box_lines.append(("", CHORD_FONT, 11, False, False))  # a blank line before each section
-                if part.get("label"):
-                    box_lines.append((part["label"].strip().rstrip(":："), CHORD_FONT, 11, True, False))
-                box_lines += [(line, CHORD_FONT, 11, False, False) for line in part.get("lines") or []]
-            _fill(box, box_lines)
+                    box_lines.append(("", CHORD_FONT, 11, False, False))
+                box_lines.append((part["key_line"], CHORD_FONT, 11, True, True))
+            if box_lines:
+                box_lines.append(("", CHORD_FONT, 11, False, False))  # a blank line before each section
+            if part.get("label"):
+                box_lines.append((part["label"].strip().rstrip(":："), CHORD_FONT, 11, True, False))
+            box_lines += [(line, CHORD_FONT, 11, False, False) for line in part.get("lines") or []]
+        _fill(box, box_lines)
         # python-docx leaves an empty paragraph before a cell's nested table: keep it out of the way.
         first = right.paragraphs[0]
         first.paragraph_format.space_before = Pt(0)

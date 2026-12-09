@@ -245,8 +245,8 @@ const youtubeLink = (i: Pick<PlanItem, "links"> | null) => i?.links?.find((l) =>
 
 /**
  * A Chinese customised songsheet (SONGSHEET-FORMAT.md, Chinese songsheets): the title without the
- * key; the details line (key, BPM, artist, YouTube link, separated by "|"); the Sequence box from
- * the song's sequence; headers without ":"; a key change is "Chorus (in B)" when only one section is
+ * key; the details line (key, BPM, artist, YouTube link, separated by "|"); no Sequence box (the
+ * session has the song's sequence); headers without ":"; a key change is "Chorus (in B)" when only one section is
  * in the new key, otherwise every part (the first one too) has its key heading.
  */
 function chineseSheetLayout(item: PlanItem, second: PlanItem | null, sheet: SheetContent) {
@@ -274,12 +274,10 @@ function chineseSheetLayout(item: PlanItem, second: PlanItem | null, sheet: Shee
     return { label, lines: p.lines, key_line: changes[i] ?? (i === 0 && firstKey ? `${firstKey} Major` : null) };
   });
 
-  const sequence = (item.sequence ?? []).map(stepLabel).map((s) => s.trim()).filter(Boolean);
   return {
     format: "zh" as const,
     title: second ? `${title(item)} + ${title(second)}` : title(item),
     details,
-    sequence: sequence.length ? sequence : null,
     lyrics: sheet.lyrics.map((p) => ({ label: partHeading(p, second), lines: p.lines })),
     chords,
   };

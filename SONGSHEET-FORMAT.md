@@ -8,8 +8,9 @@ layouts:
 
 Customised songsheets made in a session (`worker/src/worship_worker/custom_sheet.py`) follow the
 same two layouts. A sheet counts as Chinese when its title and lyrics are mostly Chinese characters
-(`isChineseSheet` in `web/src/lib/session-plan.ts`). Its details line and Sequence box come from the
-session's own key, BPM, artist, YouTube link and sequence for the song.
+(`isChineseSheet` in `web/src/lib/session-plan.ts`). Its details line comes from the session's own
+key, BPM, artist and YouTube link for the song. A Chinese customised songsheet has no Sequence box:
+just the chord box on the right.
 
 Items marked *(convention)* were settled while converting sheets, or read off the reference sheets,
 rather than set as a rule.
