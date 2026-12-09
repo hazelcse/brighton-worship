@@ -784,14 +784,17 @@ takes the session off Pending for good without tracking it, and the next one ope
 #### Customise songsheet (`/sessions/[id]/songsheet/[itemId]`)
 
 For the session's worship leaders only (others get a 404). Wide like the session editor
-(`<WidePage />`). View mode: "← Session" on the left and the pencil (Edit) on the right of one row,
+(`<WidePage />`). **Tablets get the phone layout** (since 9 Dec 2026, owner's request): everything
+below that's described as "on phones" applies below **1024px** (`max-lg:`), and the wide layout only
+from 1024px (`lg:`); between 640px and 1023px the edge-to-edge parts go out through the 24px gutter
+instead of 16px. Only the text sizes (the title and the sheet's) still step up at 640px. View mode: "← Session" on the left and the pencil (Edit) on the right of one row,
 with **Publish** right of the pencil while the saved songsheet differs from the published one (from
-640px the session's orange accent "Publish" button; on phones its paper-plane icon on the accent),
+1024px the session's orange accent "Publish" button; on phones and tablets its paper-plane icon on the accent),
 then the title "Customise songsheet" with a pill: amber "Not published" / "Unpublished changes", or
 green "Published". Edits save to a working copy; only the published copy replaces the song's
 songsheets (in the session and Presentation), so saving never changes what the band sees until
 Publish (publishing an emptied sheet takes the published one away). Editing: the session editor's toolbar under the title (on phones
-at the top of the screen, full width, hairline under it). From 640px **Add lyrics** (lines with a
+at the top of the screen, full width, hairline under it). From 1024px **Add lyrics** (lines with a
 plus) and **Add chords** (a music note), 36px bordered buttons with their names, on the left, and × and
 the floppy disk at the right; on phones × and the floppy disk on the left and the Add buttons (icons
 only) at the right. Each opens a 288px menu under it (phones: the screen's width less 16px each side) listing the
@@ -809,7 +812,7 @@ with no heading (the songsheet has the title); on
 phones and tablets they're in a **Songsheets** pull-up (the song bank's bottom sheet, opened from a
 floating "Songsheets" button at the bottom right, closed by its ✕), where they run edge to edge
 (no side padding, square corners). On the right the new sheet: a white
-page (black text, 1px border, 20px padding, 32px from 640px, at least 576px tall), the title bold
+page (black text, 1px border, 20px padding, 32px from 1024px, at least 384px tall, 576px from 1024px), the title bold
 ("A Pure Heart (E) + Agnus Dei (A)"), then the lyric sections down the left (14px, headers bold
 ending in ":", a secondary song's "Chorus (Agnus Dei)") and the chord box at the top right (38% wide,
 1px black border, 11px bold: tempo, the key underlined, a blank line before each section, the

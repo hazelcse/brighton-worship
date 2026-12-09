@@ -396,14 +396,14 @@ export function CustomSheetEditor({
               <path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z" />
             </IconButton>
             {/* Publish, while the saved songsheet differs from the published one: the accent button
-                from 640px, the paper plane on phones (as the session's Publish). */}
+                from 1024px, the paper plane on phones and tablets. */}
             {unpublished && (
               <>
                 <button
                   type="button"
                   onClick={() => void publish()}
                   disabled={busy || Boolean(lockedBy)}
-                  className="inline-flex h-9 items-center rounded-lg bg-accent px-3 text-sm font-medium text-accent-foreground shadow-sm hover:bg-accent/90 disabled:opacity-60 max-sm:hidden"
+                  className="inline-flex h-9 items-center rounded-lg bg-accent px-3 text-sm font-medium text-accent-foreground shadow-sm hover:bg-accent/90 disabled:opacity-60 max-lg:hidden"
                 >
                   Publish
                 </button>
@@ -413,7 +413,7 @@ export function CustomSheetEditor({
                   disabled={busy || Boolean(lockedBy)}
                   aria-label="Publish"
                   title="Publish"
-                  className="inline-flex size-9 items-center justify-center rounded-lg bg-accent text-accent-foreground shadow-sm hover:bg-accent/90 disabled:opacity-50 sm:hidden"
+                  className="inline-flex size-9 items-center justify-center rounded-lg bg-accent text-accent-foreground shadow-sm hover:bg-accent/90 disabled:opacity-50 lg:hidden"
                 >
                   <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
                     <g transform="translate(12 12) rotate(30) scale(0.82) translate(-12 -12)" strokeWidth="2.4">
@@ -439,15 +439,15 @@ export function CustomSheetEditor({
             <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-semibold text-emerald-800">Published</span>
           ) : null}
         </div>
-        {/* Editing: from 640px Add lyrics / Add chords on the left, × / save at the right. Phones: a
+        {/* Editing: from 1024px Add lyrics / Add chords on the left, × / save at the right. Phones and tablets: a
             toolbar at the top of the screen above the title, as in the session editor, × / save on the
             left and the Add buttons (icons) at the right. */}
         {editing && (
-          <div className="flex flex-wrap items-center gap-2 max-sm:order-first max-sm:-mx-4 max-sm:-mt-6 max-sm:border-b max-sm:border-border max-sm:bg-background max-sm:px-4 max-sm:py-1.5">
-            <IconButton label="Stop editing" onClick={() => (dirty ? setLeaving({ href: null }) : void discardAndStop())} disabled={busy} bare className="max-sm:-ml-2.5 sm:order-1 sm:ml-auto">
+          <div className="flex flex-wrap items-center gap-2 max-lg:order-first max-lg:-mx-4 max-lg:-mt-6 max-lg:border-b max-lg:border-border max-lg:bg-background max-lg:px-4 max-lg:py-1.5 sm:max-lg:-mx-6 sm:max-lg:px-6">
+            <IconButton label="Stop editing" onClick={() => (dirty ? setLeaving({ href: null }) : void discardAndStop())} disabled={busy} bare className="max-lg:-ml-2.5 lg:order-1 lg:ml-auto">
               <path d="M18 6 6 18M6 6l12 12" />
             </IconButton>
-            <IconButton label="Save changes" onClick={() => void saveAndStop()} disabled={busy} primary bare className="max-sm:-ml-3 max-sm:mr-auto sm:order-2">
+            <IconButton label="Save changes" onClick={() => void saveAndStop()} disabled={busy} primary bare className="max-lg:-ml-3 max-lg:mr-auto lg:order-2">
               <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2Z" />
               <path d="M17 21v-8H7v8M7 3v5h8" />
             </IconButton>
@@ -648,13 +648,13 @@ function AddMenu({
             </>
           )}
         </svg>
-        <span className="max-sm:sr-only">{label}</span>
+        <span className="max-lg:sr-only">{label}</span>
       </button>
       {open && (
         <div
           role="menu"
           aria-label={label}
-          className="absolute left-0 top-full z-40 mt-1 max-h-[min(70vh,28rem)] w-72 overflow-y-auto rounded-xl border border-border bg-surface p-1.5 shadow-xl max-sm:fixed max-sm:inset-x-4 max-sm:top-auto max-sm:w-auto"
+          className="absolute left-0 top-full z-40 mt-1 max-h-[min(70vh,28rem)] w-72 overflow-y-auto rounded-xl border border-border bg-surface p-1.5 shadow-xl max-lg:fixed max-lg:inset-x-4 max-lg:top-auto max-lg:w-auto"
         >
           {!sections && !error && <p className="px-2.5 py-2 text-sm text-muted">Reading the songsheets…</p>}
           {error && <p className="px-2.5 py-2 text-sm text-danger">{error}</p>}
@@ -791,11 +791,11 @@ function SheetPreview({ item, second, sheet, editing, api }: { item: PlanItem; s
         // A press on the page itself (not a section) clears the selection.
         if (editing && !(e.target as HTMLElement).closest("[data-part]")) api.onSelect(null);
       }}
-      // Phones: edge to edge, out through the page's 16px gutter, square, lines above and below only.
-      className="min-h-[24rem] rounded-lg border border-border bg-white p-5 text-black shadow-sm max-sm:-mx-4 max-sm:rounded-none max-sm:border-x-0 max-sm:shadow-none sm:min-h-[36rem] sm:p-8 [overflow-wrap:anywhere]"
+      // Phones and tablets (below 1024px): edge to edge, out through the page's 16px / 24px gutter, square, lines above and below only.
+      className="min-h-[24rem] rounded-lg border border-border bg-white p-5 text-black shadow-sm max-lg:-mx-4 max-lg:rounded-none max-lg:border-x-0 max-lg:shadow-none sm:max-lg:-mx-6 lg:min-h-[36rem] lg:p-8 [overflow-wrap:anywhere]"
     >
       <h2 className="text-base font-bold sm:text-lg">{customSheetTitle(item, second)}</h2>
-      <div className="mt-3 flex gap-4 max-sm:flex-col-reverse">
+      <div className="mt-3 flex gap-4 max-lg:flex-col-reverse">
         <div ref={lyricsBox} className="min-w-0 flex-1 space-y-3 text-[13px] leading-snug sm:text-sm">
           {sheet.lyrics.map((p) => (
             <Part key={p.id} kind="lyrics" part={p} heading={partHeading(p, second)} editing={editing} api={api} dragging={lyricsDragging === p.id} onPointerDown={lyricsDown} />
@@ -803,7 +803,7 @@ function SheetPreview({ item, second, sheet, editing, api }: { item: PlanItem; s
           {editing && !sheet.lyrics.length && <p className="text-sm text-neutral-500">Add lyrics from the toolbar.</p>}
         </div>
         {(sheet.chords.length > 0 || editing) && (
-          <div className="w-full shrink-0 self-start border border-black p-2 text-[11px] font-bold leading-snug sm:w-[38%]">
+          <div className="w-full shrink-0 self-start border border-black p-2 text-[11px] font-bold leading-snug lg:w-[38%]">
             {item.bpm && <p>Tempo: {item.bpm} bpm</p>}
             {mainKey && <p className="underline">{mainKey} Major</p>}
             <div ref={chordsBox}>
