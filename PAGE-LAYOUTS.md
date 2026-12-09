@@ -920,9 +920,13 @@ has no Preview card (no "Preview" heading or "Full size" link; tapping a page st
 size).
 
 **`/songs/transpose`**: narrow **768px**. Back link, title "Transpose songsheet", intro (hidden on
-phones, from 2 Dec 2026). "From the library / Upload a songsheet" toggle stays on one line on
+"From the library / Upload a songsheet / Input chords" toggle stays on one line on
 phones (12px, tighter padding; 14px from 640px) and spans the full width like the step cards
-below, each option half; from 640px it shrinks to fit its text. Step
+below, each option a third (people without the song library get only the last two, each half);
+from 640px it shrinks to fit its text. **Input chords**: step card "1. Chords" holds a textarea,
+a "Scan chords" button and, once scanned, the detected key with a Key dropdown to pick another;
+"2. New key" as for songsheets; instead of the View / .docx / PDF row, a "3. Transposed to X" card
+shows the chords in the new key (updating live) with a Copy button at its top right. Step
 cards "1. Songsheet" and "2. New key" (key grid 4 → 6 columns), action row, success box.
 Picking a library song's own key opens its stored songsheet's PDF straight away (nothing is
 transposed); View / .docx / PDF then give the stored sheet too.

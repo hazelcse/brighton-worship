@@ -191,6 +191,23 @@ const NOTE_PC: Record<string, number> = Object.fromEntries([...SHARPS.map((n, i)
 /** A chord: root, then only chord-like letters (so "Chorus", "Bridge" or "to" are never chords), then an optional bass note. */
 const CHORD_RE = /^(\(?)([A-G])([#b]?)((?:maj|min|dim|aug|sus|add|m|M|\+|°|ø|\d|[#b]|\(|\))*)(?:\/([A-G])([#b]?))?(\)?)$/;
 
+/** The chords written in some lines (bar lines and repeat marks skipped): root's pitch class and quality. */
+export function chordsIn(lines: string[]): { pc: number; quality: "major" | "minor" | "dim" | "other" }[] {
+  const out: { pc: number; quality: "major" | "minor" | "dim" | "other" }[] = [];
+  for (const line of lines) {
+    for (const tok of line.match(/[^\s|:]+/g) ?? []) {
+      const m = CHORD_RE.exec(tok);
+      if (!m) continue;
+      const q = m[4];
+      out.push({
+        pc: NOTE_PC[m[2] + m[3]],
+        quality: /^(dim|°|ø)/.test(q) ? "dim" : /^m(?!aj)|^min/.test(q) ? "minor" : /^(5|aug|\+)/.test(q) ? "other" : "major",
+      });
+    }
+  }
+  return out;
+}
+
 /** Chord lines moved from one key to another, chord by chord (spelled with flats in flat keys). Everything else stays as it is. */
 export function transposeChordLines(lines: string[], from: string | null, to: string | null): string[] {
   const shift = semitonesBetween(from, to);

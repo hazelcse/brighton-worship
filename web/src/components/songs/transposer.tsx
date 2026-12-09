@@ -4,6 +4,8 @@ import { useMemo, useState } from "react";
 import { IssueList } from "@/components/songs/issue-list";
 import { NoteLoader } from "@/components/note-loader";
 import { DownloadIcon, PdfViewerDialog } from "@/components/songs/pdf-viewer-dialog";
+import { detectChordKey } from "@/lib/chord-key";
+import { keyUp, transposeChordLines } from "@/lib/session-plan";
 
 /** versionId: the stored songsheet, shown as it is when its own key is picked (hasPreview: its PDF exists). */
 type SongOption = { id: string; title: string; key: string; versionId: string | null; hasPreview: boolean };
@@ -51,6 +53,9 @@ function describeShift(n: number): string {
   return `${n > 0 ? "up" : "down"} ${s} semitone${s === 1 ? "" : "s"}`;
 }
 
+type Mode = "library" | "upload" | "chords";
+const MODE_LABEL: Record<Mode, string> = { library: "From the library", upload: "Upload a songsheet", chords: "Input chords" };
+
 const btn = "rounded-lg border px-3 py-2 text-sm font-medium transition";
 
 export function Transposer({
@@ -62,7 +67,12 @@ export function Transposer({
   initialSongId: string | null;
   canBrowseLibrary: boolean;
 }) {
-  const [mode, setMode] = useState<"library" | "upload">(canBrowseLibrary ? "library" : "upload");
+  const [mode, setMode] = useState<Mode>(canBrowseLibrary ? "library" : "upload");
+  // "Input chords": typed or pasted chords, scanned and transposed right here in the page.
+  const [chordText, setChordText] = useState("");
+  const [scan, setScan] = useState<{ text: string; key: string | null; confidence: number; chords: number } | null>(null);
+  const [chordKey, setChordKey] = useState(""); // the key picked instead of the scanned one
+  const [copied, setCopied] = useState(false);
   const [query, setQuery] = useState("");
   const [songId, setSongId] = useState<string | null>(songs.some((s) => s.id === initialSongId) ? initialSongId : null);
   const [file, setFile] = useState<File | null>(null);
@@ -84,7 +94,8 @@ export function Transposer({
   const [result, setResult] = useState<{ name: string; report: Report; viewed?: boolean } | null>(null);
 
   const song = songs.find((s) => s.id === songId) ?? null;
-  const fromKey = mode === "library" ? song?.key ?? null : keyOverride || analysis?.key || null;
+  const fromKey =
+    mode === "library" ? song?.key ?? null : mode === "chords" ? (scan ? chordKey || scan.key : null) : keyOverride || analysis?.key || null;
   const keyKnown = pcOf(fromKey) !== null;
   const useKey = byKey && keyKnown;
   const shift = useKey ? (target && fromKey ? shiftBetween(fromKey, target) : null) : semitones;
@@ -92,6 +103,35 @@ export function Transposer({
   const original = mode === "library" && Boolean(song?.versionId) && useKey && shift === 0;
   const ready =
     (mode === "library" ? Boolean(song) : Boolean(file && analysis)) && shift !== null && (shift !== 0 || original) && !busy;
+
+  // The typed chords in the new key, kept up to date as the text changes (bar lines, spacing and anything that isn't a chord kept).
+  const transposedChords = useMemo(() => {
+    if (mode !== "chords" || !scan?.key || shift === null || !chordText.trim()) return null;
+    const from = fromKey ?? scan.key;
+    const to = useKey ? target : keyUp(from, semitones);
+    return transposeChordLines(chordText.split("\n"), from, to).join("\n");
+  }, [mode, scan, shift, chordText, fromKey, useKey, target, semitones]);
+
+  function scanChords() {
+    const found = detectChordKey(chordText);
+    setScan({ text: chordText, ...found });
+    setChordKey("");
+    setTarget(null);
+    setSemitones(0);
+    setError(null);
+    setByKey(true);
+  }
+
+  async function copyChords() {
+    if (!transposedChords) return;
+    try {
+      await navigator.clipboard.writeText(transposedChords);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      setError("Couldn't copy. Select the text and copy it instead.");
+    }
+  }
 
   const matches = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -203,9 +243,8 @@ export function Transposer({
 
   return (
     <div className="space-y-5">
-      {canBrowseLibrary && (
-        <div role="tablist" aria-label="Songsheet source" className="flex w-full rounded-lg sm:inline-flex sm:w-auto border border-border bg-surface p-1">
-          {(["library", "upload"] as const).map((m) => (
+      <div role="tablist" aria-label="Songsheet source" className="flex w-full rounded-lg sm:inline-flex sm:w-auto border border-border bg-surface p-1">
+          {(canBrowseLibrary ? (["library", "upload", "chords"] as const) : (["upload", "chords"] as const)).map((m) => (
             <button
               key={m}
               type="button"
@@ -217,16 +256,67 @@ export function Transposer({
               }}
               className="flex-1 whitespace-nowrap rounded-md sm:flex-none px-3 py-1.5 text-xs font-medium sm:px-4 sm:text-sm text-muted aria-selected:bg-ink aria-selected:text-ink-foreground"
             >
-              {m === "library" ? "From the library" : "Upload a songsheet"}
+              {MODE_LABEL[m]}
             </button>
           ))}
         </div>
-      )}
 
       {/* Step 1: the songsheet */}
       <section className="space-y-3 rounded-xl border border-border bg-surface p-4 sm:p-5">
-        <h2 className="font-semibold">1. Songsheet</h2>
-        {mode === "library" ? (
+        <h2 className="font-semibold">{mode === "chords" ? "1. Chords" : "1. Songsheet"}</h2>
+        {mode === "chords" ? (
+          <div className="space-y-2">
+            <textarea
+              value={chordText}
+              onChange={(e) => { setChordText(e.target.value); setCopied(false); }}
+              rows={6}
+              spellCheck={false}
+              placeholder={"A Cm D F\n|| D | C Em | F | G ||"}
+              aria-label="Chords to transpose"
+              className="w-full resize-y rounded-lg border border-border bg-surface px-3 py-2 text-sm outline-none focus:border-accent focus:ring-2 focus:ring-accent/20"
+            />
+            <div className="flex flex-wrap items-center gap-3">
+              <button
+                type="button"
+                disabled={!chordText.trim()}
+                onClick={scanChords}
+                className="rounded-lg bg-ink px-4 py-2 text-sm font-medium text-ink-foreground transition hover:bg-ink/90 disabled:opacity-50"
+              >
+                {scan && scan.text !== chordText ? "Scan again" : "Scan chords"}
+              </button>
+              <span className="text-xs text-muted">Chords separated by spaces or bar lines ( | ). Anything else is left as it is.</span>
+            </div>
+            {scan && (
+              <div className="space-y-2 rounded-lg bg-background px-3 py-2 text-sm">
+                {scan.key ? (
+                  <p className="text-muted">
+                    {scan.chords} chord{scan.chords === 1 ? "" : "s"} found · looks like it&apos;s in <b className="text-foreground">{scan.key}</b>
+                    {scan.confidence < 0.3 && " (not certain)"}
+                  </p>
+                ) : (
+                  <p className="text-danger">No chords found. Write them like A Cm D F or || D | C Em | F | G ||.</p>
+                )}
+                {scan.key && (
+                  <label className="flex flex-wrap items-center gap-2 text-sm">
+                    <span className="text-muted">Key</span>
+                    <select
+                      value={chordKey}
+                      onChange={(e) => { setChordKey(e.target.value); setTarget(null); }}
+                      className="rounded-lg border border-border bg-surface px-2 py-1 text-sm"
+                    >
+                      <option value="">{scan.key} (scanned)</option>
+                      {KEYS.filter((k) => k !== scan.key).map((k) => (
+                        <option key={k} value={k}>
+                          {k}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )}
+              </div>
+            )}
+          </div>
+        ) : mode === "library" ? (
           song ? (
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-background px-3 py-2">
               <p>
@@ -395,6 +485,31 @@ export function Transposer({
         )}
       </section>
 
+      {mode === "chords" ? (
+        <>
+          {error && (
+            <p role="alert" className="text-sm text-danger">
+              {error}
+            </p>
+          )}
+          {transposedChords !== null && (
+            <section className="space-y-3 rounded-xl border border-border bg-surface p-4 sm:p-5">
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="font-semibold">3. Transposed{fromKey && shift !== null ? ` to ${useKey ? target : transposeName(fromKey, semitones)}` : ""}</h2>
+                <button
+                  type="button"
+                  onClick={copyChords}
+                  className="inline-flex items-center gap-2 rounded-lg border border-ink px-4 py-2 text-sm font-medium text-ink transition hover:bg-ink hover:text-ink-foreground"
+                >
+                  <CopyIcon />
+                  {copied ? "Copied" : "Copy"}
+                </button>
+              </div>
+              <pre className="overflow-x-auto whitespace-pre-wrap break-words rounded-lg bg-background px-3 py-2 font-[inherit] text-sm">{transposedChords}</pre>
+            </section>
+          )}
+        </>
+      ) : (
       <div className="flex flex-wrap items-center gap-3">
         <button
           type="button"
@@ -433,6 +548,7 @@ export function Transposer({
           </p>
         )}
       </div>
+      )}
 
       {result && (
         <section role="status" className="space-y-2 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-950">
@@ -460,6 +576,15 @@ export function Transposer({
 
       {viewing && <PdfViewerDialog src={viewing.url} title={viewing.name.replace(/\.pdf$/i, "")} fileName={viewing.name} onClose={closeView} />}
     </div>
+  );
+}
+
+function CopyIcon() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <rect x="9" y="9" width="13" height="13" rx="2" />
+      <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+    </svg>
   );
 }
 
