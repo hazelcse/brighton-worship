@@ -12,7 +12,7 @@ from urllib.parse import quote
 from dotenv import load_dotenv
 from fastapi import Depends, FastAPI, Form, Header, HTTPException, Response, UploadFile
 
-from . import drive_sync, ingest
+from . import drive_sync, ingest, refresh
 from .scanner import SCANNER_VERSION, scan_docx
 from .preview import docx_to_pdf
 from .transpose import transpose_docx, transposed_file_name
@@ -41,6 +41,13 @@ def start_drive_schedule() -> None:
     drive_sync.start_schedule()
 
 
+@app.on_event("startup")
+def refresh_session_songsheets() -> None:
+    """Remake kept session songsheets made by an older scanner or transposer (see refresh.py)."""
+    if os.environ.get("SUPABASE_URL") and os.environ.get("REFRESH_SONGSHEETS_ON_START", "1") != "0":
+        refresh.start_in_background()
+
+
 MAX_UPLOAD = 10 * 1024 * 1024
 DOCX_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
 
@@ -63,7 +70,7 @@ def _read_docx(file: UploadFile) -> bytes:
 
 @app.get("/health")
 def health() -> dict:
-    return {"ok": True, "scanner_version": SCANNER_VERSION}
+    return {"ok": True, "scanner_version": SCANNER_VERSION, "transposer_rev": refresh.TRANSPOSER_REV}
 
 
 # ---------------------------------------------------------------------------
@@ -168,6 +175,8 @@ def _transposed_response(data: bytes, file_name: str, target_key: str | None, se
             "Content-Disposition": f"attachment; filename*=UTF-8''{quote(name)}",
             "X-File-Name": quote(name),
             "X-Transpose-Report": json.dumps(asdict(report)),
+            # Kept copies are stored under this, so a newer transposer's are never mixed up with them.
+            "X-Transposer-Rev": refresh.TRANSPOSER_REV,
         },
     )
 
@@ -213,6 +222,15 @@ def transpose_song(
     except LookupError as e:
         raise HTTPException(status_code=404, detail=str(e)) from e
     return _transposed_response(data, name, tk, n, confirmed_key, format)
+
+
+@app.post("/songsheets/refresh", dependencies=[Depends(require_token)])
+def refresh_songsheets() -> dict:
+    """Remake kept session songsheets made by an older scanner or transposer now (also done on startup)."""
+    result = refresh.refresh_all()
+    if result is None:
+        raise HTTPException(status_code=409, detail="A refresh is already running.")
+    return result
 
 
 @app.post("/session-sheet", dependencies=[Depends(require_token)])
