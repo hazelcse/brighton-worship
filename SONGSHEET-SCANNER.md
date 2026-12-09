@@ -16,8 +16,14 @@ writes a copy of the sheet in another key. For how sheets *should* be laid out, 
 The scanner only reads what's in the document. It never looks at the file name. (If it can't find a
 title, `ingest.py` falls back to the file name.)
 
-**Scanner version:** `SCANNER_VERSION` in `scanner.py` is currently 4. It's saved with each scan, so
-you can see which version scanned a sheet. Raising it doesn't make old sheets scan again on its own.
+**Scanner version:** `SCANNER_VERSION` in `scanner.py` is currently 5. It's saved with each scan.
+**Raise it with every scanner change that should reach songs already in the library:** when the
+worker next starts (after a deploy, or locally), it rescans every songsheet scanned by an older
+version, in the background (`ingest.rescan_outdated`; about 1.5 minutes for 564 sheets). That's the
+same as pressing each song's Rescan button: the stored scan, issues, keys (unless an editor confirmed
+the key) and lyrics are refreshed, other song details are only filled in where still empty, and
+nothing is logged as a library update. A sheet that fails keeps its error and is tried again at the
+next start. `RESCAN_ON_START=0` turns it off. (Since 10 Dec 2026, owner's request.)
 
 - [1. Reading the .docx](#1-reading-the-docx)
 - [2. What counts as a chord](#2-what-counts-as-a-chord)
@@ -176,7 +182,8 @@ line it asks these questions **in this order** and stops at the first yes:
    (see [§5](#5-song-details)).
 5. **A section label?** Either:
    - **with a colon:** `Verse 1:`, `Chorus:  | G | D |`, `Bridge: lyrics go here`, or
-   - **on its own line:** `Verse 2`, `Intro / Music`, `Verse 1, 2`, `[Verse 1]`, `Chorus (in A)`.
+   - **on its own line:** `Verse 2`, `Intro / Music`, `Verse 1, 2`, `[Verse 1]`, `Chorus (in A)`,
+     and with any note in brackets after it: `Music (喔噢~)`, `Coda (献上生命..)`, `Chorus (3x)`.
 
    Then:
    - A key in the label, `Chorus (F# Major):`, changes the current key from here on.
@@ -569,8 +576,13 @@ font, size and colour are kept, even when a chord is split across runs (`C` + `#
 
 ### Not the transposer
 
-A person's **capo** in presentation mode (`web/src/lib/capo.ts`) shifts the chords shown on screen,
-in the web app. It doesn't use this transposer.
+A person's **capo** in presentation mode (`web/src/lib/capo.ts`) and the **custom songsheet
+builder's Transpose** (right-click a chord section) move chords in the web app, with
+`transposeChordLines` in `web/src/lib/session-plan.ts`. That's a separate, simpler transposer: it
+reads the same chord forms and keeps the same marks (`( ) . , ; * ~`, not `!` or `^`), but spells
+every note from one list of sharps or flats for the new key, and doesn't touch layout. When adding a
+section to the builder, the worker already sends its chords in the session's key (with this
+transposer).
 
 ---
 
@@ -583,6 +595,7 @@ Real sheets that broke the scanner or transposer, and are now handled. Most have
 | Case | Example | Handled by |
 |---|---|---|
 | A chord with a mark stuck to it wasn't transposed (Take You At Your Word, last bridge line). | `G/B* - :||` | `*` and `~` are in `CHORD_MARKS` |
+| The same in the custom songsheet builder's Transpose (我的生命献给祢). | `G*` | The web app's `CHORD_RE` keeps the same marks |
 | A chord written with a space after the slash. | `Bb/ F` | Joined to `Bb/F` before reading; the transposer keeps the `/` |
 | A chord split across two runs of formatting. | `C` + `#m` | Edits work across runs |
 | A flat written as a small superscript `b` made a line look like it had already wrapped (10,000 Reasons, F → C: the closing `||` wrapped and pushed the last line out of its box). | `B`ᵇ | Superscript measured at 67% |
@@ -650,6 +663,7 @@ Real sheets that broke the scanner or transposer, and are now handled. Most have
 | A note in a chord box isn't a lyric. | `Ending Music`, `(fade off)` | Chord box rule |
 | A stray line in a text box joined the last lyric section. | | Sections carry on only within one block |
 | Who plays the intro. | `Intro: (EG)` | Ignored |
+| A heading with a note in brackets was read as a note, so its chords joined the section above (我的生命献给祢: Music joined Chorus, Coda joined Bridge; 27 of 564 sheets read better after the fix). | `Music (喔噢~)`, `Coda (献上生命..)`, `Chorus (3x)` | Bare labels allow any bracketed note |
 
 ### Details
 

@@ -857,6 +857,25 @@ function Part({
     if (selected && part.own && !part.label && !part.lines.length) label.current?.focus();
   }, [selected, part.own, part.label, part.lines.length]);
   const own = editing && part.own;
+  // A section from a songsheet becomes editable once it's selected: its heading and lines open as a
+  // heading box and a text box. A tap or click on the heading or one of the lines selects it and puts
+  // the cursor at the end of what was tapped.
+  const editLines = own || selected;
+  // What was pressed and when: a press that turned into a drag doesn't count later on.
+  const tapped = useRef<{ on: "heading" | number; at: number } | null>(null);
+  useEffect(() => {
+    const tap = tapped.current;
+    tapped.current = null;
+    // Only right after a tap: adding or reselecting a section doesn't open the phone's keyboard.
+    if (!selected || part.own || !tap || Date.now() - tap.at > 1500) return;
+    const box = tap.on === "heading" ? label.current : area.current;
+    if (!box) return;
+    const at = tap.on === "heading" ? part.label.length : part.lines.slice(0, tap.on + 1).join("\n").length;
+    box.focus();
+    box.setSelectionRange(at, at);
+    // Runs when the section becomes selected; its text changing while typing doesn't move the cursor.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selected]);
   const field = "w-full rounded border border-neutral-300 bg-white px-1.5 py-0.5 text-black outline-none placeholder:font-normal placeholder:text-neutral-400 focus:border-accent";
   return (
     <section
@@ -891,25 +910,36 @@ function Part({
             </svg>
           </span>
         )}
-        {own ? (
-          <input
-            ref={label}
-            value={part.label}
-            onChange={(e) => api.onUpdate(kind, part.id, { label: e.target.value.slice(0, 80) })}
-            onFocus={() => api.onSelect(part.id)}
-            onKeyDown={(e) => {
-              // Enter: on to the lines under it.
-              if (e.key === "Enter") {
-                e.preventDefault();
-                area.current?.focus();
-              }
-            }}
-            placeholder="Heading, e.g. Tag"
-            aria-label="Section heading"
-            className={`${field} min-w-0 flex-1 font-bold`}
-          />
+        {editLines ? (
+          <>
+            <input
+              ref={label}
+              value={part.label}
+              onChange={(e) => api.onUpdate(kind, part.id, { label: e.target.value.slice(0, 80) })}
+              onFocus={() => api.onSelect(part.id)}
+              onKeyDown={(e) => {
+                // Enter: on to the lines under it. Esc: done with this section.
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  area.current?.focus();
+                } else if (e.key === "Escape") {
+                  e.currentTarget.blur();
+                  api.onSelect(null);
+                }
+              }}
+              placeholder="Heading, e.g. Tag"
+              aria-label="Section heading"
+              className={`${field} min-w-0 flex-1 select-text font-bold`}
+            />
+            {/* A secondary song's section keeps its song's name after the heading: "Chorus (Agnus Dei)". */}
+            {part.from === "secondary" && part.label && (
+              <span className="mt-0.5 shrink-0 font-normal text-neutral-500">{heading.slice(part.label.length).trim()}</span>
+            )}
+          </>
         ) : heading ? (
-          <p className="min-w-0 flex-1 font-bold">{heading}:</p>
+          <p className="min-w-0 flex-1 font-bold" onPointerDown={editing ? () => (tapped.current = { on: "heading", at: Date.now() }) : undefined}>
+            {heading}:
+          </p>
         ) : (
           <span className="flex-1" />
         )}
@@ -927,20 +957,29 @@ function Part({
           </button>
         )}
       </div>
-      {own ? (
+      {editLines ? (
         <textarea
           ref={area}
           value={part.lines.join("\n")}
           onChange={(e) => api.onUpdate(kind, part.id, { lines: e.target.value.split("\n").slice(0, 80).map((l) => l.slice(0, 300)) })}
           onFocus={() => api.onSelect(part.id)}
-          rows={Math.max(2, part.lines.length + 1)}
+          onKeyDown={(e) => {
+            // Esc: done with this section.
+            if (e.key === "Escape") {
+              e.currentTarget.blur();
+              api.onSelect(null);
+            }
+          }}
+          rows={own ? Math.max(2, part.lines.length + 1) : Math.max(1, part.lines.length)}
           placeholder={kind === "lyrics" ? "Lyrics, one line each" : "Chords, e.g. | E | A | B |"}
-          aria-label={kind === "lyrics" ? "Lyrics" : "Chords"}
-          className={`${field} mt-1 resize-none whitespace-pre ${kind === "chords" ? "font-bold" : ""}`}
+          aria-label={`${kind === "lyrics" ? "Lyrics" : "Chords"}${heading ? ` for ${heading}` : ""}`}
+          // Chords keep their spacing on one line each (so they line up); lyrics wrap. The box grows
+          // with its text where the browser can ([field-sizing:content]); rows is the fallback.
+          className={`${field} mt-1 resize-none select-text [field-sizing:content] ${kind === "chords" ? "whitespace-pre font-bold" : "whitespace-pre-wrap"}`}
         />
       ) : (
         part.lines.map((l, i) => (
-          <p key={i} className="whitespace-pre-wrap">
+          <p key={i} className="whitespace-pre-wrap" onPointerDown={editing ? () => (tapped.current = { on: i, at: Date.now() }) : undefined}>
             {l}
           </p>
         ))

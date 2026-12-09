@@ -14,6 +14,19 @@ def test_section_labels():
     assert expand_section_label("Chorus to Verse") == []
 
 
+def test_labels_with_notes_in_brackets_start_sections():
+    # 我的生命献给祢: "Music (喔噢~)" and "Coda (献上生命..)" were read as notes, so their chords
+    # joined Chorus and Bridge.
+    r = scan_text(doc(
+        ["我的生命献给祢", "Key: G | 66 BPM", "Verse", "献上生命"],
+        ["Chorus", "| G | Em | C D | G* |", "(*skip this G if going to Intro or Bridge)", "Music (喔噢~)", "| C | D | C | D |",
+         "Bridge", "| C | D |", "Coda (献上生命..)", "| G D | Em |"],
+    ))
+    assert [c["label"] for c in r.chart_sections] == ["Chorus", "Music (喔噢~)", "Bridge", "Coda (献上生命..)"]
+    assert r.chart_sections[0]["lines"] == ["| G | Em | C D | G* |"]
+    assert r.chart_sequence == ["Chorus", "Music", "Bridge", "Coda"]
+
+
 def test_titles():
     assert clean_title("\tABIDE (E-F#)") == ("Abide", "E-F#")
     assert clean_title("CROSSING OVER (Key: G-A)")[0] == "Crossing Over"

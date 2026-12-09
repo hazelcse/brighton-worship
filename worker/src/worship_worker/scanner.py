@@ -13,8 +13,10 @@ from collections import Counter
 
 from .music import NOTE_TO_PC, Chord, chords_in_line, estimate_key, key_scores, parse_key_name, spell_key
 
-SCANNER_VERSION = 4  # 2: Chinese sheets (Key: lines, full-width punctuation, Sequence boxes, bilingual titles); 3: themes;
-# 4: "Key: G → A" lines, "Chorus (in A)" labels
+# Raise it whenever a change should reach songs already scanned: when the worker next starts it
+# rescans every sheet scanned by an older version (ingest.rescan_outdated, keeping what editors entered).
+SCANNER_VERSION = 5  # 2: Chinese sheets (Key: lines, full-width punctuation, Sequence boxes, bilingual titles); 3: themes;
+# 4: "Key: G → A" lines, "Chorus (in A)" labels; 5: labels with notes in brackets ("Coda (…)"), "G/B*" chords
 
 # ---------------------------------------------------------------------------
 # Line patterns
@@ -26,10 +28,13 @@ SECTION_WORDS = (
     r"last\s+line|to\s+\w+|link|riff|notes|melody|lead\s+line|chords"
 )
 SECTION_RE = re.compile(rf"^\s*(?P<name>(?:{SECTION_WORDS})\b[^:]{{0,50}}?)\s*:\s*(?P<rest>.*)$", re.IGNORECASE)
-# One or more labels on a line of their own: "Verse 2", "Intro / Music", "Verse 1, 2", "[Verse 1]", "Chorus (in A)".
+# One or more labels on a line of their own: "Verse 2", "Intro / Music", "Verse 1, 2", "[Verse 1]",
+# "Chorus (in A)", and with notes in brackets after them: "Music (喔噢~)", "Coda (献上生命..)".
+# (Until 10 Dec 2026 only a key was allowed in brackets, so "Coda (…)" was read as a note and its
+# chords joined the section above.)
 _LABEL = rf"(?:{SECTION_WORDS})(?:\s*\d+)?"
 SECTION_BARE_RE = re.compile(
-    rf"^\s*\[?\s*(?P<name>{_LABEL}(?:\s*[/,&+]\s*(?:{_LABEL}|\d+))*(?:\s*\(\s*in\s+[A-G][#b♯♭]?\s*\))?)\s*\]?\s*$",
+    rf"^\s*\[?\s*(?P<name>{_LABEL}(?:\s*[/,&+]\s*(?:{_LABEL}|\d+))*(?:\s*\([^()]*\))*)\s*\]?\s*$",
     re.IGNORECASE,
 )
 # "Key: G | ♩ = 73 | 4/4 | Artist | https://…": a key with the song's other details after it.

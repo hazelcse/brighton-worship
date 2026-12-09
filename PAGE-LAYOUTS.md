@@ -817,7 +817,15 @@ secondary's key underlined before its first section when it differs); on phones 
 above the lyrics, and the page runs edge to edge (out through the 16px gutter, square, lines above
 and below only). Editing, each section has a 1px dashed light grey border, a six-dot grip at its left
 and an × at its right; clicking it selects it (the border 2px, dashed, in the accent orange; a click
-on the page elsewhere clears it). Sections drag up and down their own list (lyrics or chords) with a
+on the page elsewhere clears it). **Editing the words** (since 10 Dec 2026, owner's request): a selected
+section (any section, not just "Add own" ones) shows its heading as a bold heading box and its lines
+as a text box under it, in place (white, 1px light grey border, orange when focused), the text box
+growing with its text. A secondary song's section keeps its song's name, muted, after the heading box
+("(Agnus Dei)"). Tapping or clicking the heading or one of the lines selects the section and puts the
+cursor at the end of what was tapped (opening the phone's keyboard); selecting it any other way
+(adding it from a menu, right-click) shows the boxes without focusing them. Enter in the heading moves
+to the lines. Lyrics wrap in the box; chords keep their spacing, one line each (bold). Esc, or a click
+elsewhere on the page, finishes (headings editable since the same day). Sections drag up and down their own list (lyrics or chords) with a
 mouse from anywhere on them, by touch from the grip. Right-clicking a chord section opens a menu with
 **Transpose** (up/down arrows), which opens the 12 keys in a 4-column grid (its current key filled);
 picking one rewrites that section's chords in the key, and an underlined key line ("F Major") goes

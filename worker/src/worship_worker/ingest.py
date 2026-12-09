@@ -279,6 +279,35 @@ def process_pending(db: Client, limit: int = 50) -> list[dict]:
     return [process_version(db, r["id"]) for r in rows]
 
 
+def rescan_outdated(db: Client, batch: int = 100) -> dict:
+    """Rescan every song's songsheet last scanned by an older scanner (SCANNER_VERSION went up).
+
+    The same as each song's Rescan button: the stored scan, issues, keys (unless an editor confirmed
+    the key) and lyrics are refreshed; other song details are only filled in where still empty, so
+    nothing editors entered is overwritten. Not logged as library updates. Runs when the worker
+    starts (see api.py), so every scanner update reaches the whole library once it's deployed.
+    """
+    from .scanner import SCANNER_VERSION
+
+    done = failed = 0
+    tried: set[str] = set()
+    while True:
+        rows = (db.table("song_versions").select("id")
+                # A sheet that failed last time (keeping its old version) is tried again at each start.
+                .not_.is_("song_id", "null").in_("scan_status", ["done", "failed"])
+                .or_(f"scanner_version.is.null,scanner_version.lt.{SCANNER_VERSION}")
+                .order("created_at").limit(batch).execute().data)
+        rows = [r for r in rows if r["id"] not in tried]
+        if not rows:
+            break
+        for r in rows:
+            tried.add(r["id"])
+            ok = process_version(db, r["id"]).get("status") == "done"
+            done += ok
+            failed += not ok
+    return {"scanner_version": SCANNER_VERSION, "rescanned": done, "failed": failed}
+
+
 def songsheet_bytes(db: Client, song_id: str) -> tuple[bytes, str, str | None]:
     """The base copy of a song: (docx bytes, file name, editor-confirmed starting key or None)."""
     rows = (db.table("song_versions").select("docx_path, original_path, file_name, keys, key_confirmed_at")

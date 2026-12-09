@@ -188,8 +188,12 @@ export function chordKeyLines(item: PlanItem, second: PlanItem | null, chords: S
 const SHARPS = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
 const FLATS = ["C", "Db", "D", "Eb", "E", "F", "Gb", "G", "Ab", "A", "Bb", "B"];
 const NOTE_PC: Record<string, number> = Object.fromEntries([...SHARPS.map((n, i) => [n, i]), ...FLATS.map((n, i) => [n, i]), ["Cb", 11], ["Fb", 4], ["E#", 5], ["B#", 0]]);
-/** A chord: root, then only chord-like letters (so "Chorus", "Bridge" or "to" are never chords), then an optional bass note. */
-const CHORD_RE = /^(\(?)([A-G])([#b]?)((?:maj|min|dim|aug|sus|add|m|M|\+|°|ø|\d|[#b]|\(|\))*)(?:\/([A-G])([#b]?))?(\)?)$/;
+/**
+ * A chord: root, then only chord-like letters (so "Chorus", "Bridge" or "to" are never chords), then
+ * an optional bass note. Marks around it are kept as they are, like the worker's CHORD_MARKS (music.py):
+ * "(Am)", "G/B*", "G~", "C." (10 Dec 2026: "G*" wasn't transposed). "!" and "^" are left out on purpose.
+ */
+const CHORD_RE = /^([(.,;*~]*)([A-G])([#b]?)((?:maj|ma|min|mi|dim|aug|sus|add|no|m|M|\+|°|ø|\d|[#b]|[-,](?=\d)|\(|\))*)(?:\/([A-G])([#b]?))?([).,;*~]*)$/;
 
 /** Chord lines moved from one key to another, chord by chord (spelled with flats in flat keys). Everything else stays as it is. */
 export function transposeChordLines(lines: string[], from: string | null, to: string | null): string[] {

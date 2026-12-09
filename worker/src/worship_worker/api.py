@@ -6,6 +6,7 @@ import base64
 import hmac
 import json
 import os
+import threading
 from dataclasses import asdict
 from urllib.parse import quote
 
@@ -39,6 +40,26 @@ def start_drive_schedule() -> None:
     from . import drive_sync
 
     drive_sync.start_schedule()
+
+
+@app.on_event("startup")
+def rescan_library_if_scanner_changed() -> None:
+    """After a scanner update (SCANNER_VERSION raised), rescan the whole library in the background,
+    keeping what editors entered (ingest.rescan_outdated). Nothing to do when every sheet is current.
+    RESCAN_ON_START=0 turns it off; it also needs the database settings."""
+    if os.environ.get("RESCAN_ON_START", "1") == "0" or not os.environ.get("SUPABASE_URL"):
+        return
+
+    def run() -> None:
+        try:
+            result = ingest.rescan_outdated(ingest.client())
+            if result["rescanned"] or result["failed"]:
+                print(f"Library rescan for scanner version {result['scanner_version']}: "
+                      f"{result['rescanned']} rescanned, {result['failed']} failed", flush=True)
+        except Exception as e:  # noqa: BLE001 - never stop the worker over it; the next start tries again
+            print(f"Library rescan failed: {e}", flush=True)
+
+    threading.Thread(target=run, name="library-rescan", daemon=True).start()
 
 
 MAX_UPLOAD = 10 * 1024 * 1024
