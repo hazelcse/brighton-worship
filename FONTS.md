@@ -111,6 +111,12 @@ say clearly in your summary which font changed, where and why.
   Upload a songsheet" toggle is **12px** on phones (14px from 640px) so it fits on one line. The
   intro under the title is hidden on phones. All at the owner's request.
 
+- 8 Dec 2026: on `/songs/transpose`, the chosen song's line in step 1 ("Song name · in E") is
+  **14px** (`text-sm`; was 16px), name still medium weight, at every width, at the owner's request.
+
+- 8 Dec 2026: on `/songs/transpose`, the View / .docx / PDF buttons are **14px** on phones (was 16px;
+  still 16px from 640px), medium weight, so all three fit on one row, at the owner's request.
+
 - 2 Dec 2026: in Requests › Your requests, the status line in each request's box ("Asked (name) to
   take over. Waiting for them.") is **12px** (`text-xs`, was 14px), the size of the session line
   under "Asked to cover", at the owner's request. Its colour is unchanged (red when turned down).

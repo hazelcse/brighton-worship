@@ -69,14 +69,16 @@ export function SongVersions({
             {/* The PDF (from the stored preview); the .docx until a preview exists. */}
             <a
               href={v.hasPdf ? `/api/songsheets/${v.id}/preview/pdf?download=1` : `/api/songsheets/${v.id}`}
-              className="rounded-lg border border-border px-3 py-1.5 text-sm font-medium hover:bg-background"
+              // Not on phones (8 Dec 2026, owner's request).
+              className="rounded-lg border border-border px-3 py-1.5 text-sm font-medium hover:bg-background max-sm:hidden"
             >
               Download
             </a>
             {canTranspose && v.scan_status === "done" && (
               <Link
                 href={`/songs/transpose?song=${songId}`}
-                className="rounded-lg bg-ink px-3 py-1.5 text-sm font-medium text-ink-foreground hover:bg-ink/90"
+                // Phones and tablets have it in the song page's top toolbar instead.
+                className="rounded-lg bg-ink px-3 py-1.5 text-sm font-medium text-ink-foreground hover:bg-ink/90 max-lg:hidden"
               >
                 Transpose…
               </Link>

@@ -32,6 +32,10 @@ CHORD_RE = re.compile(
     re.VERBOSE,
 )
 
+# Punctuation and marks written against a chord ("G/B*", "(Am)", "G~"): not part of the
+# chord, so stripped before parsing and kept as they are when transposing.
+CHORD_MARKS = "().,;:*~"
+
 # Tokens that may appear in a chord line without being chords.
 NON_CHORD_TOKENS = re.compile(
     r"""^(
@@ -94,7 +98,7 @@ def chords_in_line(line: str) -> list[Chord] | None:
     chords: list[Chord] = []
     other_words = 0
     for t in tokens:
-        c = parse_chord(t.strip("().,;:") if len(t) > 1 else t)
+        c = parse_chord(t.strip(CHORD_MARKS) if len(t) > 1 else t)
         if c:
             chords.append(c)
         elif NON_CHORD_TOKENS.match(t):
@@ -177,12 +181,15 @@ _DIATONIC = {
 
 def _chord_fit(chord: Chord, tonic: int) -> float:
     degree = (chord.root_pc - tonic) % 12
+    if chord.is_diminished:
+        # vii° (B° in C) belongs to the key; a diminished chord elsewhere is a passing chord.
+        if degree == 11:
+            return 0.5
+        return -0.5 if degree in _DIATONIC else -1.0
     if degree not in _DIATONIC:
         return -1.0
     expected, weight = _DIATONIC[degree]
     actual = "min" if chord.is_minor else "maj"
-    if chord.is_diminished:
-        return 0.5 if degree == 11 else -0.5
     if actual != expected:
         # Sus/power chords have no third, so don't penalise them.
         if "sus" in chord.quality or chord.quality == "5":

@@ -880,7 +880,13 @@ area drops its 992px cap and keeps its 16px / 24px side padding), `space-y-5`, n
 - **Protected** (LAYOUT.md): the one-row toolbar, search/filter/! sizes and the library table's columns. Claude
   Code asks the owner before an edit that would change them.
 
-**`/songs/[id]`**: full width. Back link; title 20px → 24px (sm) (was 36px → 48px until 1 Dec 2026) with a bare 32px raise-issue flag (no border or background, even on hover; red on hover)
+**`/songs/[id]`**: full width. **Phones and tablets (below 1024px, since 8 Dec 2026, owner's request; tablets added the same day)**: a toolbar at
+the top of the screen, above "← Songs", styled like the session editor's (full screen width, a 1px
+`--border` line under it, on `--background`, 6px top and bottom; 12px down to "← Songs"): at the right, a bare 36px **bin**
+(Delete song, opens the same confirm dialog) then a bare 36px **transpose** button (a C with a sharp
+above and a flat below, drawn as lines, the owner's pick; to `/songs/transpose?song=…`), both in the text colour. Each shows
+only to people allowed to; no toolbar if neither. The Delete song card and the Songsheet
+card's "Transpose…" button are hidden below 1024px; the Download button only below 640px. From 640px the toolbar reaches out past the 24px gutter and its transpose icon lines up with it. From 1024px: no toolbar, as before. Then the back link; title 20px → 24px (sm) (was 36px → 48px until 1 Dec 2026) with a bare 32px raise-issue flag (no border or background, even on hover; red on hover)
 at the right, centred on the title's first line (since 2 Dec 2026; was a 40px outlined circle);
 artist 14px muted, 4px under the title (`space-y-1`; was 16px, 12px under) (no fact pills). Optional "Missing from Drive", "Two or more songsheets in
 Google Drive" (amber; song editors who can add songs get a dark "Compare songsheets" button) and
@@ -929,7 +935,11 @@ a "Scan chords" button and, once scanned, the detected key with a Key dropdown t
 shows the chords in the new key (updating live) with a Copy button at its top right. Step
 cards "1. Songsheet" and "2. New key" (key grid 4 → 6 columns), action row, success box.
 Picking a library song's own key opens its stored songsheet's PDF straight away (nothing is
-transposed); View / .docx / PDF then give the stored sheet too.
+transposed); View / .docx / PDF then give the stored sheet too. Before a key is picked, View / .docx / PDF
+give the sheet as it is (since 8 Dec 2026). **Action row on phones** (since 8 Dec 2026, owner's
+request): View, .docx and PDF share one row, each a third of the width, 14px text, 8px apart, 8px
+padding; while one is busy it reads "Working…" with no icon (so it fits a 320px phone). An error
+goes on its own line under them. From 640px: 16px, sized to their text, as before.
 
 **Loading (song pages and songsheet views)**: `/songs`, `/songs/[id]` and `/songs/transpose`
 while their data loads, the songsheet preview card, the PDF popup and the transposer's "Working

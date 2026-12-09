@@ -72,9 +72,15 @@ Decided by the owner on 1 Dec 2026:
 | `--muted` | `#a39d94` |
 | `--border` | `#3d3934` |
 | `--accent` / `--accent-foreground` | `oklch(72% 0.1 60)` (softer, was `#e08a3c`, 2 Dec 2026 at the owner's request) / `#171513` |
-| `--ink` / `--ink-foreground` (buttons, phone skeleton bar) | `#3a3732` / `#f4f1ec` |
+| `--ink` / `--ink-foreground` (buttons, phone skeleton bar) | `#57524b` / `#f4f1ec` (was `#3a3732`; lightened 8 Dec 2026, owner's request, so filled buttons don't look disabled. Text contrast about 6.9:1) |
 | Desktop nav bar (`dark:bg-[#110f0d]` in `app-nav.tsx`; darker than the page, 3 Dec 2026, owner's request) | `#110f0d` |
 | `--danger` | `#f87171` |
+
+**Outline buttons use `--foreground`, not `--ink`** (8 Dec 2026). Dark `--ink` is a dark grey made to
+be a button *fill*. As outline text and border (`border-ink text-ink`) it was nearly invisible on the
+dark page, so buttons looked disabled. Outline buttons are `border-foreground text-foreground
+hover:bg-ink hover:text-ink-foreground` (transposer downloads, roster generate/revision buttons,
+roster filter, cover panel). In light mode the two colours are almost the same.
 
 ---
 

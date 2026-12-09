@@ -90,7 +90,7 @@ export function GeneratedActions({
         type="button"
         disabled={pending}
         onClick={() => router.push("/roster/new")}
-        className="h-10 rounded-lg border border-ink px-4 text-sm font-medium text-ink hover:bg-ink hover:text-ink-foreground disabled:opacity-50"
+        className="h-10 rounded-lg border border-foreground px-4 text-sm font-medium text-foreground hover:bg-ink hover:text-ink-foreground disabled:opacity-50"
         title="The roster is already saved as a draft. You can come back and publish it later."
       >
         Save draft
