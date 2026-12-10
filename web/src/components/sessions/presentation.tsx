@@ -1101,11 +1101,13 @@ function Slides({
         aria-label="Song sequences"
         tabIndex={0}
         style={{ maskImage: `linear-gradient(to bottom, transparent, black ${FADE * 100}%, black ${100 - FADE * 100}%, transparent)` }}
-        className={`relative w-1/2 overflow-y-auto overscroll-contain px-6 [scrollbar-width:none] text-[clamp(15px,min(1.7vw,3vh),28px)] leading-[1.4] outline-none [overflow-wrap:anywhere] ${phone ? "hidden" : ""}`}
+        className={`relative w-1/2 overflow-y-auto overscroll-contain pl-6 pr-12 [scrollbar-width:none] text-[clamp(15px,min(1.7vw,3vh),28px)] leading-[1.4] outline-none [overflow-wrap:anywhere] ${phone ? "hidden" : ""}`}
       >
-        {/* Narrower than the half, so the enlarged song still fits. Half a screen of room at each end, so
-            the first and last songs can be in the middle too. */}
-        <div className="mx-auto w-fit max-w-[80%] py-[50vh] space-y-[1.8em]">
+        {/* Narrower than the half, so the enlarged song still fits: at 76% it grows (115%, from its left)
+            to just inside the column, so it never comes closer than the column's 48px right padding to
+            the screen's edge. Half a screen of room at each end, so the first and last songs can be in
+            the middle too. */}
+        <div className="mx-auto w-fit max-w-[76%] py-[50vh] space-y-[1.8em]">
           {songs.map((item, i) => (
             <div
               key={item.id}

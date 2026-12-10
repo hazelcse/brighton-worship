@@ -68,9 +68,10 @@ function SeqLine({
         return (
           <Fragment key={s.id}>
             {i > 0 && " "}
-            {/* The step, its instruments and a short comment on one line, never split; free text (up to
-                160 characters) wraps like words, so it can't run past the box on a phone. */}
-            <span className={s.free || isLongComment(s.comment) ? undefined : flow || pills ? "inline-block max-w-full" : "whitespace-nowrap"}>
+            {/* The step, its instruments and a short comment kept together on one line where they fit;
+                one longer than the line (long tags, say) wraps inside itself rather than running past
+                the screen. Free text (up to 160 characters) wraps like words. */}
+            <span className={s.free || isLongComment(s.comment) ? undefined : "inline-block max-w-full"}>
               {i === 0 && (first ? "|| " : "| ")}
               {s.before && (
                 <span className={NOTE}>

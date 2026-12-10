@@ -464,7 +464,8 @@ style's column (not enlarged while editing). Scrolling to another song edits tha
 session's draft (a published session's unpublished changes, which the band doesn't see); ✕ or Esc with unsaved edits opens the session page's "Save before you go?" popup (`LeavePrompt`: ✕ / Esc to stay, Leave throws the edits away, Save changes and leave). Its worship leaders see their unpublished changes' sequences here; the songs and songsheets stay the
 plan's. Messages (saved, locked, errors) show in a box under the bar (full width less 8px on phones, 384px at the
 right from 640px). Desktop style: the
-songsheets fill the left half and every song's sequence is in the right half (no panel, no scroll bar), at 35%
+songsheets fill the left half and every song's sequence is in the right half (no panel, no scroll bar; 24px padding on the left,
+48px on the right, the songs centred in at most 76% of it so the enlarged one always stays at least 48px from the screen's right edge; since 10 Dec 2026), at 35%
 opacity except the song on screen, which is 15% bigger (a scale) and always in the middle, up and down, gliding there as
 the songsheets scroll (like a lyrics screen; since 4 Dec 2026). The top and bottom 18% of the column fade out. A song too tall for the rest starts under the top fade. In both styles a transition shows under the sequence of the song before it (a bold "Transition" line, then its text; "No details yet." greyed when blank; one at the top of a section follows the previous section's last song, one before the first song isn't shown; since 8 Dec 2026). In both styles a step with
 instruments has one pill after it ("AG", or "Keys, AG" in a shared bronze, #a8741a; 72% of the text size), and if the viewer plays one, the step's text is in the pill's colour. Their text
