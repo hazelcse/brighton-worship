@@ -223,19 +223,33 @@ export function groupElements(names: string[]): { label: string; members: string
 
 // Light amber, like the app's other amber touches (the "unpublished changes" pill, notices).
 // Solid border: on the songsheet; dashed: suggested or added for this session.
-const elementBtn = (solid: boolean) =>
-  `rounded-full border border-orange-300/80 bg-amber-50 px-2.5 py-0.5 text-xs text-amber-900 hover:border-orange-400 hover:bg-amber-100 ${solid ? "" : "border-dashed"}`;
+/** `fit`: the size of the text around it (presentation mode's chosen text size) instead of 12px. */
+const elementBtn = (solid: boolean, fit?: boolean) =>
+  `rounded-full border border-orange-300/80 bg-amber-50 ${fit ? "px-[0.75em] py-[0.15em] text-[1em]" : "px-2.5 py-0.5 text-xs"} text-amber-900 hover:border-orange-400 hover:bg-amber-100 ${solid ? "" : "border-dashed"}`;
 
 /**
  * One element button. With one name, a click adds it. With several (a group), it looks the same
  * plus a tiny ▾, and a click opens a menu of the names as plain words; picking one adds it.
  */
-export function ElementButton({ label, members, scanned, onAdd }: { label: string; members: string[]; scanned: string[]; onAdd: (name: string) => void }) {
+export function ElementButton({
+  label,
+  members,
+  scanned,
+  onAdd,
+  fit,
+}: {
+  label: string;
+  members: string[];
+  scanned: string[];
+  onAdd: (name: string) => void;
+  /** The size of the text around it (presentation mode), not 12px. */
+  fit?: boolean;
+}) {
   const target = usePortalTarget();
   const { at, open, buttonRef, menuRef, toggleOpen, close } = usePopover(176, members.length * 32 + 8);
   if (members.length === 1) {
     return (
-      <button type="button" onClick={() => onAdd(members[0])} className={elementBtn(scanned.includes(members[0]))}>
+      <button type="button" onClick={() => onAdd(members[0])} className={elementBtn(scanned.includes(members[0]), fit)}>
         {members[0]}
       </button>
     );
@@ -248,11 +262,11 @@ export function ElementButton({ label, members, scanned, onAdd }: { label: strin
         aria-expanded={open}
         aria-haspopup="true"
         onClick={toggleOpen}
-        className={`${elementBtn(members.some((m) => scanned.includes(m)))} inline-flex items-center gap-1`}
+        className={`${elementBtn(members.some((m) => scanned.includes(m)), fit)} inline-flex items-center ${fit ? "gap-[0.3em]" : "gap-1"}`}
       >
         {label}
         {/* Tiny ▾: there's more than one to pick from. */}
-        <svg width="8" height="8" viewBox="0 0 10 10" aria-hidden className="opacity-70">
+        <svg width="8" height="8" viewBox="0 0 10 10" aria-hidden className={`opacity-70 ${fit ? "h-[0.6em] w-[0.6em]" : ""}`}>
           <path d="M1 3h8L5 8z" fill="currentColor" />
         </svg>
       </button>

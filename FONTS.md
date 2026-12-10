@@ -16,6 +16,12 @@ say clearly in your summary which font changed, where and why.
 
 ## Past decisions
 
+- 10 Dec 2026: replaces the 5 Dec entry below. In presentation mode's sequence editor (phone and desktop
+  styles), the typed sequence and its pills (element buttons, +, own-element box, presets) are the size
+  of the text being viewed (`text-[1em]`, the line height around them): the phone style's chosen text
+  size (11–33px), or the desktop column's. The list of linked instruments under the box is 85% of it.
+  Weights unchanged. At the owner's request. The session page's box and pills are unchanged.
+
 - 5 Dec 2026: in presentation mode's sequence editor (phone and desktop styles), the typed sequence is
   **14px** on 28px lines (`text-sm leading-7`, `SequenceText large`), slightly bigger than the session
   page's 12px, at the owner's request. The element buttons and presets are unchanged.

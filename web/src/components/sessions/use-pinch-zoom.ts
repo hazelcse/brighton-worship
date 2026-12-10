@@ -5,19 +5,27 @@ const TAP_ZOOM = 2;
 const TAP_MS = 300;
 const TAP_SLOP = 24; // px between two taps that still make a double tap
 
+/** Read or set the zoom from outside (presentation mode's flips, which give each page its own). */
+export type ZoomControl = {
+  zoom: () => number;
+  /** Zoom to `to`, with the content's point (x, y) (unzoomed px) at the scroller's top left corner. */
+  set: (to: number, x: number, y: number) => void;
+};
+
 /**
  * While `on` (the phone style): pinching or double-tapping `content` zooms it inside `scroller`, and nothing
  * else on the page. It's a transform, so nothing in it is laid out again; the scroller pans it.
  * `content` has to be at the scroller's top left corner, with `touch-action: pan-x pan-y` (or the
  * browser zooms the page). Returns the zoom as of the last let go, to redraw sharply for.
- * `skipTap`: taps it says yes to (at this x, unzoomed) aren't half of a double tap (presentation mode's
- * tap-to-flip thirds).
+ * `skipTap`: taps it says yes to (at this x, zoomed or not) aren't half of a double tap (presentation
+ * mode's tap-to-flip thirds). `controlRef`: filled in while it's on, to read or set the zoom.
  */
 export function usePinchZoom(
   scroller: RefObject<HTMLElement | null>,
   content: RefObject<HTMLElement | null>,
   on: boolean,
   skipTap?: RefObject<((x: number) => boolean) | null>,
+  controlRef?: RefObject<ZoomControl | null>,
 ) {
   const [settled, setSettled] = useState(1);
   // Layout effect: turned off, the zoom is gone before anything measures the page.
@@ -118,7 +126,7 @@ export function usePinchZoom(
         if (t) last = null;
         return;
       }
-      if (zoom === 1 && skipTap?.current?.(t.x)) {
+      if (skipTap?.current?.(t.x)) {
         last = null;
         return;
       }
@@ -147,6 +155,18 @@ export function usePinchZoom(
       } else room();
       width = box.clientWidth;
     });
+    if (controlRef)
+      controlRef.current = {
+        zoom: () => zoom,
+        set: (to, x, y) => {
+          pinch = null;
+          tap = last = null;
+          const r = box.getBoundingClientRect();
+          apply(to, x, y, r.left, r.top);
+          clearTimeout(settle);
+          setSettled(zoom);
+        },
+      };
     resized.observe(box);
     resized.observe(el);
     el.addEventListener("touchstart", onStart, { passive: false });
@@ -154,6 +174,7 @@ export function usePinchZoom(
     el.addEventListener("touchend", onEnd, { passive: false });
     el.addEventListener("touchcancel", onCancel);
     return () => {
+      if (controlRef) controlRef.current = null;
       cancelAnimationFrame(frame);
       clearTimeout(settle);
       resized.disconnect();
@@ -164,6 +185,6 @@ export function usePinchZoom(
       el.style.transform = el.style.marginBottom = el.style.willChange = "";
       setSettled(1);
     };
-  }, [scroller, content, on, skipTap]);
+  }, [scroller, content, on, skipTap, controlRef]);
   return settled;
 }

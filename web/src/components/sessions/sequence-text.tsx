@@ -20,9 +20,12 @@ import { PART_ROLES, SUGGESTED_ELEMENTS, copySteps, looseParts, newId, partInfo,
  * box), and listed under it. Typing keeps an element's instruments while it keeps its name and place.
  */
 
-// Small pills, as in the builder: the presets.
-const smallBtn = "rounded-full border border-border px-2.5 py-0.5 text-[11px] font-medium hover:border-accent hover:text-accent disabled:opacity-40";
-const ownInput = "h-7 w-32 rounded-full border border-border bg-surface px-3 text-xs outline-none focus:border-accent focus:ring-2 focus:ring-accent/20";
+// Small pills, as in the builder: the presets. `large` (presentation mode): the size of the text around
+// them, i.e. the text size chosen for viewing, instead of 11-12px.
+const pillSize = (large?: boolean) => (large ? "px-[0.75em] py-[0.15em] text-[1em]" : "px-2.5 py-0.5 text-[11px]");
+const smallBtn = (large?: boolean) => `rounded-full border border-border ${pillSize(large)} font-medium hover:border-accent hover:text-accent disabled:opacity-40`;
+const ownInput = (large?: boolean) =>
+  `${large ? "h-[1.9em] w-[9em] px-[0.75em] text-[1em]" : "h-7 w-32 px-3 text-xs"} rounded-full border border-border bg-surface outline-none focus:border-accent focus:ring-2 focus:ring-accent/20`;
 
 /** Split at bars, but not at a "|" inside a <note>. */
 function splitBars(text: string): string[] {
@@ -151,8 +154,11 @@ export function typeElement(text: string, cursor: number, name: string): { text:
   return { text: head + after, at: head.length };
 }
 
-/** The box's text style, shared with the copy drawn underneath it so the two line up exactly. `large`: presentation mode (14px on 28px lines). */
-const textStyle = (large?: boolean) => (large ? "p-0 text-sm leading-7" : "p-0 text-xs leading-6");
+/**
+ * The box's text style, shared with the copy drawn underneath it so the two line up exactly. `large`:
+ * presentation mode, at the size and line height of the text around it (the text size chosen for viewing).
+ */
+const textStyle = (large?: boolean) => (large ? "p-0 text-[1em] leading-[inherit]" : "p-0 text-xs leading-6");
 
 /** The text cut at each element, the linked ones as tinted spans (data-seg: the element's place). */
 function mirrorPieces(text: string, ranges: [number, number][], body: SeqStep[]) {
@@ -192,7 +198,7 @@ export function SequenceText({
   /** Elements added for this song in this session. */
   custom: string[];
   onCustom: (elements: string[]) => void;
-  /** Slightly bigger typed text (presentation mode). */
+  /** Presentation mode: the typed text and the pills at the text size chosen for viewing (they take the size of the text around them). */
   large?: boolean;
 }) {
   const textCls = textStyle(large);
@@ -215,8 +221,14 @@ export function SequenceText({
   const ranges = stepRanges(text);
   const mirror = useRef<HTMLDivElement>(null);
   const menu = useRef<HTMLDivElement>(null);
-  /** The selected elements (their places in `body`) and where the list sits on screen. */
-  const [picking, setPicking] = useState<{ idx: number[]; left: number; top: number } | null>(null);
+  /** The dimmed backdrop around the list when it's a popup in the middle of the screen. */
+  const overlay = useRef<HTMLDivElement>(null);
+  /**
+   * The selected elements (their places in `body`) and where the list sits on screen. `centered`: a
+   * finger's selection in presentation mode: a popup in the middle of the screen, closed by tapping
+   * outside it.
+   */
+  const [picking, setPicking] = useState<{ idx: number[]; left: number; top: number; centered?: boolean } | null>(null);
   const settle = useRef<number | null>(null);
   /** The last press on the box was a finger (or pen), not a mouse. */
   const touch = useRef(false);
@@ -229,6 +241,7 @@ export function SequenceText({
     // Every element the selection touches; free text and notes can't take instruments.
     const idx = ranges.flatMap(([s0, e0], i) => (s0 < b && e0 > a && body[i] && !body[i].free ? [i] : []));
     if (!idx.length) return setPicking(null);
+    if (large && touch.current) return setPicking({ idx, left: 0, top: 0, centered: true });
     // Under the selected elements (their copies in the text drawn underneath give the spot): from the
     // first one's top to the last one's bottom.
     const spanAt = (i: number) => mirror.current?.querySelector<HTMLElement>(`[data-seg="${i}"]`);
@@ -255,9 +268,11 @@ export function SequenceText({
   useEffect(() => () => void (settle.current && window.clearTimeout(settle.current)), []);
   useEffect(() => {
     if (!picking) return;
-    const close = (e: PointerEvent) => !menu.current?.contains(e.target as Node) && setPicking(null);
+    // The popup's backdrop closes it on its own tap (a click), so the tap doesn't land on what's under it.
+    const close = (e: PointerEvent) => !(picking.centered ? overlay : menu).current?.contains(e.target as Node) && setPicking(null);
     const esc = (e: KeyboardEvent) => e.key === "Escape" && setPicking(null);
-    const away = () => setPicking(null);
+    // (Not the popup: it doesn't depend on where the text is, and the phone's keyboard going away resizes the window.)
+    const away = () => !picking.centered && setPicking(null);
     document.addEventListener("pointerdown", close);
     document.addEventListener("keydown", esc);
     window.addEventListener("resize", away);
@@ -355,7 +370,7 @@ export function SequenceText({
       </div>
       {/* What's linked, as the instrument pills (the tints alone don't say which). */}
       {body.some((st) => st.parts?.length) && (
-        <ul className="flex flex-wrap gap-x-3 gap-y-1 text-[11px]">
+        <ul className={`flex flex-wrap gap-x-3 gap-y-1 ${large ? "text-[0.85em]" : "text-[11px]"}`}>
           {body.map((st, i) =>
             st.parts?.length ? (
               <li key={st.id + i} className="flex items-center gap-1">
@@ -373,7 +388,22 @@ export function SequenceText({
           )}
         </ul>
       )}
+      {picking?.centered &&
+        createPortal(
+          <div
+            ref={overlay}
+            data-seq-popover=""
+            onClick={(e) => e.target === e.currentTarget && setPicking(null)}
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-6"
+          >
+            <div ref={menu} role="dialog" aria-label="Instruments to bring out in the selected part" className="w-full max-w-64 overflow-hidden rounded-xl border border-border bg-surface shadow-xl">
+              <PartsMenuBody selected={chosen} onToggle={toggleRole} onClear={() => setParts(() => [])} />
+            </div>
+          </div>,
+          portalTarget ?? document.body,
+        )}
       {picking &&
+        !picking.centered &&
         createPortal(
           <div
             ref={menu}
@@ -392,7 +422,7 @@ export function SequenceText({
         <div className="flex flex-wrap gap-1.5">
           {/* Grouped by kind (Verse, Verse 1, Verse 2 → one "Verse ▾"); a lone element adds straight away. */}
           {groupElements(palette).map((g) => (
-            <ElementButton key={g.label + g.members[0]} label={g.label} members={g.members} scanned={scanned} onAdd={add} />
+            <ElementButton key={g.label + g.members[0]} label={g.label} members={g.members} scanned={scanned} onAdd={add} fit={large} />
           ))}
           {/* Last: a + pill that opens into a small box for your own element (Enter adds it, Esc or
               leaving it empty closes it). */}
@@ -414,7 +444,7 @@ export function SequenceText({
                 aria-label="Name your own element, then Enter"
                 form={elementEnter.formId}
                 enterKeyHint="done"
-                className={ownInput}
+                className={ownInput(large)}
               />
             </span>
           ) : (
@@ -423,7 +453,7 @@ export function SequenceText({
               onClick={() => setNaming(true)}
               aria-label="Add your own element"
               title="Add your own element"
-              className="rounded-full border border-dashed border-border px-2.5 py-0.5 text-xs font-medium text-muted hover:border-accent hover:text-accent"
+              className={`rounded-full border border-dashed border-border ${large ? pillSize(true) : "px-2.5 py-0.5 text-xs"} font-medium text-muted hover:border-accent hover:text-accent`}
             >
               +
             </button>
@@ -444,7 +474,7 @@ export function SequenceText({
                   setText(formatSequence(next));
                   onChange(next);
                 }}
-                className={smallBtn}
+                className={smallBtn(large)}
               >
                 {p.label}
               </button>

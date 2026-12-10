@@ -19,7 +19,7 @@ import { sessionSheetSrc, sessionSheets } from "@/components/sessions/plan-edito
 import { PortalTarget } from "@/components/sessions/sequence-builder";
 import { SequenceText } from "@/components/sessions/sequence-text";
 import { SequenceLines } from "@/components/sessions/simple-plan";
-import { usePinchZoom } from "@/components/sessions/use-pinch-zoom";
+import { usePinchZoom, type ZoomControl } from "@/components/sessions/use-pinch-zoom";
 import { LeavePrompt } from "@/components/sessions/workbench";
 import { PdfSheet } from "@/components/songs/pdf-viewer-dialog";
 import { isText, type Mark, type SheetInk, type Stroke, type TextBox } from "@/lib/annotations";
@@ -47,6 +47,40 @@ function readSize() {
     return v >= SIZE_MIN && v <= SIZE_MAX ? v : SIZE;
   } catch {
     return SIZE;
+  }
+}
+
+// Tap to flip on a phone: each songsheet page's last zoom and place on it ([zoom, left, top, when]: the
+// screen's top left corner from the page's, as a share of the page's width), remembered in this
+// browser's localStorage so it's there again next time. Keyed by the songsheet's address and page.
+const PAGE_ZOOM_KEY = "presentation-page-zoom";
+const PAGE_ZOOM_MAX = 400;
+type PageView = [zoom: number, left: number, top: number, at: number];
+function readPageViews(): Record<string, PageView> {
+  try {
+    const all: unknown = JSON.parse(localStorage.getItem(PAGE_ZOOM_KEY) ?? "{}");
+    if (!all || typeof all !== "object") return {};
+    return Object.fromEntries(
+      Object.entries(all).filter((e): e is [string, PageView] => Array.isArray(e[1]) && e[1].length === 4 && e[1].every((n) => typeof n === "number" && Number.isFinite(n))),
+    );
+  } catch {
+    return {};
+  }
+}
+function writePageView(key: string, view: PageView) {
+  const all = readPageViews();
+  all[key] = view;
+  // Only the most recent pages.
+  const keys = Object.keys(all);
+  if (keys.length > PAGE_ZOOM_MAX)
+    keys
+      .sort((a, b) => all[a]![3] - all[b]![3])
+      .slice(0, keys.length - PAGE_ZOOM_MAX)
+      .forEach((k) => delete all[k]);
+  try {
+    localStorage.setItem(PAGE_ZOOM_KEY, JSON.stringify(all));
+  } catch {
+    // Not remembered, then.
   }
 }
 
@@ -660,12 +694,16 @@ function Slides({
   }
   const scroller = useRef<HTMLDivElement>(null);
   const pages = useRef<HTMLDivElement>(null);
-  // Settings › Display › Presentation Mode: flipping a page at a time (not while writing on them, or zoomed in).
+  // Settings › Display › Presentation Mode: flipping a page at a time (not while writing on them). Zoomed
+  // in, only tap mode's taps still flip (a finger drag pans, so no swipes, and the wheel scrolls).
   const flipping = session.nav !== "scroll" && !annotating;
   /** A tap at this x in the left or right third of the songsheets: a flip in tap mode. */
   const sideTap = useRef<((x: number) => boolean) | null>(null);
-  const zoom = usePinchZoom(scroller, pages, phone, sideTap);
+  const zoomControl = useRef<ZoomControl | null>(null);
+  const zoom = usePinchZoom(scroller, pages, phone, sideTap, zoomControl);
   const flips = flipping && zoom === 1;
+  /** Tap to flip on a phone: each page keeps its own zoom (and place on it), remembered between visits. */
+  const pageZoom = flipping && session.nav === "tap" && phone;
   // Writing: a two-finger tap on the songsheets undoes the last stroke.
   useTwoFingerTap(scroller, annotating && notes.ready, notes.undo);
 
@@ -798,6 +836,10 @@ function Slides({
   // Scrolling fires far more often than the screen redraws: work out where we are once a frame.
   const locating = useRef(0);
   const onScroll = () => {
+    if (pageZoom) {
+      clearTimeout(saveSoon.current);
+      saveSoon.current = setTimeout(() => latestSave.current(), 250);
+    }
     if (locating.current) return;
     locating.current = requestAnimationFrame(() => {
       locating.current = 0;
@@ -805,6 +847,102 @@ function Slides({
     });
   };
   useEffect(() => () => cancelAnimationFrame(locating.current), []);
+
+  // ---- Each page's own zoom (tap mode on a phone) ----
+  /** The songsheet pages (and the stand-ins for songs without one), in order. */
+  const units = () => Array.from(pages.current?.querySelectorAll<HTMLElement>("[data-pdf-page], [data-flip]") ?? []);
+  /** A page's key: its songsheet's address and its page number (none for a stand-in). */
+  const unitKey = (u: HTMLElement) => {
+    const sheet = u.closest<HTMLElement>("[data-sheet-key]")?.dataset.sheetKey;
+    return sheet && u.dataset.pdfPage != null ? `${sheet}#${u.dataset.pdfPage}` : null;
+  };
+  /** The padding above the first page (every page sits that far below the one before), unzoomed. */
+  const gap = phone ? 8 : 16;
+  /** The page at the top of the screen: the last one whose top has reached it. */
+  const pageAtTop = (all: HTMLElement[]) => {
+    const box = scroller.current?.getBoundingClientRect();
+    if (!box) return -1;
+    const line = box.top + gap * (zoomControl.current?.zoom() ?? 1) + 2;
+    let cur = 0;
+    all.forEach((u, i) => {
+      if (u.getBoundingClientRect().top <= line) cur = i;
+    });
+    return all.length ? cur : -1;
+  };
+  /** Opened, the first page's remembered zoom has been put back (or they've touched the songsheets first). */
+  const viewsReady = useRef(false);
+  /** Remember the zoom of the page on screen, and where on it the screen is. */
+  const saveView = () => {
+    const box = scroller.current?.getBoundingClientRect();
+    const c = zoomControl.current;
+    if (!pageZoom || !viewsReady.current || !box || !c) return;
+    const all = units();
+    const u = all[pageAtTop(all)];
+    const key = u && unitKey(u);
+    if (!u || !key) return;
+    const r = u.getBoundingClientRect();
+    if (r.width) writePageView(key, [Math.round(c.zoom() * 1000) / 1000, (box.left - r.left) / r.width, (box.top - r.top) / r.width, Date.now()]);
+  };
+  /**
+   * Show page `u` at its remembered zoom and place; never zoomed in on before, at the zoom now (and as far
+   * across), its top at the top. A page last seen at 1× opens at its top.
+   */
+  const showPage = (u: HTMLElement) => {
+    const c = zoomControl.current;
+    const content = pages.current;
+    const box = scroller.current?.getBoundingClientRect();
+    if (!c || !content || !box) return false;
+    const key = unitKey(u);
+    const saved = key ? readPageViews()[key] : undefined;
+    const z = c.zoom();
+    const r = u.getBoundingClientRect();
+    const e = content.getBoundingClientRect();
+    // The page's place and width in the content, unzoomed.
+    const x = (r.left - e.left) / z;
+    const y = (r.top - e.top) / z;
+    const w = r.width / z;
+    if (saved && saved[0] > 1) c.set(saved[0], x + saved[1] * w, y + saved[2] * w);
+    else c.set(saved ? 1 : z, (box.left - e.left) / z, y - gap);
+    return true;
+  };
+  const saveSoon = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const latestSave = useRef(saveView);
+  useLayoutEffect(() => {
+    latestSave.current = saveView;
+  });
+  // Zoomed (or back to 1×): remembered for the page.
+  useEffect(() => {
+    latestSave.current();
+  }, [zoom]);
+  // Leaving tap mode (writing on the songsheets, say) remembers where the page on screen was. (Closing
+  // presentation mode is covered by the save a quarter of a second after each scroll or zoom.)
+  useLayoutEffect(() => {
+    if (!pageZoom) return;
+    return () => latestSave.current();
+  }, [pageZoom]);
+  // Opened: once the page at the top has loaded, it goes back to its remembered zoom.
+  useEffect(() => {
+    const content = pages.current;
+    if (!pageZoom || !content || viewsReady.current) return;
+    const tryNow = () => {
+      if (viewsReady.current) return;
+      const all = units();
+      const u = all[pageAtTop(all)];
+      if (!u || !unitKey(u) || u.getBoundingClientRect().height < 50) return;
+      viewsReady.current = true;
+      const saved = readPageViews()[unitKey(u)!];
+      if (saved && saved[0] > 1) showPage(u);
+    };
+    const watch = new ResizeObserver(tryNow);
+    watch.observe(content);
+    const touched = () => (viewsReady.current = true);
+    content.addEventListener("pointerdown", touched);
+    return () => {
+      watch.disconnect();
+      content.removeEventListener("pointerdown", touched);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once per opening (and per switch to tap mode)
+  }, [pageZoom]);
 
   // ---- Flipping a page at a time (tap or swipe mode) ----
   /**
@@ -819,15 +957,25 @@ function Slides({
       keep();
       const box = el.getBoundingClientRect();
       const view = box.height - (phone ? Math.min(covered, box.height * 0.8) : 0);
-      // The padding above the first page: every page sits that far down.
-      const gap = phone ? 8 : 16;
-      const top = box.top + gap;
-      const units = Array.from(content.querySelectorAll<HTMLElement>("[data-pdf-page], [data-flip]")).map((u) => u.getBoundingClientRect());
+      const z = pageZoom ? (zoomControl.current?.zoom() ?? 1) : 1;
+      // Every page sits the padding above the first page down.
+      const top = box.top + gap * z;
+      const els = Array.from(content.querySelectorAll<HTMLElement>("[data-pdf-page], [data-flip]"));
+      const units = els.map((u) => u.getBoundingClientRect());
       if (!units.length) return;
       let cur = 0;
       units.forEach((r, i) => {
         if (r.top <= top + 2) cur = i;
       });
+      // Tap mode on a phone: a page has its own zoom. Zoomed in, a tap goes straight to the next (or
+      // previous) page; at 1× a tall page is still gone through a screenful at a time first.
+      const to = (i: number) => {
+        const u = els[i];
+        if (!u) return;
+        saveView();
+        showPage(u);
+      };
+      if (pageZoom && z > 1) return to(cur + d);
       const r = units[cur]!;
       let by: number | null = null;
       // Less of a page than this left to see (under the sequence sheet, say) isn't a flip of its own:
@@ -836,15 +984,18 @@ function Slides({
       if (d > 0) {
         if (r.top <= top + 2 && r.bottom - (box.top + view) > nudge) by = Math.min(view * 0.9, r.bottom - (box.top + view));
         else {
-          const next = units.find((u) => u.top > top + 2);
-          if (next) by = next.top - top;
+          const next = units.findIndex((u) => u.top > top + 2);
+          if (next >= 0 && pageZoom) return to(next);
+          if (next >= 0) by = units[next]!.top - top;
         }
       } else if (r.top < top - nudge) by = Math.max(-view * 0.9, r.top - top);
+      else if (cur > 0 && pageZoom) return to(cur - 1);
       else if (cur > 0) by = units[cur - 1]!.top - top;
       else by = r.top - top;
       if (by) el.scrollTop += by;
     },
-    [phone, covered],
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- saveView / showPage read refs only
+    [phone, covered, pageZoom, gap],
   );
   const inSide = useCallback((x: number) => {
     const r = scroller.current?.getBoundingClientRect();
@@ -855,7 +1006,8 @@ function Slides({
   });
   /** Tap mode: the left third goes back a page, the right third on. */
   const onTap = (e: React.MouseEvent) => {
-    if (!flips || session.nav !== "tap" || !pages.current?.contains(e.target as Node)) return;
+    // (Zoomed in too.)
+    if (!flipping || session.nav !== "tap" || !pages.current?.contains(e.target as Node)) return;
     if ((e.target as Element).closest?.("[data-text-box], button, a, input, textarea")) return;
     const r = scroller.current!.getBoundingClientRect();
     if (e.clientX < r.left + r.width / 3) flip(-1);
@@ -1034,14 +1186,15 @@ function Slides({
           {/* Flipping: a finger drag moves nothing (else a swipe's slight up or down scrolls the window behind). */}
           <div ref={pages} className={`space-y-3 ${phone ? "p-2" : "p-4"} ${flips ? "touch-none" : phone ? "touch-pan-x touch-pan-y" : ""}`}>
             {own && session.ownSet && (
-              <PdfSheet
-                key={session.ownSet.id}
-                src={`/api/sessions/${planId}/own-set?v=${session.ownSet.id}`}
-                title="Your own set"
-                zoom={zoom}
-                onSettled={() => {}}
-                overlay={overlay("own", `own:${session.ownSet.id}`)}
-              />
+              <div key={session.ownSet.id} data-sheet-key={`own:${session.ownSet.id}`}>
+                <PdfSheet
+                  src={`/api/sessions/${planId}/own-set?v=${session.ownSet.id}`}
+                  title="Your own set"
+                  zoom={zoom}
+                  onSettled={() => {}}
+                  overlay={overlay("own", `own:${session.ownSet.id}`)}
+                />
+              </div>
             )}
             {!own && songs.map((item, i) => {
               const mine = sheets.filter((s) => songAt.get(s.item.id) === i);
@@ -1056,15 +1209,17 @@ function Slides({
                     const order = sheets.indexOf(s);
                     const src = sessionSheetSrc(planId, s, capos.get(s.item.id) ?? 0);
                     return order <= settled ? (
-                      <PdfSheet
-                        key={`${s.item.id}${s.to ? "-to" : ""}`}
-                        src={src}
-                        title={`${s.name ?? (s.item.title || "Songsheet")}${s.label ? ` (${s.label})` : ""}`}
-                        zoom={zoom}
-                        onSettled={() => setSettled((v) => Math.max(v, order + 1))}
-                        // The song and its sheet's address (key, file, customised version): change any and these notes no longer show.
-                        overlay={overlay(`${s.item.id}${s.to ? "-to" : ""}`, `${s.item.song_id ?? ""}|${src}`)}
-                      />
+                      // data-sheet-key: what each page's remembered zoom goes by (tap mode).
+                      <div key={`${s.item.id}${s.to ? "-to" : ""}`} data-sheet-key={src}>
+                        <PdfSheet
+                          src={src}
+                          title={`${s.name ?? (s.item.title || "Songsheet")}${s.label ? ` (${s.label})` : ""}`}
+                          zoom={zoom}
+                          onSettled={() => setSettled((v) => Math.max(v, order + 1))}
+                          // The song and its sheet's address (key, file, customised version): change any and these notes no longer show.
+                          overlay={overlay(`${s.item.id}${s.to ? "-to" : ""}`, `${s.item.song_id ?? ""}|${src}`)}
+                        />
+                      </div>
                     ) : (
                       <div key={`${s.item.id}${s.to ? "-to" : ""}`} data-flip className="flex aspect-[8.5/11] w-full items-center justify-center rounded-lg bg-surface text-sm text-muted">
                         {s.name ?? s.item.title}

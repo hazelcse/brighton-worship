@@ -428,7 +428,7 @@ then the songs, then a strip of its own along the bottom (line above, `bg-backgr
 draft) and **Delete session** (red; asks first; greyed out except on personal sessions). On phones
 the ⋮ is at the card's top right (badges to its left) and its menu opens down. Presentation mode
 (`presentation.tsx`) is full screen: a 48px bar with the service name, "Standard / Own" (12px, the one in view orange; once they've uploaded their own set or written on a songsheet; keeps the song, and the browser remembers the choice, Own at first and again after each upload. Standard is always the songsheets as they are, never written on; Own is their uploaded set, or without one the standard songsheets with their notes), a 36px text-size button (phone style only; it opens a small rounded menu under it with 40px − and +), a 36px phone / desktop switch (from 640px only), a 36px "Write on the songsheets" button (a pen on a page; everyone; see Writing below), a 36px "Edit the sequences" button (list lines with a pencil; the session's confirmed worship leaders only; see below) and ✕, then every song's songsheet PDF (the
-published plan's; a song that changes key has both) as one long scroll; or, with Settings › Presentation Mode on Tap to flip / Swipe to flip, a page at a time (no free scrolling until pinched in; each page's top at the screen's top, a page taller than the screen gone through a screenful at a time): tapping the songsheets' left / right third, or swiping left / right, and in both the arrow keys, Page Up / Down, Space and the mouse wheel; never while writing on them. On phones, the song bank's draggable sheet
+published plan's; a song that changes key has both) as one long scroll; or, with Settings › Presentation Mode on Tap to flip / Swipe to flip, a page at a time (no free scrolling until pinched in; each page's top at the screen's top, a page taller than the screen gone through a screenful at a time): tapping the songsheets' left / right third, or swiping left / right, and in both the arrow keys, Page Up / Down, Space and the mouse wheel; never while writing on them. In tap mode on a phone (since 10 Dec 2026) the side thirds still flip when zoomed in (the middle third's double tap still zooms; a finger drag pans), straight to the next / previous page, and each page keeps its own zoom and place on it: a page opens at its last zoom (remembered in the browser, `presentation-page-zoom`, by songsheet and page, also when presentation mode is opened again), or, never zoomed on, at the zoom you're at with its top at the top. On phones, the song bank's draggable sheet
 (`bottom-sheet.tsx`, starting 220px tall; it stays at any height, closing only when dragged below the sequence's
 first line) at the very bottom shows the sequence of the song on screen and changes as you scroll, run on with no line breaks (an element that
 doesn't fit starts the next line; the text-size menu's − / + set its and the song title's size: 13px at first, 11–33px in 2px steps, remembered by the browser); pinching
@@ -460,7 +460,8 @@ lock (the same one as the session page's, so the whole session is being edited; 
 box under the bar says who). While editing, the pencil is an orange "✓ Save" pill (32px tall), and the sequence of
 the song on screen is the session page's sequence box (`SequenceText`, with its element buttons and "Use song's
 sequence"): in the phone style's sheet (opened to at least 45% of the screen), or in place of the song in the desktop
-style's column (not enlarged while editing). Scrolling to another song edits that one. Save writes the edits to the
+style's column (not enlarged while editing). Its typed text and its pills (element buttons, +, the presets) are the
+size of the text being viewed: the phone style's chosen text size, or the desktop column's (since 10 Dec 2026). Scrolling to another song edits that one. Save writes the edits to the
 session's draft (a published session's unpublished changes, which the band doesn't see); ✕ or Esc with unsaved edits opens the session page's "Save before you go?" popup (`LeavePrompt`: ✕ / Esc to stay, Leave throws the edits away, Save changes and leave). Its worship leaders see their unpublished changes' sequences here; the songs and songsheets stay the
 plan's. Messages (saved, locked, errors) show in a box under the bar (full width less 8px on phones, 384px at the
 right from 640px). Desktop style: the
@@ -647,7 +648,9 @@ second) and the "Bring out" list (224px, the step builder's design: a tick box p
 its colour, Clear) opens under the selected elements, for every element the selection touches. On
 a phone (hold a word, then drag the selection's handles to stretch it) the list hides while the
 handles move and comes back 0.6s after they stop, 40px under the selection (clear of the handles)
-or 56px over it (clear of the phone's copy / paste bar); ticked means all of them have it. Linked elements are tinted in their first instrument's
+or 56px over it (clear of the phone's copy / paste bar); ticked means all of them have it. In presentation mode
+a finger's selection opens it instead as a popup in the middle of the screen (up to 256px wide, 24px from the
+edges, over a 40% black backdrop); tapping outside it, or Esc, closes it (since 10 Dec 2026). Linked elements are tinted in their first instrument's
 colour with a 2px line under them (drawn behind the text), and listed under the box as 11px
 "Bridge: Keys Drums" pills. No tags (the step builder below, with its tag adder, is kept in
 `sequence-builder.tsx` for later, unused).
