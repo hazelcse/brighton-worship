@@ -946,8 +946,8 @@ function Slides({
 
   // ---- Flipping a page at a time (tap or swipe mode) ----
   /**
-   * The next (1) or previous (-1) songsheet page, its top at the top of the screen. A page taller than
-   * the screen (or than what the sequence sheet leaves of it) is gone through a screenful at a time first.
+   * The next (1) or previous (-1) songsheet page, its top at the top of the screen, even when this page
+   * is taller than the screen (or than what the sequence sheet leaves of it).
    */
   const flip = useCallback(
     (d: 1 | -1) => {
@@ -967,8 +967,7 @@ function Slides({
       units.forEach((r, i) => {
         if (r.top <= top + 2) cur = i;
       });
-      // Tap mode on a phone: a page has its own zoom. Zoomed in, a tap goes straight to the next (or
-      // previous) page; at 1× a tall page is still gone through a screenful at a time first.
+      // Tap mode on a phone: a page has its own zoom, put back as it's shown.
       const to = (i: number) => {
         const u = els[i];
         if (!u) return;
@@ -981,14 +980,15 @@ function Slides({
       // Less of a page than this left to see (under the sequence sheet, say) isn't a flip of its own:
       // it'd look like the same page nudged up.
       const nudge = view * 0.15;
+      // On: straight to the next page's top, however much of this one is under the sequence sheet (10 Dec
+      // 2026, at the owner's request; it used to show a tall page's bottom first).
       if (d > 0) {
-        if (r.top <= top + 2 && r.bottom - (box.top + view) > nudge) by = Math.min(view * 0.9, r.bottom - (box.top + view));
-        else {
-          const next = units.findIndex((u) => u.top > top + 2);
-          if (next >= 0 && pageZoom) return to(next);
-          if (next >= 0) by = units[next]!.top - top;
-        }
-      } else if (r.top < top - nudge) by = Math.max(-view * 0.9, r.top - top);
+        const next = units.findIndex((u) => u.top > top + 2);
+        if (next >= 0 && pageZoom) return to(next);
+        if (next >= 0) by = units[next]!.top - top;
+      }
+      // Back: partway down a page (zoomed in and out again, say), to its top; else the previous page's.
+      else if (r.top < top - nudge) by = r.top - top;
       else if (cur > 0 && pageZoom) return to(cur - 1);
       else if (cur > 0) by = units[cur - 1]!.top - top;
       else by = r.top - top;
