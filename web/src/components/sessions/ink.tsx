@@ -6,10 +6,11 @@ import { POINT, isText, type Mark, type Stroke, type TextBox } from "@/lib/annot
 
 /*
  * Handwriting on songsheets in presentation mode: a see-through canvas over each page (InkLayer) and
- * the tool island at the left (ToolIsland). Only an Apple Pencil or other active pen draws; a mouse or a
- * finger never does: it scrolls and pinches, and a two-finger tap undoes the last
- * stroke (useTwoFingerTap). The canvas multiplies over the
- * page, so a highlighter tints the words under it without hiding them.
+ * the tool island at the left (ToolIsland). Two modes, picked at the top of the island (10 Dec 2026):
+ * "Tablet + pencil": only an Apple Pencil or other active pen draws; a finger never does: it scrolls and
+ * pinches. "Mobile": a finger draws too (two fingers still pinch), unless the hand is chosen, which
+ * only moves the page. Either way a two-finger tap undoes the last stroke (useTwoFingerTap). The canvas
+ * multiplies over the page, so a highlighter tints the words under it without hiding them.
  *
  * Text boxes sit over the ink as their own elements (TextBoxView), never drawn into it: they can be
  * dragged, typed in or deleted whenever annotating, however long ago they were made.
@@ -21,7 +22,10 @@ const UNIT = 1000;
 const MAX_PIXELS = 6_000_000;
 
 export type InkSettings = {
-  tool: "pen" | "hl" | "er";
+  /** "hand": nothing draws, a finger moves the page (Mobile mode only). */
+  tool: "pen" | "hl" | "er" | "hand";
+  /** "phone" (shown as Mobile): a finger draws. "pencil" (Tablet + pencil): only a pen does. */
+  mode: "phone" | "pencil";
   pen: { c: string; w: number };
   hl: { c: string; o: number };
   er: { w: number };
@@ -52,16 +56,24 @@ const TEXT_SIZES = { min: 12, max: 80, step: 1 };
 
 const SETTINGS_KEY = "presentation-ink";
 export function readInkSettings(): InkSettings {
-  const base: InkSettings = { tool: "pen", pen: { c: PEN_COLOURS[0]![0], w: 3 }, hl: { c: HL_COLOURS[0]![0], o: 0.4 }, er: { w: 24 }, tx: { c: PEN_COLOURS[0]![0], s: 28 } };
+  // Mobile on a phone-sized screen at first, Tablet + pencil on anything bigger.
+  const wide = typeof window !== "undefined" && window.matchMedia("(min-width: 640px)").matches;
+  const base: InkSettings = { tool: "pen", mode: wide ? "pencil" : "phone", pen: { c: PEN_COLOURS[0]![0], w: 3 }, hl: { c: HL_COLOURS[0]![0], o: 0.4 }, er: { w: 24 }, tx: { c: PEN_COLOURS[0]![0], s: 28 } };
   try {
     const saved = JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? "null") as Partial<InkSettings> | null;
-    return saved
-      ? { tool: saved.tool ?? base.tool, pen: { ...base.pen, ...saved.pen }, hl: { ...base.hl, ...saved.hl }, er: { ...base.er, ...saved.er }, tx: { ...base.tx, ...saved.tx } }
-      : base;
+    if (!saved) return base;
+    const mode = saved.mode === "phone" || saved.mode === "pencil" ? saved.mode : base.mode;
+    const tool = saved.tool && ["pen", "hl", "er", "hand"].includes(saved.tool) && !(saved.tool === "hand" && mode === "pencil") ? saved.tool : base.tool;
+    return { tool, mode, pen: { ...base.pen, ...saved.pen }, hl: { ...base.hl, ...saved.hl }, er: { ...base.er, ...saved.er }, tx: { ...base.tx, ...saved.tx } };
   } catch {
     return base;
   }
 }
+
+/** Mobile mode with a drawing tool: a finger draws (and one finger no longer scrolls). */
+const fingerDraws = (s: InkSettings) => s.mode === "phone" && s.tool !== "hand";
+/** Whether this kind of pointer draws: Tablet + pencil, only a pen; Mobile, anything, unless the hand's chosen. */
+const draws = (s: InkSettings, pointerType: string) => s.tool !== "hand" && (s.mode === "phone" || pointerType === "pen");
 export function writeInkSettings(s: InkSettings) {
   try {
     localStorage.setItem(SETTINGS_KEY, JSON.stringify(s));
@@ -139,6 +151,7 @@ function boundsOf(pts: number[][], k: number) {
 
 /** A stroke being drawn with the current settings. */
 function newStroke(s: InkSettings): Stroke {
+  // (Never the hand: it doesn't draw.)
   if (s.tool === "pen") return { t: "pen", c: s.pen.c, w: s.pen.w / UNIT, p: [] };
   if (s.tool === "hl") return { t: "hl", c: s.hl.c, w: HL_SIZE / UNIT, o: s.hl.o, p: [] };
   return { t: "er", w: s.er.w / UNIT, p: [] };
@@ -194,7 +207,7 @@ function InkLayerInner({ id, marks, settings, active, zoom = 1, selected, onStro
   // Only pages near the screen get a canvas: one for every page would run iPads out of memory.
   const [near, setNear] = useState(false);
   const [size, setSize] = useState({ w: 0, h: 0 });
-  const live = useRef<{ id: number; stroke: Stroke } | null>(null);
+  const live = useRef<{ id: number; type: string; stroke: Stroke } | null>(null);
   /** What the first canvas shows now, so a stroke just added there isn't drawn all over again. */
   const painted = useRef<Stroke[] | null>(null);
   const frame = useRef(0);
@@ -240,8 +253,10 @@ function InkLayerInner({ id, marks, settings, active, zoom = 1, selected, onStro
     painted.current = strokes;
   }, [strokes]);
 
-  // Only a pen draws; a finger scrolls. A pen's touch events are stopped here, so the page
-  // neither scrolls nor pinch-zooms under it.
+  // Tablet + pencil: only a pen draws; a finger scrolls. A pen's touch events are stopped here, so the
+  // page neither scrolls nor pinch-zooms under it. Mobile: one finger draws (its touches stopped here
+  // too, so it doesn't scroll, flip a page or count towards a double tap); a second finger lets the
+  // stroke go and the two pinch or two-finger-tap as usual. The hand: nothing draws.
   useEffect(() => {
     const el = box.current;
     if (!el || !shown || !active) return;
@@ -288,12 +303,22 @@ function InkLayerInner({ id, marks, settings, active, zoom = 1, selected, onStro
 
     const down = (e: PointerEvent) => {
       lastPointer = e.pointerType;
-      if (e.pointerType !== "pen" || e.button > 0 || live.current) return;
+      const l = live.current;
+      // A second finger while a finger's drawing: a pinch (or a two-finger tap), so that stroke goes.
+      if (l && l.type === "touch" && e.pointerType === "touch") {
+        live.current = null;
+        ahead = [];
+        cancelAnimationFrame(frame.current);
+        frame.current = 0;
+        drawLive(); // clears the live canvas
+        return;
+      }
+      if (!draws(latest.current.settings, e.pointerType) || e.button > 0 || l) return;
       e.preventDefault();
       el.setPointerCapture(e.pointerId);
       const stroke = newStroke(latest.current.settings);
       point(e, el.getBoundingClientRect(), stroke.p);
-      live.current = { id: e.pointerId, stroke };
+      live.current = { id: e.pointerId, type: e.pointerType, stroke };
       ahead = [];
       redraw();
     };
@@ -326,7 +351,20 @@ function InkLayerInner({ id, marks, settings, active, zoom = 1, selected, onStro
       }
       latest.current.onStroke(l.stroke);
     };
+    /** Mobile: more than one finger has been down since they were all last up (a pinch or a two-finger tap). */
+    let multi = false;
     const touch = (e: TouchEvent) => {
+      const s = latest.current.settings;
+      if (s.tool === "hand") return;
+      if (fingerDraws(s)) {
+        if (e.type === "touchstart" && e.touches.length > 1) multi = true;
+        const both = multi;
+        if (!e.touches.length) multi = false;
+        if (both) return;
+        if (e.cancelable) e.preventDefault();
+        e.stopPropagation();
+        return;
+      }
       // iPadOS says which touches are a Pencil; elsewhere the pointer event just before says so.
       const kinds = Array.from(e.changedTouches).map((t) => (t as Touch & { touchType?: string }).touchType);
       if (kinds.includes("direct") || !(kinds.includes("stylus") || lastPointer === "pen")) return;
@@ -340,7 +378,10 @@ function InkLayerInner({ id, marks, settings, active, zoom = 1, selected, onStro
     el.addEventListener("touchstart", touch, { passive: false });
     el.addEventListener("touchmove", touch, { passive: false });
     el.addEventListener("touchend", touch, { passive: false });
+    const touchCancel = () => (multi = false);
+    el.addEventListener("touchcancel", touchCancel);
     return () => {
+      el.removeEventListener("touchcancel", touchCancel);
       cancelAnimationFrame(frame.current);
       frame.current = 0;
       live.current = null;
@@ -360,7 +401,7 @@ function InkLayerInner({ id, marks, settings, active, zoom = 1, selected, onStro
         ref={box}
         aria-hidden
         data-ink-layer={id}
-        style={{ touchAction: active ? "pan-x pan-y" : undefined }}
+        style={{ touchAction: active ? (fingerDraws(settings) ? "none" : "pan-x pan-y") : undefined }}
         className={`absolute inset-0 select-none [-webkit-touch-callout:none] ${active ? "" : "pointer-events-none"}`}
       >
         {shown && pxW > 0 && (
@@ -571,10 +612,37 @@ function TextBoxView({ box, active, selected, events }: { box: TextBox; active: 
 
 const icon = { width: 20, height: 20, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 2, strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": true } as const;
 
+/** The two drawing modes, as the mode button's menu lists them. */
+const MODES: { mode: InkSettings["mode"]; label: string; note: string; svg: React.ReactNode }[] = [
+  {
+    mode: "phone",
+    label: "Mobile",
+    note: "Draw with your finger. The hand moves the page.",
+    svg: (
+      <svg {...icon}>
+        <rect x="6" y="2" width="12" height="20" rx="2.5" />
+        <path d="M11 18h2" />
+      </svg>
+    ),
+  },
+  {
+    mode: "pencil",
+    label: "Tablet + pencil",
+    note: "Only a pen or Apple Pencil draws. Fingers move the page.",
+    svg: (
+      <svg {...icon}>
+        <rect x="2" y="3" width="13" height="18" rx="2" />
+        <path d="M18 4h3v13l-1.5 3-1.5-3Z" />
+      </svg>
+    ),
+  },
+];
+
 /**
- * A floating column of tools at the left of the songsheets, like Procreate's: pen, highlighter and
- * eraser (tap the chosen one again for its size, colour or opacity), and undo and redo. `status`: how
- * the autosave is going.
+ * A floating column of tools at the left of the songsheets, like Procreate's: the drawing mode (Mobile or
+ * Tablet + pencil) above a line, then pen, highlighter and eraser (tap the chosen one again for its size,
+ * colour or opacity), the text box, the hand (Mobile only: moving the page without drawing), and undo
+ * and redo. `status`: how the autosave is going.
  */
 export function ToolIsland({
   settings,
@@ -602,7 +670,8 @@ export function ToolIsland({
   status: "saved" | "saving" | "failed";
   phone: boolean;
 }) {
-  const [open, setOpen] = useState<InkSettings["tool"] | null>(null);
+  /** The options (or the mode menu) open to the right of the island. */
+  const [open, setOpen] = useState<InkSettings["tool"] | "mode" | null>(null);
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!open) return;
@@ -623,10 +692,17 @@ export function ToolIsland({
   }, [open]);
 
   const pick = (tool: InkSettings["tool"]) => {
-    if (settings.tool === tool) return setOpen(open === tool ? null : tool);
+    // (The hand has no options.)
+    if (settings.tool === tool && tool !== "hand") return setOpen(open === tool ? null : tool);
     onSettings({ ...settings, tool });
     setOpen(null);
   };
+  const setMode = (mode: InkSettings["mode"]) => {
+    // Tablet + pencil has no hand: back to the pen.
+    onSettings({ ...settings, mode, tool: mode === "pencil" && settings.tool === "hand" ? "pen" : settings.tool });
+    setOpen(null);
+  };
+  const mode = MODES.find((m) => m.mode === settings.mode) ?? MODES[0]!;
   const button = "flex size-10 items-center justify-center rounded-xl transition-colors disabled:opacity-30";
   const tools: { tool: InkSettings["tool"]; label: string; svg: React.ReactNode }[] = [
     {
@@ -666,6 +742,19 @@ export function ToolIsland({
       className={`absolute left-3 z-40 flex flex-col items-start gap-2 ${phone ? "top-3" : "top-1/2 -translate-y-1/2"}`}
     >
       <div role="toolbar" aria-label="Annotation tools" aria-orientation="vertical" className="relative flex flex-col items-center gap-1 rounded-2xl border border-border bg-surface/95 p-1.5 shadow-lg backdrop-blur">
+        {/* The drawing mode, with a line between it and the tools. */}
+        <button
+          type="button"
+          aria-haspopup="true"
+          aria-expanded={open === "mode"}
+          aria-label={`Drawing mode: ${mode.label}`}
+          title={`Drawing mode: ${mode.label}`}
+          onClick={() => setOpen(open === "mode" ? null : "mode")}
+          className={`${button} ${open === "mode" ? "bg-background text-foreground" : "text-muted hover:bg-background hover:text-foreground"}`}
+        >
+          {mode.svg}
+        </button>
+        <div aria-hidden className="my-0.5 h-px w-6 bg-border" />
         {tools.map((t) => {
           const on = settings.tool === t.tool;
           return (
@@ -708,6 +797,24 @@ export function ToolIsland({
             <path d="M8 8h8M12 8v9" />
           </svg>
         </button>
+        {/* Mobile: the hand, to move around the page with a finger until a drawing tool is picked again. */}
+        {settings.mode === "phone" && (
+          <button
+            type="button"
+            aria-pressed={settings.tool === "hand"}
+            aria-label="Move the page"
+            title="Move the page (nothing draws)"
+            onClick={() => pick("hand")}
+            className={`${button} ${settings.tool === "hand" ? "bg-accent text-accent-foreground" : "text-muted hover:bg-background hover:text-foreground"}`}
+          >
+            <svg {...icon}>
+              <path d="M18 11V6a2 2 0 0 0-4 0" />
+              <path d="M14 10V4a2 2 0 0 0-4 0v2" />
+              <path d="M10 10.5V6a2 2 0 0 0-4 0v8" />
+              <path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15" />
+            </svg>
+          </button>
+        )}
         <div aria-hidden className="my-0.5 h-px w-6 bg-border" />
         <button type="button" aria-label="Undo" title="Undo" disabled={!canUndo} onClick={onUndo} className={`${button} text-muted enabled:hover:bg-background enabled:hover:text-foreground`}>
           <svg {...icon}>
@@ -722,7 +829,30 @@ export function ToolIsland({
           </svg>
         </button>
 
-        {text ? <TextOptions box={text} onStyle={onTextStyle} /> : open && <Options settings={settings} onSettings={onSettings} />}
+        {open === "mode" ? (
+          <div role="radiogroup" aria-label="Drawing mode" className="absolute left-full top-0 ml-2 w-64 space-y-1 rounded-2xl border border-border bg-surface p-1.5 shadow-lg">
+            {MODES.map((m) => (
+              <button
+                key={m.mode}
+                type="button"
+                role="radio"
+                aria-checked={m.mode === settings.mode}
+                onClick={() => setMode(m.mode)}
+                className={`flex w-full items-start gap-3 rounded-xl px-2.5 py-2 text-left transition-colors ${m.mode === settings.mode ? "bg-accent/10 text-foreground" : "text-muted hover:bg-background hover:text-foreground"}`}
+              >
+                <span className={`mt-0.5 shrink-0 ${m.mode === settings.mode ? "text-accent" : ""}`}>{m.svg}</span>
+                <span>
+                  <span className="block text-sm font-medium text-foreground">{m.label}</span>
+                  <span className="block text-xs text-muted">{m.note}</span>
+                </span>
+              </button>
+            ))}
+          </div>
+        ) : text ? (
+          <TextOptions box={text} onStyle={onTextStyle} />
+        ) : (
+          open && open !== "hand" && <Options settings={settings} onSettings={onSettings} />
+        )}
       </div>
       {status !== "saved" && (
         <p role="status" className={`rounded-lg border border-border bg-surface/95 px-2 py-1 text-[11px] shadow-sm ${status === "failed" ? "text-danger" : "text-muted"}`}>

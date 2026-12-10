@@ -440,8 +440,9 @@ button switches to Own if Standard is showing (switching to Standard stops writi
 stroke and straight away on closing) and hides the sequence button (and the other way round while editing sequences). The
 sequence sheet / column stays. A tool island floats 12px from the left of the songsheets (phone style: 12px under the bar;
 desktop style: centred up and down): a rounded-2xl column (surface at 95%, border, shadow-lg, 6px padding) of 40px
-buttons: Pen, Highlighter, Eraser (the chosen one orange; pen and highlighter show their colour in a dot at the bottom
-right), Text box (a T in a box), a line, Undo, Redo. Tapping the chosen tool again opens its
+buttons: the drawing mode (a phone or a tablet-and-pencil icon; it opens a 256px menu to the island's right with
+**Mobile** and **Tablet + pencil**, each with a line on what it does; since 10 Dec 2026), a line, Pen, Highlighter, Eraser (the chosen one orange; pen and highlighter show their colour in a dot at the bottom
+right), Text box (a T in a box), the hand (Mobile only; orange when chosen), a line, Undo, Redo. Tapping the chosen tool again opens its
 224px options box to the island's right: a preview dot, then Pen: Thickness slider and 6 colours; Highlighter: Opacity
 slider (10–80%) and 5 colours; Eraser: Thickness slider. **Text boxes:** Text box puts an empty box ("Type here") on the
 page at the reading line, chosen and ready to type in; the chosen one has an orange outline on 60% white and shows its
@@ -452,7 +453,9 @@ arrow at the bottom is dragged to set its width (from 6% of the page to its righ
 then the box fits its text). Tapping elsewhere or Esc puts it down, and one left empty goes. Boxes are
 kept as their own objects (not drawn into the ink, untouched by the eraser), sized and placed as fractions of the page's
 width, so they stay movable and editable every time. Outside annotating they're just the text, in the body font. "Saving…" / "Not saved, retrying" shows in a small box under the
-island. Only a pen (Apple Pencil, S Pen, Surface Pen) draws; a mouse or a finger never does: it scrolls and pinches, and a
+island. **Tablet + pencil**: only a pen (Apple Pencil, S Pen, Surface Pen) draws or erases; a mouse or a finger never does: it scrolls and pinches.
+**Mobile**: with Pen, Highlighter or Eraser chosen, a finger (or pen, or mouse) draws and one finger doesn't scroll (a second finger lets the stroke go, so two still pinch); with the hand chosen nothing draws and a finger moves around the page, until a drawing tool is picked again.
+Mobile at first on screens under 640px wide, Tablet + pencil on bigger ones. In both, a
 quick two-finger tap on the songsheets undoes the last stroke (the browser remembers the tools). Each person's notes are their own, per session and
 songsheet; a songsheet whose song or file changes starts clean, the others keep theirs (a new key or customised version keeps them, since 8 Dec 2026).
 **Editing (since 5 Dec 2026):** the pencil takes the session's editing
