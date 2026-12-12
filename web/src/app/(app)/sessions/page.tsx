@@ -16,7 +16,7 @@ import { NewSessionButton } from "@/components/sessions/new-session-button";
 import { SessionCardMenu } from "@/components/sessions/session-card-menu";
 import { StartSessionButton } from "@/components/sessions/start-session-button";
 
-export const metadata: Metadata = { title: "Sessions · Brighton Worship" };
+export const metadata: Metadata = { title: "Setlists · Brighton Worship" };
 
 /** A small status pill in a card's top right corner: 14px tall. */
 function Pill({ className, children }: { className: string; children: ReactNode }) {
@@ -271,7 +271,7 @@ async function SessionsView({ searchParams }: { searchParams: Promise<View> }) {
       {/* Phones: the title is centred in a 56px row at the top, where the landing page has the team's name. */}
       <div className="relative max-sm:-mt-6 max-sm:h-14 flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
-          <h1 className="font-display text-xl font-semibold sm:text-2xl max-sm:pointer-events-none max-sm:absolute max-sm:inset-x-0 max-sm:text-center">Sessions</h1>
+          <h1 className="font-display text-xl font-semibold sm:text-2xl max-sm:pointer-events-none max-sm:absolute max-sm:inset-x-0 max-sm:text-center">Setlists</h1>
           <NewSessionButton />
         </div>
         <div className="flex items-center gap-2">

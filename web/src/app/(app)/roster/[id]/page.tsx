@@ -40,7 +40,7 @@ async function RosterDetail({ params }: { params: Promise<{ id: string }> }) {
   return (
     <div className="space-y-6">
       <Link href="/roster" className="text-sm text-muted hover:text-foreground">
-        ← Roster
+        ← Sessions
       </Link>
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>

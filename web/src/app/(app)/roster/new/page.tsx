@@ -51,7 +51,7 @@ async function Rosters() {
       {/* "Past rosters" is level with the back link, at the right. */}
       <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-2">
         <Link href="/roster" className="justify-self-start text-sm leading-6 text-muted hover:text-foreground">
-          ← Roster
+          ← Sessions
         </Link>
         <h1 className="col-start-1 row-start-2 font-display text-4xl font-semibold">Rosters</h1>
         <Link

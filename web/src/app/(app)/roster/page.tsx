@@ -69,7 +69,7 @@ async function RootRosters({ group }: { group?: TeamGroup }) {
   );
 }
 
-export const metadata: Metadata = { title: "Roster · Brighton Worship" };
+export const metadata: Metadata = { title: "Sessions · Brighton Worship" };
 
 /** Requests / Actionables, from 640px. On phones it is its own page (/roster/requests), opened by RequestsButton. */
 function Panel({ title, id, children }: { title: string; id?: string; children: React.ReactNode }) {

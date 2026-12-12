@@ -405,7 +405,7 @@ export function SavePrompt({ busy, onSave, onDiscard, onKeep }: { busy: boolean;
 }
 
 /**
- * Leaving the page (e.g. "← Sessions") while still in edit mode: a reminder to save first. They can
+ * Leaving the page (e.g. "← Setlists") while still in edit mode: a reminder to save first. They can
  * stay, save (or just stop editing) and go, or leave anyway: the edits are thrown away and the
  * session is unlocked.
  */
@@ -712,7 +712,7 @@ export function Workbench({
     };
   }, [editing, initial.id, stopEditing]);
 
-  // Following a link elsewhere in the app (e.g. "← Sessions") while editing: remind them to save first.
+  // Following a link elsewhere in the app (e.g. "← Setlists") while editing: remind them to save first.
   useEffect(() => {
     if (!editing) return;
     const onClick = (e: MouseEvent) => {
@@ -1167,12 +1167,12 @@ export function Workbench({
       {/* position:relative + left (not a transform), so fixed overlays inside still cover the window. */}
       <div ref={planRef} className="relative min-w-0 space-y-4" style={shift ? { left: shift } : undefined}>
         {/* Hidden while editing (× leaves editing); back once editing stops. */}
-        {/* Viewing: "← Sessions" with Show changes / Edit / Publish at the right of the same row (no
+        {/* Viewing: "← Setlists" with Show changes / Edit / Publish at the right of the same row (no
             toolbar). Hidden while editing (× leaves editing), when the buttons are the toolbar below. */}
         {!editing && (
           <div className="flex min-h-9 items-center justify-between gap-2">
             <Link href={projection ? "/projection" : "/sessions"} className="block w-fit text-sm text-muted hover:text-foreground">
-              {projection ? "← Projection" : "← Sessions"}
+              {projection ? "← Projection" : "← Setlists"}
             </Link>
             <div className="flex items-center gap-2">
                 {canEdit && (
@@ -1269,7 +1269,7 @@ export function Workbench({
               </div>
             </div>
           </div>
-          {/* Editing only (viewing, the buttons sit beside "← Sessions"): a row under the title, × / save /
+          {/* Editing only (viewing, the buttons sit beside "← Setlists"): a row under the title, × / save /
               show changes on the left, the eye and + on the right.
               On phones a toolbar at the top of the screen above the title: the screen's full width (out
               past the page's 16px gutter), a hairline under it, on the slightly darker --background. */}

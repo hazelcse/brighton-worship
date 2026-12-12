@@ -57,7 +57,7 @@ async function TeamView({ params }: { params: Promise<{ slug: string }> }) {
             </p>
           </div>
           {isOpen ? (
-            <p className="text-sm text-muted">Roster, Sessions and Schedule show this team.</p>
+            <p className="text-sm text-muted">Sessions, Setlists and Schedule show this team.</p>
           ) : (
             <form action={openTeam.bind(null, team.slug as string)}>
               <button type="submit" className="rounded-lg border border-border px-3 py-1.5 text-sm hover:border-accent/50">

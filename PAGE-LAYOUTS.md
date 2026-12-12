@@ -26,7 +26,7 @@ Sizes: Tailwind units are 4px (`p-4` = 16px). `max-w-md` 448px, `xl` 576, `2xl` 
 - **Phones: top and bottom bars** (below md, since 1 Dec 2026; `web/src/components/bottom-nav.tsx`).
   No dark nav bar or sidebar. **On the landing page only** (`/home`, `/media`, `/serving`), a light
   top bar (`sticky top-0`, 56px, the page's colour): a **+** button at the left (opens
-  New absence / New swap / New takeover, as on the Roster page, dropping down from the left edge; only
+  New absence / New swap / New takeover, as on the Sessions page (`/roster`), dropping down from the left edge; only
   New absence without roster access; no + for root and observers, who are on no roster), the team's name ("Brighton Worship" / "Brighton Media", 14px medium, black)
   centred, and the inbox at the right. Other pages have no top bar. On every page a **black**
   bottom bar (`bg-ink`, `fixed bottom-0`, 56px plus the safe area), five even slots, each an icon
@@ -203,9 +203,9 @@ dashed "not on any upcoming sessions" box, then broadcasts and notices.
   updates" (opens the inbox). A band change shows on one visit only: it's marked seen when shown and stays until
   they leave the page (`profiles.home_band_seen_at`, `web/src/components/home-notices.tsx`).
 
-### Roster
+### Sessions (`/roster`, formerly Roster)
 
-**`/roster` as root** (Schedule → Roster): not the landing below. Title "Rosters" with the quarter
+**`/roster` as root** (Schedule → Sessions): not the landing below. Title "Rosters" with the quarter
 under it, then one button per team (grid, 1 → 2 per row from 640px): a dark button (team name over
 the date range, →) for a team with a roster published this quarter, opening it (`/roster/current`);
 otherwise a dashed card ("No roster published this quarter") that isn't a link. Every button
@@ -235,7 +235,7 @@ someone asking you to cover, a band leader / talkback handover offered to you, o
 away for that needs sorting) the envelope shakes left, right, left every 2s, since 2 Dec 2026; still
 for reduced motion; and a small orange dot at its top right shows how many, 99+ past 99, since 8 Dec 2026) at the bottom right above the bottom bar opens
 **`/roster/requests`**, the same board on its own page: a short 32px top bar (pulled 12px up into
-the page padding) with a ← arrow (to the Roster page) and "Requests" (leads: "Actionables"), the bottom bar still below; the board in no card,
+the page padding) with a ← arrow (to the Sessions page, `/roster`) and "Requests" (leads: "Actionables"), the bottom bar still below; the board in no card,
 edge to edge with a line above and below. "Asked to cover" rows stay one line with the → at the
 right (the text wraps in its column; phones show just "→", from 640px "View →"; since 2 Dec 2026).
 **Your requests** (since 2 Dec 2026): one block per session, by date, headed with every part
@@ -357,7 +357,7 @@ it says only what applies (Youth: just "Weighted load = sessions × session weig
 weights panel's "Split EM/CM" row is likewise left out. Body: roster table; from **1280px** a 256px side column (warnings,
 result, rules, weights) sits to its right, otherwise it drops below the table.
 
-### Sessions
+### Setlists (`/sessions`, formerly Sessions)
 
 **`/sessions` as root** (nav: **Services** › Services, Tracking): not the page below. Title
 "Services" + subtitle, then every worship team's services on published rosters over the next 28

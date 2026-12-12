@@ -11,23 +11,23 @@ const NAV_ITEMS: readonly NavItem[] = [
     href: "/roster",
     label: "Schedule",
     children: [
-      { href: "/roster", label: "Roster" },
+      { href: "/roster", label: "Sessions" },
       { href: "/roster/absences", label: "Absences" },
     ],
   },
   { href: "/team", label: "Team" },
-  { href: "/sessions", label: "Sessions" },
+  { href: "/sessions", label: "Setlists" },
   { href: "/songs", label: "Songs" },
 ];
 
 /**
- * The lead also gets Services (the team's services) and Tracking (past sessions) under Sessions. Root (on no team) gets no Songs, and
+ * The lead also gets Services (the team's services) and Tracking (past sessions) under Setlists. Root (on no team) gets no Songs, and
  * Team lists every team instead of one team's members.
  */
 export function navItemsFor(isLead: boolean, isRoot: boolean, isObserver = false, seesAbsences = false, media?: NavMedia): readonly NavItem[] {
-  // A media team: Schedule (Roster, Absences) and Team, if their team uses them, Services (the
+  // A media team: Schedule (Sessions, Absences) and Team, if their team uses them, Services (the
   // services they serve at, with the band and session) and Projection (the worship team's published
-  // plans); no Sessions or Songs. The lead's Services is a dropdown holding Projection.
+  // plans); no Setlists or Songs. The lead's Services is a dropdown holding Projection.
   if (media) {
     const teamPages = media.teamPages ? NAV_ITEMS.filter((item) => item.href === "/roster" || item.href === "/team") : [];
     if (!isLead) return [...teamPages, { href: "/services", label: "Services" }, { href: "/projection", label: "Projection" }];
@@ -44,7 +44,7 @@ export function navItemsFor(isLead: boolean, isRoot: boolean, isObserver = false
       },
     ];
   }
-  // An observer: no Songs, and Services (its group's sessions, bands and media crews) for Sessions.
+  // An observer: no Songs, and Services (its group's sessions, bands and media crews) for Setlists.
   // One that can't see absences gets "Calendar" for Absences (its page shows only the services).
   if (isObserver)
     return NAV_ITEMS.filter((item) => item.href !== "/songs").map((item) =>
@@ -60,7 +60,7 @@ export function navItemsFor(isLead: boolean, isRoot: boolean, isObserver = false
     ? NAV_ITEMS.filter((item) => item.href !== "/songs").map((item) => (item.href === "/team" ? { href: "/teams", label: "Team" } : item))
     : NAV_ITEMS;
   // Root sees services (every team's: session, band, media crew), not one team's sessions.
-  const sessionsLabel = isRoot ? "Services" : "Sessions";
+  const sessionsLabel = isRoot ? "Services" : "Setlists";
   return items.map((item) =>
     item.href === "/sessions"
       ? {

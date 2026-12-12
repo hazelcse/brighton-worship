@@ -1,5 +1,10 @@
 # Brighton Worship
 
+- **Page names (owner's wording):** a band's songs and their sequences for a service are
+  **"Setlists"**: the `/sessions` page is called Setlists. The `/roster` page (Schedule → …) is
+  called **"Sessions"**. Use these names in UI text, docs and when talking to the owner; the URLs,
+  folders, tables and code identifiers (`sessions`, `roster`) keep their old names.
+
 - Fonts are the owner's choice: read [FONTS.md](FONTS.md) before touching any font, font weight
   or `font-*` class. Don't change them as a side effect; if a change needs one, ask first or say
   so plainly in your summary.

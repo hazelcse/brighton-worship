@@ -43,7 +43,7 @@ async function CurrentRoster({ searchParams }: { searchParams: Search }) {
       {/* The whole window wide (still with the page's side padding), at the owner's request. */}
       <WidePage full />
       <Link href="/roster" className="text-sm text-muted hover:text-foreground">
-        ← Roster
+        ← Sessions
       </Link>
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>

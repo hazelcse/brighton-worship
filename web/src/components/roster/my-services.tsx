@@ -215,7 +215,7 @@ const WIDTH =
 export function MyServices({ services }: { services: MyService[] }) {
   return (
     <section aria-label="Your Services" className="flex flex-[1_1_0px] flex-col gap-3">
-      {/* Phones: the heading sits in the Roster page's frozen top instead. */}
+      {/* Phones: the heading sits in the Sessions page (/roster)'s frozen top instead. */}
       <h2 className="hidden text-lg font-semibold sm:block">Your Services</h2>
       {services.length === 0 ? (
         <WindLeaf label="No confirmed services coming up." className="flex-1 py-6" />

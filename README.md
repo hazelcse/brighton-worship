@@ -475,7 +475,7 @@ Running it, rebuilding it after code changes and importing songsheets are covere
 | `POST /drive/sync`, `GET /drive/status` | Run a Drive sync, or report its settings and last run |
 | `GET /drive/songs/{id}/duplicates`, `GET /drive/songs/{id}/files/{file}/pdf`, `POST /drive/songs/{id}/keep` | Find duplicate Drive files for a song, preview one, and keep one (the others go to the Drive bin) |
 
-## Roster
+## Roster (the Sessions page, `/roster`)
 
 **Roster page**: this quarter's published roster, Updates (top) and Requests (bottom). Admins
 (`roster.edit`) get **View past rosters** and **+ New roster**.
@@ -688,7 +688,7 @@ to everyone on the team. It shows at the top of each member's home page until th
 sees who has and hasn't acknowledged under **Actionables** on the Roster page. The sender doesn't
 receive their own broadcast. Developers don't receive broadcasts unless they're acting as someone.
 
-### Requests board (Roster page)
+### Requests board (Sessions page, `/roster`)
 
 Called **Requests** for members and **Actionables** for the lead. It lists only what's waiting on
 the viewer:

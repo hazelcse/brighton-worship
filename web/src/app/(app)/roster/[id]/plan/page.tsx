@@ -48,7 +48,7 @@ async function PlanView({ params }: { params: Promise<{ id: string }> }) {
     <div className="space-y-10">
       <div className="space-y-2">
         <Link href="/roster" className="text-sm text-muted hover:text-foreground">
-          ← Roster
+          ← Sessions
         </Link>
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>

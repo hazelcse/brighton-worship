@@ -383,7 +383,7 @@ export function Presentation({ planId, name, onClose }: { planId: string; name: 
               title={own ? "Switch to the standard songsheets (unwritten on)" : "Switch to your own songsheets"}
               className="-mr-1 flex h-9 shrink-0 items-center gap-1.5 text-xs font-medium"
             >
-              {/* Both words show; the one in view is orange, the other muted, like the Sessions page's Me / Team. */}
+              {/* Both words show; the one in view is orange, the other muted, like the Setlists page's Me / Team. */}
               <span className={own ? "text-muted" : "text-accent"}>Standard</span>
               <span aria-hidden className="text-muted">
                 /

@@ -27,7 +27,7 @@ async function PastRosters() {
     <div className="space-y-6">
       <div className="space-y-2">
         <Link href="/roster" className="text-sm text-muted hover:text-foreground">
-          ← Roster
+          ← Sessions
         </Link>
         <h1 className="font-display text-4xl font-semibold">Past rosters</h1>
         <p className="text-sm text-muted">
