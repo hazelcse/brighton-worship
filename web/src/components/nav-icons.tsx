@@ -20,7 +20,8 @@ const CALENDAR = ["M4 7a2 2 0 0 1 2 -2h12a2 2 0 0 1 2 2v12a2 2 0 0 1 -2 2h-12a2 
 
 const PATHS: Record<string, string[]> = {
   Home: ["M5 12l-2 0l9 -9l9 9l-2 0", "M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2 -2v-7", "M9 21v-6a2 2 0 0 1 2 -2h2a2 2 0 0 1 2 2v6"],
-  Roster: [...CALENDAR, "M8 14v4", "M12 14v4", "M16 14v4"],
+  // The Sessions page (/roster): a calendar.
+  Sessions: [...CALENDAR, "M8 14v4", "M12 14v4", "M16 14v4"],
   Absences: [
     "M9 5h9a2 2 0 0 1 2 2v9m-.184 3.839a2 2 0 0 1 -1.816 1.161h-12a2 2 0 0 1 -2 -2v-12a2 2 0 0 1 1.158 -1.815",
     "M16 3v4",
@@ -35,7 +36,8 @@ const PATHS: Record<string, string[]> = {
     "M16 3.13a4 4 0 0 1 0 7.75",
     "M21 21v-2a4 4 0 0 0 -3 -3.85",
   ],
-  Sessions: ["M14 17m-3 0a3 3 0 1 0 6 0a3 3 0 1 0 -6 0", "M17 17v-13h4", "M13 5h-10", "M3 9l10 0", "M9 13h-6"],
+  // The Setlists page (/sessions): a music list.
+  Setlists: ["M14 17m-3 0a3 3 0 1 0 6 0a3 3 0 1 0 -6 0", "M17 17v-13h4", "M13 5h-10", "M3 9l10 0", "M9 13h-6"],
   Tracking: [
     "M3 13a1 1 0 0 1 1 -1h4a1 1 0 0 1 1 1v6a1 1 0 0 1 -1 1h-4a1 1 0 0 1 -1 -1z",
     "M15 9a1 1 0 0 1 1 -1h4a1 1 0 0 1 1 1v10a1 1 0 0 1 -1 1h-4a1 1 0 0 1 -1 -1z",
@@ -60,7 +62,7 @@ function PrayingHands({ size = 24, className }: IconProps) {
   );
 }
 
-/** A page's icon, by its nav label (Root's and observers' Sessions is called Services, and gets the hands). */
+/** A page's icon, by its nav label (Root's and observers' Setlists is called Services, and gets the hands). */
 export function NavIcon({ label, size, className }: IconProps & { label: string }) {
   if (label === "Services") return <PrayingHands size={size} className={className} />;
   const d = PATHS[label];

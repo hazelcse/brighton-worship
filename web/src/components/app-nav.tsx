@@ -200,6 +200,9 @@ export function AppNav({ user: given }: { user: NavUser }) {
   const [devOpen, setDevOpen] = useState(false);
   const [populateOpen, setPopulateOpen] = useState(false);
   const devRef = useRef<HTMLLIElement>(null);
+  // Touch screens (tablets) have no hover: tapping a dropdown's name (e.g. Schedule) opens its
+  // dropdown instead of following the link. This is the href of the open one.
+  const [tapOpen, setTapOpen] = useState<string | null>(null);
   const [lastPath, setLastPath] = useState(pathname);
   const menuRef = useRef<HTMLDivElement>(null);
 
@@ -208,7 +211,14 @@ export function AppNav({ user: given }: { user: NavUser }) {
     setLastPath(pathname);
     setMenuOpen(false);
     setDevOpen(false);
+    setTapOpen(null);
   }
+
+  // After a dropdown's link opens its page, let go of its focus so the dropdown closes (focus-within).
+  useEffect(() => {
+    const el = document.activeElement as HTMLElement | null;
+    if (el?.closest?.("[data-nav-dropdown]")) el.blur();
+  }, [pathname]);
 
   // Escape closes everything; clicking outside closes the account menu.
   useEffect(() => {
@@ -216,11 +226,17 @@ export function AppNav({ user: given }: { user: NavUser }) {
       if (e.key === "Escape") {
         setMenuOpen(false);
         setDevOpen(false);
+        setTapOpen(null);
       }
     };
     const onPointer = (e: PointerEvent) => {
       if (menuRef.current && !menuRef.current.contains(e.target as Node)) setMenuOpen(false);
       if (devRef.current && !devRef.current.contains(e.target as Node)) setDevOpen(false);
+      if (!(e.target as Element).closest?.("[data-nav-dropdown]")) {
+        setTapOpen(null);
+        // The tapped name keeps focus, which would hold its dropdown open (focus-within).
+        if ((document.activeElement as Element | null)?.closest?.("[data-nav-dropdown]")) (document.activeElement as HTMLElement).blur();
+      }
     };
     document.addEventListener("keydown", onKey);
     document.addEventListener("pointerdown", onPointer);
@@ -314,18 +330,34 @@ export function AppNav({ user: given }: { user: NavUser }) {
             {navItems.map((item) =>
               item.children ? (
                 // Opens on hover or keyboard focus; the pt-2 bridge keeps it open while moving down.
-                <li key={item.href} className="group relative">
+                <li key={item.href} data-nav-dropdown className="group relative">
                   <Link
                     href={item.href}
                     aria-haspopup="true"
+                    aria-expanded={tapOpen === item.href ? true : undefined}
+                    onClick={(e) => {
+                      // Touch screens: a tap opens (or closes) the dropdown rather than opening the page.
+                      if (!window.matchMedia("(hover: none)").matches) return;
+                      e.preventDefault();
+                      if (tapOpen === item.href) {
+                        setTapOpen(null);
+                        e.currentTarget.blur();
+                      } else setTapOpen(item.href);
+                    }}
                     aria-current={itemActive(pathname, item) ? "page" : undefined}
                     className="flex items-center gap-1 rounded-md px-3 py-2 text-sm text-ink-foreground/70 transition group-hover:bg-white/10 group-hover:text-ink-foreground aria-[current=page]:bg-white/10 aria-[current=page]:text-ink-foreground"
                   >
                     {item.label}
                     <Badge n={itemBadge(user.badges, item)} />
-                    <ChevronIcon className="opacity-60 transition group-hover:rotate-180" />
+                    <ChevronIcon className={`opacity-60 transition group-hover:rotate-180 ${tapOpen === item.href ? "rotate-180" : ""}`} />
                   </Link>
-                  <div className="invisible absolute left-0 top-full z-40 pt-2 opacity-0 transition group-focus-within:visible group-focus-within:opacity-100 group-hover:visible group-hover:opacity-100">
+                  <div
+                    className={`absolute left-0 top-full z-40 pt-2 transition ${
+                      tapOpen === item.href
+                        ? "visible opacity-100"
+                        : "invisible opacity-0 group-focus-within:visible group-focus-within:opacity-100 group-hover:visible group-hover:opacity-100"
+                    }`}
+                  >
                     <ul className="w-44 overflow-hidden rounded-xl border border-border bg-surface py-1 text-foreground shadow-lg">
                       {item.children.map((c) => (
                         <li key={c.href}>
