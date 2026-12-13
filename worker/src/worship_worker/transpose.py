@@ -465,6 +465,10 @@ def _chord_edits(text: str, lo: int, hi: int, pieces: list[Piece], n: int, key_c
         raw = m.group(0)
         lead = len(raw) - len(raw.lstrip(_STRIP))
         core = raw.strip(_STRIP)
+        # A bracket that is part of the chord ("Bbm(maj13)", "Am11(b5)") stays on it; only an
+        # unmatched one around it ("(Am)") is a mark.
+        while core.count("(") > core.count(")") and raw[lead + len(core):lead + len(core) + 1] == ")":
+            core += ")"
         # "B/ D#" is written with a space after the slash: transpose "B" and keep the "/".
         if core.endswith("/") and len(core) > 1:
             core = core[:-1]

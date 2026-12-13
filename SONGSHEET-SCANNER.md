@@ -90,7 +90,8 @@ and put back unchanged when it's transposed:
 ( ) . , ; : * ~
 ```
 
-So `G/B*` is read as `G/B`, `(Am)` as `Am`, `G~` as `G`. This list is `CHORD_MARKS` in `music.py`,
+So `G/B*` is read as `G/B`, `(Am)` as `Am`, `G~` as `G`. When transposing, a `)` that closes a
+bracket inside the chord is part of it, not a mark: `Am11(b5)` becomes `Em11(b5)`, not left alone. This list is `CHORD_MARKS` in `music.py`,
 and both the scanner and the transposer use it. `!` and `^` are deliberately *not* on it (the
 owner's choice), so `D!` or `C^` is not read as a chord.
 
@@ -604,6 +605,7 @@ Real sheets that broke the scanner or transposer, and are now handled. Most have
 | A note in brackets on a chord line. | `|| Bb/ F  F || (to verse)` | Brackets removed before deciding |
 | Holds and dashes between chords. | `|  A  -  -   E/G#  |`, `| ~ |` | Chart symbols |
 | Chords with a comma. | `Dadd4,9` | Allowed in the chord pattern |
+| A chord with brackets in it lost its `)` to the mark stripping and wasn't transposed (Hark! The Herald Angels Sing). | `Bbm(maj13)`, `Am11(b5)` | The transposer keeps a `)` that closes a `(` inside the chord; `(Am)` is still a mark |
 | Chords inside a note on the chart. | `(Repeat one bar of A to go to Verse)`, `replace “A” with “F#m”`, `(*play this A* if going to Chorus)`, `(skip C/G & bar of C from chorus)` | `inline_chord_spans()` |
 | Sentences that look like they have chords. | `the 2nd bar of Chorus`, `they are “Yes” and the “Amen”`, `Hold on to God` | Only chords after a cue, and quotes made only of chords |
 | A label then chords on one line. | `Band Notes : D E D E`, `Chorus (in A): | A | E |` | Transposed after the colon |

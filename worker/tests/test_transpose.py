@@ -77,6 +77,16 @@ def test_marked_chords_are_transposed():
     assert lines[3].split() == ["|", "E", "|", "D", "|", "A~", "|", "(Bm)", "|"]
 
 
+def test_chords_with_brackets_in_them_are_transposed():
+    # Hark! The Herald Angels Sing: "Bbm(maj13)" and "Am11(b5)" lost their closing bracket to the
+    # mark stripping and were left untransposed.
+    data = make_docx([["SONG"], ["F Major"], ["| Bb/D  C   Bbm(maj13)  - |"], ["| Am11(b5)   Ab13sus | (Am11(b5)) |"]])
+    out, _ = transpose_docx(data, target_key="C")
+    lines = extract(out).all_lines()
+    assert lines[2].split() == ["|", "F/A", "G", "Fm(maj13)", "-", "|"]
+    assert lines[3].split() == ["|", "Em11(b5)", "Eb13sus", "|", "(Em11(b5))", "|"]
+
+
 def test_semitones_option():
     data = make_docx([["SONG"], ["|| C  | F  | G  | C ||"]])
     out, rep = transpose_docx(data, semitones=-2)
