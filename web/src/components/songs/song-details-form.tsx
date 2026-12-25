@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useEffect, useRef, useState } from "react";
+import { useActionState, useEffect, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { saveLinks, updateSongDetails, type SaveState } from "@/app/(app)/songs/actions";
 import { LinkRows, type SongLink } from "@/components/songs/song-links";
@@ -63,17 +63,11 @@ export function SongDetailsForm({
 
   const router = useRouter();
   const pathname = usePathname();
-  const formRef = useRef<HTMLFormElement>(null);
 
   // Saved: back to the view state. (Leaving without saving just drops the edits.)
   useEffect(() => {
     if (state.ok) router.replace(pathname, { scroll: false });
   }, [state, router, pathname]);
-
-  // On phones the Details card sits below the songsheet, so bring it into view when editing starts.
-  useEffect(() => {
-    if (window.matchMedia("(max-width: 1023px)").matches) formRef.current?.closest("section")?.scrollIntoView({ behavior: "smooth", block: "start" });
-  }, []);
 
   const [sections, setSections] = useState<string[]>(song.sections);
   const [sequence, setSequence] = useState<SeqStep[]>(() => songSteps(song.standard_steps, song.standard_sequence));
@@ -94,7 +88,7 @@ export function SongDetailsForm({
   }
 
   return (
-    <form ref={formRef} action={action} className="space-y-6">
+    <form action={action} className="space-y-6">
       {canEditDetails && (
         <>
           <input type="hidden" name="sections" value={JSON.stringify(sections)} />

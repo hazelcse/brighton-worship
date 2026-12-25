@@ -1,6 +1,8 @@
 import io
 import zipfile
 
+from lxml import etree
+
 from worship_worker.scanner import scan_docx
 from worship_worker.docx_text import extract
 from worship_worker.transpose import (
@@ -159,3 +161,98 @@ def test_flat_key_line_and_file_name():
     out, _ = transpose_docx(make_docx([["SONG"], ["Key: Bb - C | 70 BPM"], ["Verse"], ["| Bb | F | Gm | Eb |"]]), semitones=2)
     assert "Key: C - D | 70 BPM" in extract(out).all_lines()
     assert transposed_file_name("歌 (G → A).docx", "G", 2, "A") == "歌 (A → B).docx"
+
+
+def _two_box_docx(details_left: float = 300, details_width: float = 150, details: str = "Original Key: E (Male)") -> bytes:
+    """A chord box (300pt from the page's left, 150pt wide, its line only just fitting) and a second box."""
+    pt = 12700
+
+    def box(left: float, width: float, text: str) -> str:
+        content = f'<w:txbxContent><w:p><w:r><w:t xml:space="preserve">{text}</w:t></w:r></w:p></w:txbxContent>'
+        return (
+            '<w:p><w:r><mc:AlternateContent><mc:Choice Requires="wps"><w:drawing><wp:anchor>'
+            f'<wp:positionH relativeFrom="page"><wp:posOffset>{int(left * pt)}</wp:posOffset></wp:positionH>'
+            f'<wp:extent cx="{int(width * pt)}" cy="900000"/><a:graphic><a:graphicData><wps:wsp><wps:spPr><a:xfrm>'
+            f'<a:ext cx="{int(width * pt)}" cy="900000"/></a:xfrm></wps:spPr><wps:txbx>{content}</wps:txbx><wps:bodyPr/>'
+            "</wps:wsp></a:graphicData></a:graphic></wp:anchor></w:drawing></mc:Choice><mc:Fallback><w:pict>"
+            f'<v:shape style="margin-left:{left}pt;width:{width}pt"><v:textbox>{content}</v:textbox></v:shape>'
+            "</w:pict></mc:Fallback></mc:AlternateContent></w:r></w:p>"
+        )
+
+    from worship_worker.transpose import A, MC, V, W, WP, WPS
+
+    body = "<w:p><w:r><w:t>SONG (E)</w:t></w:r></w:p>" + box(300, 150, "|| E | A | B | E | A | B | E ||") + box(details_left, details_width, details)
+    xml = (
+        f'<w:document xmlns:w="{W}" xmlns:mc="{MC}" xmlns:wp="{WP}" xmlns:a="{A}" xmlns:wps="{WPS}" xmlns:v="{V}">'
+        f"<w:body>{body}</w:body></w:document>"
+    )
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as z:
+        z.writestr("word/document.xml", xml)
+    return buf.getvalue()
+
+
+def _box_places(data: bytes) -> list[tuple[float, float]]:
+    """Each text box's (left, width) in points, checking its older copy says the same."""
+    from worship_worker.transpose import NS
+
+    doc = etree.fromstring(zipfile.ZipFile(io.BytesIO(data)).read("word/document.xml"))
+    out = []
+    for alt in doc.iterfind(".//mc:AlternateContent", NS):
+        left = int(alt.find(".//wp:posOffset", NS).text) / 12700
+        width = int(alt.find(".//wp:extent", NS).get("cx")) / 12700
+        assert int(alt.find(".//a:ext", NS).get("cx")) / 12700 == width
+        style = dict(x.split(":") for x in alt.find(".//v:shape", NS).get("style").split(";"))
+        assert abs(float(style["margin-left"][:-2]) - left) < 0.1
+        assert abs(float(style["width"][:-2]) - width) < 0.1
+        out.append((round(left, 1), round(width, 1)))
+    return out
+
+
+def test_details_box_is_widened_with_the_chord_box():
+    out, report = transpose_docx(_two_box_docx(), target_key="Db")
+    chords, details = _box_places(out)
+    assert report.boxes_widened and chords[1] > 150
+    assert details == chords
+
+
+def test_details_box_a_little_out_of_line_ends_up_matching():
+    out, _ = transpose_docx(_two_box_docx(details_left=296, details_width=148), target_key="Db")
+    chords, details = _box_places(out)
+    assert details == chords
+
+
+def test_a_wider_details_box_is_not_made_narrower():
+    out, _ = transpose_docx(_two_box_docx(details_left=290, details_width=240), target_key="Db")
+    assert _box_places(out)[1] == (290, 240)
+
+
+def test_boxes_elsewhere_or_without_details_stay_as_they_are():
+    out, _ = transpose_docx(_two_box_docx(details_left=40), target_key="Db")
+    assert _box_places(out)[1] == (40, 150)
+    out, _ = transpose_docx(_two_box_docx(details="Sing it twice"), target_key="Db")
+    assert _box_places(out)[1] == (300, 150)
+
+
+def test_key_in_an_all_caps_title_is_drawn_as_typed():
+    from worship_worker.transpose import NS, W as WNS
+
+    def runs(*texts: str) -> list[tuple[str, bool]]:
+        body = "".join(f'<w:r><w:rPr><w:b/><w:caps/><w:sz w:val="28"/></w:rPr><w:t xml:space="preserve">{x}</w:t></w:r>' for x in texts)
+        xml = f'<w:document xmlns:w="{WNS}"><w:body><w:p>{body}</w:p><w:p><w:r><w:t>| D | G | A | D |</w:t></w:r></w:p></w:body></w:document>'
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w") as z:
+            z.writestr("word/document.xml", xml)
+        out, _ = transpose_docx(buf.getvalue(), semitones=1, from_key="D")
+        p = etree.fromstring(zipfile.ZipFile(io.BytesIO(out)).read("word/document.xml")).find(".//w:p", NS)
+        found = []
+        for r in p.iterfind("w:r", NS):
+            tags = [etree.QName(e).localname for e in r.find("w:rPr", NS)]
+            assert tags == sorted(tags, key=["b", "caps", "smallCaps", "sz"].index)
+            text = "".join(r.itertext())
+            if text:
+                found.append((text, r.find("w:rPr/w:caps", NS).get(f"{{{WNS}}}val") != "0"))
+        return found
+
+    assert runs("Way Maker (D) live") == [("Way Maker", True), (" (Eb)", False), (" live", True)]
+    assert runs("Way Maker ", "(", "D", ")") == [("Way Maker", True), (" (Eb)", False)]

@@ -96,21 +96,31 @@ def test_library_copies_from_an_older_transposer_are_remade_in_place(monkeypatch
             "transposed_songsheets": [
                 {"version_id": "v1", "key": "Bb", "path": "transposed/abc/r2/Bb.pdf", "file_name": "old.pdf", "created_at": 1},
                 {"version_id": "v1", "key": "F#", "path": current, "file_name": "same.pdf", "created_at": 2},
+                {"version_id": "v1", "key": "E", "path": "transposed/abc/r2/E.pdf", "file_name": "looked at.pdf", "created_at": 2},
+                {"version_id": "v1", "key": "Db", "path": "transposed/abc/r2/Db.pdf", "file_name": "old.pdf", "created_at": 2},
                 {"version_id": "gone", "key": "D", "path": "transposed/zzz/r2/D.pdf", "file_name": "x.pdf", "created_at": 3},
             ],
             "song_versions": [
-                {"id": "v1", "file_sha256": "abc", "docx_path": "docx/abc.docx", "original_path": None,
+                {"id": "v1", "song_id": "s1", "file_sha256": "abc", "docx_path": "docx/abc.docx", "original_path": None,
                  "file_name": "Song.docx", "keys": ["G"], "key_confirmed_at": "2026-12-01"},
             ],
+            "worship_session_items": [
+                {"song_id": "s1", "key": "Bbm", "transpose_to": "C#"},
+                {"song_id": "s2", "key": "E", "transpose_to": None},
+                {"song_id": None, "key": "E", "transpose_to": None},
+            ],
         },
-        {"docx/abc.docx": b"sheet", "transposed/abc/r2/Bb.pdf": b"old", current: b"fresh", "transposed/zzz/r2/D.pdf": b"orphan"},
+        {"docx/abc.docx": b"sheet", "transposed/abc/r2/E.pdf": b"looked at", "transposed/abc/r2/Db.pdf": b"old", "transposed/abc/r2/Bb.pdf": b"old", current: b"fresh", "transposed/zzz/r2/D.pdf": b"orphan"},
     )
-    assert refresh.refresh_library_copies(db) == {"remade": 1, "removed": 1, "failed": 0}
+    assert refresh.refresh_library_copies(db) == {"remade": 2, "removed": 2, "failed": 0}
     rows = {r["key"]: r for r in db.tables["transposed_songsheets"]}
     # Same row (version and key), new file; the confirmed key is what it's transposed from.
     assert rows["Bb"]["path"] == refresh.library_copy_path("abc", "Bb")
     assert db.store.files[rows["Bb"]["path"]] == b"sheet->Bb from G"
     assert "transposed/abc/r2/Bb.pdf" not in db.store.files
+    assert db.store.files[rows["Db"]["path"]] == b"sheet->Db from G"
+    # Only looked at on the song page (no session plays this song in E): dropped, not remade.
+    assert "E" not in rows and "transposed/abc/r2/E.pdf" not in db.store.files
     # Already current: left alone. A sheet that's gone: its copy is dropped (made on demand).
     assert rows["F#"]["file_name"] == "same.pdf" and db.store.files[current] == b"fresh"
     assert "D" not in rows and "transposed/zzz/r2/D.pdf" not in db.store.files

@@ -23,6 +23,7 @@ import { revOf, transposerRev, workerFetch } from "@/lib/worker";
  */
 
 const BUCKET = "songsheets";
+const DOCX_TYPE = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
 type Db = ReturnType<typeof createAdminClient>;
 
 export type SheetFile = { pdf: Blob; fileName: string };
@@ -39,7 +40,7 @@ async function baseVersion(db: Db, songId: string) {
 }
 
 /** Raw bytes from the worker (workerFetch is for JSON). */
-async function workerPdf(path: string, body: FormData): Promise<{ bytes: ArrayBuffer; fileName: string | null; rev: string | null }> {
+async function workerFile(path: string, body: FormData): Promise<{ bytes: ArrayBuffer; fileName: string | null; rev: string | null }> {
   const url = process.env.WORKER_URL;
   const token = process.env.WORKER_TOKEN;
   if (!url || !token) throw new Error("The songsheet worker isn't configured.");
@@ -95,7 +96,7 @@ export async function songsheetInKey(songId: string, key: string | null): Promis
   const body = new FormData();
   body.append("target_key", target);
   body.append("format", "pdf");
-  const made = await workerPdf(`/transpose/song/${songId}`, body);
+  const made = await workerFile(`/transpose/song/${songId}`, body);
   const fileName = made.fileName ?? (v.file_name as string).replace(/\.docx?$/i, ` (${target}).pdf`);
   const path = pathFor(made.rev ?? rev ?? "r2");
   const { error } = await store.upload(path, made.bytes, { contentType: "application/pdf", upsert: true });
@@ -105,6 +106,18 @@ export async function songsheetInKey(songId: string, key: string | null): Promis
     if (cached && cached.path !== path) await store.remove([cached.path]);
   }
   return { pdf: new Blob([made.bytes], { type: "application/pdf" }), fileName };
+}
+
+/**
+ * A song's sheet transposed to `key` as a Word file, for downloading. Not kept: it's quick to make
+ * (no PDF conversion) and rarely asked for. Throws like songsheetInKey.
+ */
+export async function songsheetDocxInKey(songId: string, key: string): Promise<{ docx: Blob; fileName: string }> {
+  const body = new FormData();
+  body.append("target_key", key);
+  body.append("format", "docx");
+  const made = await workerFile(`/transpose/song/${songId}`, body);
+  return { docx: new Blob([made.bytes], { type: DOCX_TYPE }), fileName: made.fileName ?? `Songsheet (${key}).docx` };
 }
 
 /**

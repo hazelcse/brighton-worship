@@ -13,12 +13,13 @@ Layout:
     real font, so the next chord stays where it was (tabs absorb changes on their own)
   * if a line would no longer fit its text box, the box is widened (and moved left if it
     would run off the page), so no chord wraps onto the next line. Lines that already
-    wrapped in the original are left alone.
+    wrapped in the original are left alone. The song details box below it is stretched to match.
   * Word keeps two copies of each text box (modern + legacy); both are changed identically.
 """
 
 from __future__ import annotations
 
+import copy
 import io
 import re
 import zipfile
@@ -193,7 +194,8 @@ class Styles:
             return self.theme["major" if theme.startswith("major") else "minor"]
         return None
 
-    def run_props(self, run: etree._Element, para: etree._Element) -> RunProps:
+    def _layers(self, run: etree._Element, para: etree._Element) -> list[etree._Element | None]:
+        """Where a run's formatting comes from, most important first: itself, its styles, the defaults."""
         layers: list[etree._Element | None] = [run.find("w:rPr", NS)]
         rstyle = run.find("w:rPr/w:rStyle", NS)
         if rstyle is not None:
@@ -202,7 +204,16 @@ class Styles:
         psid = pstyle.get(q("w", "val")) if pstyle is not None else self.default_para
         layers += [st.find("w:rPr", NS) for st in self._chain(psid)]
         layers.append(self.doc_rpr)
+        return layers
 
+    def in_capitals(self, run: etree._Element, para: etree._Element) -> bool:
+        """Is it set in All Caps or Small Caps (typed "Eb", drawn "EB")?"""
+        layers = self._layers(run, para)
+        return any(next((on for on in (_on(l.find(f"w:{tag}", NS)) if l is not None else None for l in layers) if on is not None), False)
+                   for tag in ("caps", "smallCaps"))
+
+    def run_props(self, run: etree._Element, para: etree._Element) -> RunProps:
+        layers = self._layers(run, para)
         family = next((f for f in (self._font(l) for l in layers) if f), "Times New Roman")
         size = next((float(sz.get(q("w", "val"))) / 2 for l in layers if l is not None
                      for sz in [l.find("w:sz", NS)] if sz is not None), 10.0)
@@ -306,6 +317,52 @@ def apply_edits(pieces: list[Piece], edits: list[tuple[int, int, str]]) -> None:
         if pc.kind == "t" and pc.el.text != pc.text:
             pc.el.text = pc.text
             pc.el.set(f"{{{XML}}}space", "preserve")
+
+
+# rPr children that come before <w:caps> (schema order).
+_BEFORE_CAPS = {q("w", t) for t in ("rStyle", "rFonts", "b", "bCs", "i", "iCs")}
+
+
+def _draw_title_key_as_typed(p: etree._Element, styles: Styles) -> None:
+    """In a song heading set in All Caps, "(Eb)" is drawn "(EB)". Turn the capitals off for just
+    the key, in a run of its own, so the song's name still looks the same."""
+    pieces = paragraph_pieces(p, styles)
+    m = KEY_IN_TITLE_RE.search("".join(x.text for x in pieces))
+    if not m:
+        return
+    pos = 0
+    for pc in pieces:
+        start, pos = pos, pos + len(pc.text)
+        lo, hi = max(m.start(), start) - start, min(m.end(), pos) - start
+        run = pc.el.getparent()
+        if pc.kind != "t" or lo >= hi or not styles.in_capitals(run, p):
+            continue
+        at = run.index(pc.el)
+        first = 1 if run.find("w:rPr", NS) is not None else 0
+        key, rest = copy.deepcopy(run), copy.deepcopy(run)
+        for part, keep, text in ((run, range(first, at + 1), pc.text[:lo]), (key, range(at, at + 1), pc.text[lo:hi]),
+                                 (rest, range(at, len(run)), pc.text[hi:])):
+            t = part[at]
+            t.text = text
+            t.set(f"{{{XML}}}space", "preserve")
+            for i in reversed(range(first, len(part))):
+                if i not in keep:
+                    part.remove(part[i])
+        run.addnext(key)
+        key.addnext(rest)
+        rpr = key.find("w:rPr", NS)
+        if rpr is None:
+            rpr = etree.Element(q("w", "rPr"))
+            key.insert(0, rpr)
+        for tag in ("caps", "smallCaps"):
+            for el in rpr.findall(f"w:{tag}", NS):
+                rpr.remove(el)
+        i = sum(1 for el in rpr if el.tag in _BEFORE_CAPS)
+        for tag in ("smallCaps", "caps"):
+            el = etree.Element(q("w", tag))
+            el.set(q("w", "val"), "0")
+            rpr.insert(i, el)
+        return _draw_title_key_as_typed(p, styles)  # the key can be split over several runs
 
 
 def _simulate(pieces: list[Piece], styles_layout: tuple[float, float, list[float]], default_tab: float) -> tuple[list[float], list[float]]:
@@ -514,35 +571,33 @@ def _box_inner_width(wsp: etree._Element) -> float | None:
     return (int(ext.get("cx")) - l_ins - r_ins) / EMU_PER_PT
 
 
-def _widen_box(alt: etree._Element, add_pt: float, page_w_pt: float, margin_left_pt: float,
-               left_limit_pt: float) -> float:
-    """Widen a text box by up to add_pt. Grows to the right until a quarter inch from the page
-    edge, then moves left, but never over the lyrics column (left_limit_pt). Returns the points
-    actually added (both stored copies of the box get the same change)."""
+def _box_anchor(alt: etree._Element) -> etree._Element | None:
+    """The modern copy's anchor (its position and size), if it has a size."""
     choice = alt.find("mc:Choice", NS)
-    if choice is None:
-        return 0.0
-    anchor = next(choice.iter(q("wp", "anchor"), q("wp", "inline")), None)
-    ext = anchor.find("wp:extent", NS) if anchor is not None else None
-    if ext is None:
-        return 0.0
+    anchor = next(choice.iter(q("wp", "anchor"), q("wp", "inline")), None) if choice is not None else None
+    return anchor if anchor is not None and anchor.find("wp:extent", NS) is not None else None
 
-    granted_pt, shift_pt = add_pt, 0.0
-    ph = anchor.find("wp:positionH", NS)
+
+def _box_edges(alt: etree._Element, margin_left_pt: float) -> tuple[float, float] | None:
+    """A text box's left and right edges, in points from the page's left edge. None if it isn't
+    placed by a distance (inline, or aligned to something)."""
+    anchor = _box_anchor(alt)
+    ph = anchor.find("wp:positionH", NS) if anchor is not None else None
     off = ph.find("wp:posOffset", NS) if ph is not None else None
-    if off is not None:
-        base = 0.0 if ph.get("relativeFrom") == "page" else margin_left_pt
-        left = base + int(off.text) / EMU_PER_PT
-        right = left + int(ext.get("cx")) / EMU_PER_PT
-        room_right = max(0.0, (page_w_pt - 18) - right)
-        room_left = max(0.0, left - left_limit_pt)
-        granted_pt = min(add_pt, room_right + room_left)
-        shift_pt = max(0.0, granted_pt - room_right)
-        off.text = str(int(off.text) - int(round(shift_pt * EMU_PER_PT)))
-    if granted_pt <= 0:
-        return 0.0
+    if off is None:
+        return None
+    left = (0.0 if ph.get("relativeFrom") == "page" else margin_left_pt) + int(off.text) / EMU_PER_PT
+    return left, left + int(anchor.find("wp:extent", NS).get("cx")) / EMU_PER_PT
 
-    add = int(round(granted_pt * EMU_PER_PT))
+
+def _grow_box(alt: etree._Element, add_pt: float, shift_pt: float) -> None:
+    """Make a text box add_pt wider and move it shift_pt to the left (both stored copies)."""
+    choice, anchor = alt.find("mc:Choice", NS), _box_anchor(alt)
+    off = anchor.find("wp:positionH/wp:posOffset", NS)
+    if off is not None:
+        off.text = str(int(off.text) - int(round(shift_pt * EMU_PER_PT)))
+    add = int(round(add_pt * EMU_PER_PT))
+    ext = anchor.find("wp:extent", NS)
     ext.set("cx", str(int(ext.get("cx")) + add))
     for xf in choice.iter(q("a", "ext")):
         if xf.getparent().tag == q("a", "xfrm"):
@@ -555,11 +610,57 @@ def _widen_box(alt: etree._Element, add_pt: float, page_w_pt: float, margin_left
             def bump(m: re.Match, by: float) -> str:
                 return f"{m[1]}{float(m[2]) + by:.2f}pt"
 
-            style = re.sub(r"(width:)([\d.]+)pt", lambda m: bump(m, granted_pt), style)
+            style = re.sub(r"(width:)([\d.]+)pt", lambda m: bump(m, add_pt), style)
             if shift_pt:
                 style = re.sub(r"(margin-left:)(-?[\d.]+)pt", lambda m: bump(m, -shift_pt), style)
             shape.set("style", style)
+
+
+def _widen_box(alt: etree._Element, add_pt: float, page_w_pt: float, margin_left_pt: float,
+               left_limit_pt: float) -> float:
+    """Widen a text box by up to add_pt. Grows to the right until a quarter inch from the page
+    edge, then moves left, but never over the lyrics column (left_limit_pt). Returns the points
+    actually added (both stored copies of the box get the same change)."""
+    if _box_anchor(alt) is None:
+        return 0.0
+    granted_pt, shift_pt = add_pt, 0.0
+    edges = _box_edges(alt, margin_left_pt)
+    if edges is not None:
+        left, right = edges
+        room_right = max(0.0, (page_w_pt - 18) - right)
+        room_left = max(0.0, left - left_limit_pt)
+        granted_pt = min(add_pt, room_right + room_left)
+        shift_pt = max(0.0, granted_pt - room_right)
+    if granted_pt <= 0:
+        return 0.0
+    _grow_box(alt, granted_pt, shift_pt)
     return granted_pt
+
+
+# The song details box: its item names, at the start of a line.
+_DETAILS_RE = re.compile(r"\s*(?:theme|scripture(?: reference)?s?|original key|artist|you\s?tube(?: link)?)\s*:", re.IGNORECASE)
+
+
+def _is_details_box(alt: etree._Element, styles: Styles) -> bool:
+    paras = alt.find("mc:Choice", NS).iter(q("w", "p"))
+    return any(_DETAILS_RE.match("".join(x.text for x in paragraph_pieces(p, styles))) for p in paras)
+
+
+def _match_details_box(details: etree._Element, before: tuple[float, float], after: tuple[float, float],
+                       margin_left_pt: float) -> None:
+    """The chord box above went from `before` to `after` (its edges): stretch the song details box
+    to the same edges. Only one in the same column as the chord box was; never made narrower."""
+    edges = _box_edges(details, margin_left_pt)
+    if edges is None:
+        return
+    left, right = edges
+    overlap = min(right, before[1]) - max(left, before[0])
+    if overlap < 0.5 * min(right - left, before[1] - before[0]):
+        return
+    new_left, new_right = after
+    if new_right - new_left < right - left:  # it's wider than the chord box even now
+        new_left, new_right = min(left, new_left), max(right, new_right)
+    _grow_box(details, (new_right - new_left) - (right - left), left - new_left)
 
 
 # rPr children that come after <w:sz> (schema order).
@@ -700,6 +801,8 @@ def transpose_docx(data: bytes, target_key: str | None = None, semitones: int | 
         report.warnings.append("Some keys written on the original sheet didn't match its chords; they've been corrected.")
     changed_paras: dict[etree._Element, tuple[list[float], list[Piece]]] = {}
 
+    titles: list[etree._Element] = []  # the song heading, if it has the key in it
+
     def process(p: etree._Element, ctx: list[str], in_box: bool) -> None:
         nonlocal title_done
         pieces = paragraph_pieces(p, styles)
@@ -771,6 +874,7 @@ def transpose_docx(data: bytes, target_key: str | None = None, semitones: int | 
                     else:
                         edits.append((off + m.start(), off + m.end(), transpose_keys_in(m.group(0), n)))
                     report.keys_changed += 1
+                    titles.append(p)
                     continue
             if chords_in_line(line_s):
                 line_edits = _chord_edits(text, lo, hi, pieces, n, ctx[0])
@@ -850,6 +954,8 @@ def transpose_docx(data: bytes, target_key: str | None = None, semitones: int | 
         lyrics_right = max(lyrics_right, margin_l + max(line_widths(pcs, styles.para_layout(p), default_tab)) + 8)
 
     handled: set[etree._Element] = set()
+    details_boxes: list[etree._Element] = []
+    widened: list[tuple[tuple[float, float], tuple[float, float]]] = []  # a chord box's edges, before and after
     for alt in doc.iter(q("mc", "AlternateContent")):
         choice = alt.find("mc:Choice", NS)
         if choice is None:
@@ -863,13 +969,18 @@ def transpose_docx(data: bytes, target_key: str | None = None, semitones: int | 
         if inner is None:
             continue
         need = 0.0
+        if not any(p in changed_paras for p in box_paras) and _is_details_box(alt, styles):
+            details_boxes.append(alt)
         for p in box_paras:
             if p in changed_paras:
                 over, _ = para_fits(p, inner)
                 need = max(need, over)
         if need > 0:
             add = need + 1.5  # a little breathing room
+            was = _box_edges(alt, margin_l)
             granted = _widen_box(alt, add, page_w, margin_l, lyrics_right)
+            if granted > 0 and was is not None:
+                widened.append((was, _box_edges(alt, margin_l)))
             if granted > 0:
                 report.boxes_widened.append(round(granted, 1))
             if granted < add - 0.01:
@@ -885,6 +996,10 @@ def transpose_docx(data: bytes, target_key: str | None = None, semitones: int | 
                                 "A chord line is still too wide for its box and may wrap: "
                                 + "".join(x.text for x in changed_paras[p][1]).strip()[:60]
                             )
+
+    for details in details_boxes:
+        for was, now in widened:
+            _match_details_box(details, was, now, margin_l)
 
     for p, (before, pieces) in changed_paras.items():
         if p in handled:
@@ -908,6 +1023,9 @@ def transpose_docx(data: bytes, target_key: str | None = None, semitones: int | 
             pc.el.text = pc.text
             report.lines_tightened += 1
             over, _ = para_fits(p, text_w)
+
+    for p in titles:
+        _draw_title_key_as_typed(p, styles)
 
     # --- write the new file -------------------------------------------------------
     out = io.BytesIO()

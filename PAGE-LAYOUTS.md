@@ -900,11 +900,27 @@ area drops its 992px cap and keeps its 16px / 24px side padding), `space-y-5`, n
 
 **`/songs/[id]`**: full width. **Phones and tablets (below 1024px, since 8 Dec 2026, owner's request; tablets added the same day)**: a toolbar at
 the top of the screen, above "← Songs", styled like the session editor's (full screen width, a 1px
-`--border` line under it, on `--background`, 6px top and bottom; 12px down to "← Songs"): at the right, a bare 36px **bin**
-(Delete song, opens the same confirm dialog) then a bare 36px **transpose** button (a C with a sharp
-above and a flat below, drawn as lines, the owner's pick; to `/songs/transpose?song=…`), both in the text colour. Each shows
-only to people allowed to; no toolbar if neither. The Delete song card and the Songsheet
-card's "Transpose…" button are hidden below 1024px; the Download button only below 640px. From 640px the toolbar reaches out past the 24px gutter and its transpose icon lines up with it. From 1024px: no toolbar, as before. Then the back link; title 20px → 24px (sm) (was 36px → 48px until 1 Dec 2026) with a bare 32px raise-issue flag (no border or background, even on hover; red on hover)
+`--border` line under it, on `--background`, 6px top and bottom; 12px down to "← Songs"): at the right, a bare 36px **transpose** button (a C with a sharp
+above and a flat below, drawn as lines, the owner's pick), a bare 36px **flag** (raise an issue; moved here from beside the title
+25 Dec 2026, owner's request), then a bare 36px **⋮** (25 Dec 2026, owner's
+request) whose 176px dropdown has **Details**, **Scanner** and a red **Delete song**
+(opens the same confirm dialog; was a bin in the toolbar), icons all in the text colour. **Transpose** (25 Dec 2026,
+owner's request; it used to open `/songs/transpose`) opens a small popup centred under it (`song-key.tsx`, 4px below the toolbar, 4px padding):
+− and + (36px, a semitone each) either side of the key the songsheet is in, a 36px tall button that opens a 144px
+list of all 12 keys, the sheet's own marked "Original". The songsheet on the page changes to that key (the other keys load in the background once the popup is first opened, nearest first, so changing is instant; 27 Dec 2026, owner's request, `use-key-sheets.ts`); the popup stays open, stuck to the top of the screen (below the nav bar from 768px),
+while the page scrolls; a tap outside, or transpose again, closes it and the sheet stays in the picked key, with the transpose button shaded until it's
+back in its own. The button isn't shown
+if the sheet's key isn't known. Delete and transpose show
+only to people allowed to; the toolbar always shows. **Details and the songsheet's card aren't on the
+page** (phones and tablets since 25 Dec 2026, every screen since 26 Dec, owner's request): each opens from the ⋮ as a centred
+popup (`song-panels.tsx`, max 512px, scrolls inside, a 16px heading bar with ×; the songsheet's is headed "Scanner"), so the page
+is just the sheet, or a line saying there isn't one. Below 1024px the sheet runs **edge to edge of the screen** (no side borders
+or rounded corners; 25 Dec 2026, owner's request), and tapping it opens a popup (`sheet-tap-popup.tsx`, the same
+`SongPanel` as Details, headed with the title and, if transposed, the key) with **Download PDF**, **Download Word (.docx)**, both in the key showing, and
+**View full size** (26 Dec 2026, owner's request; a tap used to go straight to full size, as a click still does from 1024px); from 1024px it's a centred, rounded card sized by the window's height, so most of page 1 shows without scrolling: 0.8 × (window height − 176px) wide, at least 576px, at most the page area (26 Dec 2026, owner's request). The Scanner
+popup's Download button is hidden below 640px. From 640px the toolbar reaches out past the 24px gutter and its transpose icon lines up with it. From 1024px: no toolbar. Then the back link; title 20px → 24px (sm) (was 36px → 48px until 1 Dec 2026) with, from 1024px
+(26 Dec 2026, owner's request; was only the flag), the same three 36px buttons, 4px apart: **transpose**, **flag** (no border or
+background, even on hover; red on hover), **⋮**, muted, the ⋮ lined up with the page's right edge, the transpose popup 10px under its button,
 at the right, centred on the title's first line (since 2 Dec 2026; was a 40px outlined circle);
 artist 14px muted, 4px under the title (`space-y-1`; was 16px, 12px under) (no fact pills). Optional "Missing from Drive", "Two or more songsheets in
 Google Drive" (amber; song editors who can add songs get a dark "Compare songsheets" button) and
@@ -913,12 +929,8 @@ also opened by `?duplicates=1` from the Updates popup and the Drive sync summary
 Drive file (1 on phones, 2 from 768px, 3 from 1024px when there are 3+), each with its name, Google
 Doc/.docx and last change, "In the app now" / "Same file as …" pills, "Open in Drive ↗", an outlined
 "Keep this one" button, then the sheet's pages (`PdfSheetPreview`). Choosing one shows a confirm bar
-under the header (Cancel, dark "Keep this one"). Then two columns
-from 1024px (since 2 Dec 2026, at the owner's request): 3 : 2, the **sheet** on the left (the wide
-column Details used to have, spanning both rows), **Details** then the Songsheet card and delete on
-the right. With no sheet: Details left (both rows), the rest right. On phones: the sheet, then
-Details, then the Songsheet card and delete. Details, Songsheet and Delete song cards: 16px headings, 12px / 16px top padding (`pt-3 sm:pt-4`, a little less
-than their sides; since 2 Dec 2026). Details always opens read-only, all 12px, one column of
+under the header (Cancel, dark "Keep this one"). Then the sheet (until 26 Dec 2026 it shared the page with Details, Songsheet
+and Delete song cards from 1024px). Details always opens read-only, all 12px, one column of
 one-line rows (label in a 112px muted column, value beside it; 8px apart): Type, Tempo, Language,
 Original key, Suggested key, Time signature (if set); then, each with its label above: standard sequence
 (drawn as in the session builder's full view, `SequenceView`: || Intro | Verse x2 (High) [Drums] ||),
@@ -928,7 +940,7 @@ list). In the edit form the links also come just before Additional notes: each s
 link with a small faded pencil; the pencil opens it as a white card with a light grey
 border (`border-border bg-surface`) with labelled white inputs (Link title, Link), Up/Down, Done and Remove. New links open as cards straight away. For people who can edit songs or links, a borderless,
 faded pencil follows the title (underlined on hover; no hover on phones). It opens the edit form
-(`?edit=1`; on phones the page scrolls down to it) with the details and/or the Reference links
+(`?edit=1`) in the Details popup, where × drops the edits and tapping outside does nothing, with the details and/or the Reference links
 rows, whichever they may change, and one Save for both (links are checked first, so a bad link
 saves nothing). Saving goes back to the read-only view, and while editing the back link reads "← Back to song"
 and does the same (dropping the edits). Leaving the page drops the edits without asking, and there's no cancel button.

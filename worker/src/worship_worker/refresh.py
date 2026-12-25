@@ -6,7 +6,9 @@ code gives a new fingerprint, so after a deploy every kept copy is out of date. 
 worker finds them and makes them again, one at a time:
 
 - library songs in a session's key: transposed/<sha256>/<rev>/<key>.pdf, listed in
-  transposed_songsheets (shared by every session in that key);
+  transposed_songsheets (shared by every session in that key). The song page keeps copies there too,
+  in any key someone looked at (it loads all of them once transpose is tapped): those no session
+  plays are only removed, or every deploy could mean hours of remaking;
 - worship leaders' own Word sheets: session-uploads/<session>/<sheet>.<key>.<rev>.pdf.
 
 Only the PDFs change: the copies keep their place (the same row, the same sheet and key), so the
@@ -24,6 +26,7 @@ import threading
 from pathlib import Path
 
 from . import ingest
+from .music import MAJOR_KEY_NAMES, NOTE_TO_PC
 from .preview import docx_to_pdf
 from .transpose import transpose_docx, transposed_file_name
 
@@ -82,18 +85,34 @@ def _transposed_pdf(docx: bytes, file_name: str, key: str, from_key: str | None)
     return docx_to_pdf(out), name.rsplit(".", 1)[0] + ".pdf"
 
 
+def _major_key(raw: str | None) -> str | None:
+    """The key name copies are kept under, from a session's key ("C#", "Bbm"). As majorKey in the website."""
+    m = re.match(r"\s*([A-Ga-g])\s*([#b♯♭]?)", raw or "")
+    if not m:
+        return None
+    pc = NOTE_TO_PC[m[1].upper()]
+    return MAJOR_KEY_NAMES[(pc + {"#": 1, "♯": 1, "b": -1, "♭": -1}.get(m[2], 0)) % 12]
+
+
+def _session_keys(db) -> set[tuple[str, str | None]]:
+    """(song, key) for every library song in a session, with the key it changes to."""
+    rows = _all_rows(db.table("worship_session_items").select("song_id, key, transpose_to").order("id"))
+    return {(r["song_id"], _major_key(k)) for r in rows if r.get("song_id") for k in (r.get("key"), r.get("transpose_to"))}
+
+
 def refresh_library_copies(db) -> dict:
-    """Remake every library song's sheet kept in a session's key by an older transposer."""
+    """Remake every library song's sheet kept in a session's key by an older transposer; remove the rest."""
     store = db.storage.from_(BUCKET)
     rows = _all_rows(db.table("transposed_songsheets").select("version_id, key, path").order("created_at"))
     ids = list({r["version_id"] for r in rows})
     versions: dict[str, dict] = {}
     for i in range(0, len(ids), 100):
         for v in (db.table("song_versions")
-                  .select("id, file_sha256, docx_path, original_path, file_name, keys, key_confirmed_at")
+                  .select("id, song_id, file_sha256, docx_path, original_path, file_name, keys, key_confirmed_at")
                   .in_("id", ids[i:i + 100]).execute().data or []):
             versions[v["id"]] = v
 
+    wanted = _session_keys(db) if rows else set()
     done = removed = failed = 0
     for r in rows:
         v = versions.get(r["version_id"])
@@ -102,6 +121,8 @@ def refresh_library_copies(db) -> dict:
         try:
             if not v:
                 raise LookupError("its songsheet is gone")
+            if (v["song_id"], r["key"]) not in wanted:
+                raise LookupError("no session plays it in this key")
             confirmed = v["keys"][0] if v.get("key_confirmed_at") and v.get("keys") else None
             docx = store.download(v["docx_path"] or v["original_path"])
             pdf, name = _transposed_pdf(docx, v["file_name"], r["key"], confirmed)
@@ -113,7 +134,7 @@ def refresh_library_copies(db) -> dict:
                 store.remove([old])
             done += 1
         except Exception as e:  # noqa: BLE001 - one bad sheet mustn't stop the rest
-            log.warning("Songsheet %s in %s not remade (%s); removed, so it's made when next opened", r["version_id"], r["key"], e)
+            log.log(logging.INFO if isinstance(e, LookupError) else logging.WARNING, "Songsheet %s in %s not remade (%s); removed, so it's made when next opened", r["version_id"], r["key"], e)
             try:
                 db.table("transposed_songsheets").delete().eq("version_id", r["version_id"]).eq("key", r["key"]).execute()
                 store.remove([r["path"]])

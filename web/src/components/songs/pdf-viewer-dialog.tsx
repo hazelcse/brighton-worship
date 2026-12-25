@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import type { PDFDocumentProxy, RenderTask } from "pdfjs-dist";
+import type { PDFDocumentProxy, PDFWorker, RenderTask } from "pdfjs-dist";
 import { NO_CROP, marginsOf, sheetCrops, type Crop, type Margins } from "@/lib/sheet-crop";
 import { NoteLoader } from "@/components/note-loader";
 
@@ -64,16 +64,32 @@ export function PdfViewerDialog({ src, title, fileName, onClose }: { src: string
 /**
  * A PDF songsheet shown inline, its pages stacked at the width they're given, like a song bank
  * songsheet's preview: tap a page to open it full size (PdfViewerDialog, without fetching it again).
+ * flush: the pages fill their card (no frame of their own, ruled apart instead of gapped).
  */
-export function PdfSheetPreview({ src, title, fileName }: { src: string; title: string; fileName?: string }) {
+export function PdfSheetPreview({ src, title, fileName, flush = false }: { src: string; title: string; fileName?: string; flush?: boolean }) {
   const { file, error } = usePdfFile(src, title, fileName);
-  const [open, setOpen] = useState(false);
   if (error) return <p className="rounded-lg bg-background p-4 text-sm text-muted">{error}</p>;
-  if (!file) return <InlineLoading />;
+  if (!file) return <InlineLoading flush={flush} />;
+  return <PdfBlobPreview blob={file.blob} title={title} fileName={file.name} flush={flush} />;
+}
+
+/** PdfSheetPreview for a PDF that's already here. Given another one, the pages on show stay until it's drawn. */
+export function PdfBlobPreview({ blob, title, fileName, flush = false }: { blob: Blob; title: string; fileName: string; flush?: boolean }) {
+  const [openUrl, setOpenUrl] = useState<string | null>(null);
   return (
     <div>
-      <PdfPages data={file.blob} title={title} inline onOpen={() => setOpen(true)} />
-      {open && <PdfViewerDialog src={file.url} title={title} fileName={file.name} onClose={() => setOpen(false)} />}
+      <PdfPages data={blob} title={title} inline flush={flush} onOpen={() => setOpenUrl(URL.createObjectURL(blob))} />
+      {openUrl && (
+        <PdfViewerDialog
+          src={openUrl}
+          title={title}
+          fileName={fileName}
+          onClose={() => {
+            URL.revokeObjectURL(openUrl);
+            setOpenUrl(null);
+          }}
+        />
+      )}
     </div>
   );
 }
@@ -97,9 +113,10 @@ export function PdfSheet({ src, title, zoom, onSettled, overlay }: { src: string
   return file ? <PdfPages data={file.blob} title={title} inline zoom={zoom} overlay={overlay} /> : <InlineLoading />;
 }
 
-function InlineLoading() {
+/** flush: in a sheet's full-width card; stays in view when that's scrolled. */
+export function InlineLoading({ flush = false }: { flush?: boolean }) {
   return (
-    <div className="flex aspect-[8.5/11] w-full items-center justify-center rounded-lg bg-background">
+    <div className={`flex aspect-[8.5/11] w-full items-center justify-center bg-background ${flush ? "sticky top-0 max-h-[80dvh]" : "rounded-lg"}`}>
       <NoteLoader label="Getting the songsheet ready" />
     </div>
   );
@@ -164,7 +181,15 @@ async function loadPdfjs() {
   if (!pdfjs.GlobalWorkerOptions.workerSrc) {
     pdfjs.GlobalWorkerOptions.workerSrc = new URL("pdfjs-dist/legacy/build/pdf.worker.min.mjs", import.meta.url).toString();
   }
-  return pdfjs;
+  // One worker for every sheet: starting one takes longer than drawing a sheet.
+  if (!worker || worker.destroyed) worker = new pdfjs.PDFWorker();
+  return { pdfjs, worker };
+}
+let worker: PDFWorker | null = null;
+
+/** Gets pdf.js ready before there's a sheet to draw. */
+export function warmUpPdf() {
+  loadPdfjs().catch(() => {}); // drawing a sheet tries again, and says so if it can't
 }
 
 /** Every page of the PDF, stacked and fitted to the popup's width; redrawn when that width changes. */
@@ -172,6 +197,7 @@ function PdfPages({
   data,
   title,
   inline = false,
+  flush = false,
   zoom = 1,
   onOpen,
   overlay,
@@ -179,6 +205,7 @@ function PdfPages({
   data: Blob;
   title: string;
   inline?: boolean;
+  flush?: boolean;
   zoom?: number;
   onOpen?: () => void;
   overlay?: (page: number) => React.ReactNode;
@@ -193,18 +220,19 @@ function PdfPages({
     let cancelled = false;
     let destroy: (() => void) | null = null;
     (async () => {
-      const pdfjs = await loadPdfjs();
+      const { pdfjs, worker } = await loadPdfjs();
       const bytes = new Uint8Array(await data.arrayBuffer());
       if (cancelled) return;
       // Only fetched for a PDF that leans on fonts it doesn't carry (ours embed theirs).
       const assets = `https://cdn.jsdelivr.net/npm/pdfjs-dist@${pdfjs.version}`;
-      const task = pdfjs.getDocument({ data: bytes, cMapUrl: `${assets}/cmaps/`, standardFontDataUrl: `${assets}/standard_fonts/` });
+      const task = pdfjs.getDocument({ data: bytes, worker, cMapUrl: `${assets}/cmaps/`, standardFontDataUrl: `${assets}/standard_fonts/` });
       destroy = () => void task.destroy();
       const loaded = await task.promise;
       const margins = await Promise.all(Array.from({ length: loaded.numPages }, (_, i) => pageMargins(loaded, i + 1)));
       if (cancelled) return;
       setCrops(sheetCrops(margins));
       setDoc(loaded);
+      setError(null);
     })().catch((e) => {
       if (cancelled) return;
       console.error("PDF viewer:", e);
@@ -225,13 +253,13 @@ function PdfPages({
   }, [doc]);
 
   if (error) return inline ? <p className="rounded-lg bg-background p-4 text-sm text-muted">{error}</p> : <Status>{error}</Status>;
-  if (!doc) return inline ? <InlineLoading /> : <Loading />;
+  if (!doc) return inline ? <InlineLoading flush={flush} /> : <Loading />;
   if (inline) {
     return (
-      <div ref={box} className="space-y-3">
+      <div ref={box} className={flush ? "divide-y divide-border" : "space-y-3"}>
         {width > 0 &&
           Array.from({ length: doc.numPages }, (_, i) => {
-            const page = <PdfPage doc={doc} n={i + 1} width={width} crop={crops[i] ?? NO_CROP} label={`${title} songsheet, page ${i + 1} of ${doc.numPages}`} zoom={zoom} framed />;
+            const page = <PdfPage doc={doc} n={i + 1} width={width} crop={crops[i] ?? NO_CROP} label={`${title} songsheet, page ${i + 1} of ${doc.numPages}`} zoom={zoom} framed={!flush} flush={flush} />;
             return onOpen ? (
               <button key={i} type="button" onClick={onOpen} className="block w-full cursor-zoom-in" aria-label={`Open ${title} songsheet full size`}>
                 {page}
@@ -277,7 +305,7 @@ async function pageMargins(doc: PDFDocumentProxy, n: number): Promise<Margins | 
 /** Larger canvases than this run phones (iOS especially) out of canvas memory. */
 const MAX_PIXELS = 12_000_000;
 
-function PdfPage({ doc, n, width, crop, label, zoom = 1, framed = false }: { doc: PDFDocumentProxy; n: number; width: number; crop: Crop; label: string; zoom?: number; framed?: boolean }) {
+function PdfPage({ doc, n, width, crop, label, zoom = 1, framed = false, flush = false }: { doc: PDFDocumentProxy; n: number; width: number; crop: Crop; label: string; zoom?: number; framed?: boolean; flush?: boolean }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const drawn = useRef(false);
   const [ratio, setRatio] = useState<number | null>(null);
@@ -341,7 +369,7 @@ function PdfPage({ doc, n, width, crop, label, zoom = 1, framed = false }: { doc
       aria-label={label}
       style={{ aspectRatio: ratio ?? 1 / Math.SQRT2 }}
       // framed: inline, bordered like a song bank songsheet's preview pages.
-      className={`block h-auto w-full bg-white shadow-sm ${framed ? "rounded-lg border border-border" : "rounded-sm"}`}
+      className={`block h-auto w-full bg-white ${flush ? "" : framed ? "rounded-lg border border-border shadow-sm" : "rounded-sm shadow-sm"}`}
     />
   );
 }

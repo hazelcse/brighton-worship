@@ -553,6 +553,8 @@ and bold included) to keep everything lined up:
 4. **Widening the box.** If a line no longer fits its text box, the box is widened: first to the
    right (up to a quarter of an inch from the page edge), then by moving it left, but never over
    the lyrics. Both stored copies of the box get the same change.
+   The song details box below it (one with `Original Key:`, `Artist:`, `YouTube Link:`… in it) is
+   stretched to the chord box's new edges, so the two stay the same width. It's never made narrower.
 5. **Shrinking.** If there still isn't room, just the overflowing lines are made a little smaller,
    down to 80% at most. Lines keep their sizes relative to each other.
 6. **Lines on the page itself** can't be widened. Long runs of 3 or more spaces are shortened
@@ -560,6 +562,9 @@ and bold included) to keep everything lined up:
 7. If a line still won't fit, the result carries a warning: *"A chord line is still too wide…"*
 
 A line that had already wrapped in the original is left as it was.
+
+A title set in Word's All Caps would draw `(Eb)` as `(EB)`, so the capitals are turned off for just the
+key; the song's name still shows in capitals.
 
 Superscript and subscript text (often the `b` in `Bb`) is measured at 67% of its size, since Word
 draws it smaller.

@@ -216,7 +216,7 @@ export function SongsheetPreview({
   return (
     // The sheet itself fills the card (no "Preview" heading or "Full size" link, 2 Dec 2026, at the
     // owner's request); tapping it opens full size.
-    <section aria-label={`${title} songsheet`} className="overflow-hidden rounded-xl border border-border bg-surface">
+    <section aria-label={`${title} songsheet`} className="overflow-hidden rounded-xl border border-border bg-surface max-lg:rounded-none max-lg:border-x-0">
       <Pages versionId={versionId} meta={meta} title={title} onOpen={() => setOpen(true)} flush />
       <PreviewDialog open={open} onClose={() => setOpen(false)} versionId={versionId} previewPages={previewPages} title={title} />
     </section>

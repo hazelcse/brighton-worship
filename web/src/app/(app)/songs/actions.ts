@@ -222,6 +222,12 @@ export async function markReviewed(songId: string): Promise<SaveState> {
   return { ok: true, message: "Marked as reviewed." };
 }
 
+/** The kept transposed copies were worked out from the old key: they're made again when next opened. */
+async function forgetTransposed(db: ReturnType<typeof createAdminClient>, versionId: string) {
+  const { error } = await db.from("transposed_songsheets").delete().eq("version_id", versionId);
+  if (error) throw error;
+}
+
 // ---------------------------------------------------------------------------
 // Confirming / correcting the key the scanner detected
 // ---------------------------------------------------------------------------
@@ -259,6 +265,7 @@ export async function confirmKey(
       })
       .eq("id", versionId);
     if (error) throw error;
+    if ((v.keys as string[] | null)?.[0] !== main[0]) await forgetTransposed(db, versionId);
     await db.from("audit_log").insert({
       actor_id: user.id,
       action: "song.confirm_key",
@@ -294,6 +301,7 @@ export async function resetKey(songId: string, versionId: string): Promise<SaveS
       })
       .eq("id", versionId);
     if (error) throw error;
+    await forgetTransposed(db, versionId);
     await db.from("audit_log").insert({ actor_id: user.id, action: "song.reset_key", target: songId, details: {} });
   } catch (e) {
     return fail(e);

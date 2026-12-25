@@ -1,19 +1,23 @@
 "use client";
 
-import { useRef, useState, useTransition } from "react";
+import { useId, useRef, useState, useTransition } from "react";
 import { clearMissingFromDrive, raiseSongIssue } from "@/app/(app)/songs/actions";
 
-function FlagIcon() {
+function FlagIcon({ size = 18 }: { size?: number }) {
   return (
-    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
       <path d="M4 22V4" />
       <path d="M4 4h12l-2 4 2 4H4" />
     </svg>
   );
 }
 
-/** Song page: report a problem with the song or its songsheet. */
-export function RaiseIssueButton({ songId, title }: { songId: string; title: string }) {
+/**
+ * Song page: report a problem with the song or its songsheet.
+ * variant "title": the flag by the title (from 1024px). "toolbar": in the phones and tablets' top toolbar.
+ */
+export function RaiseIssueButton({ songId, title, variant = "title" }: { songId: string; title: string; variant?: "title" | "toolbar" }) {
+  const headingId = useId();
   const ref = useRef<HTMLDialogElement>(null);
   const [text, setText] = useState("");
   const [result, setResult] = useState<{ ok: boolean; message: string | null } | null>(null);
@@ -36,13 +40,17 @@ export function RaiseIssueButton({ songId, title }: { songId: string; title: str
         title="Raise an issue"
         // Just the flag: no border or background, even on hover (2 Dec 2026, at the owner's request);
         // it turns red on hover.
-        className="grid h-8 w-8 shrink-0 place-items-center text-muted transition hover:text-danger"
+        className={
+          variant === "toolbar"
+            ? "flex size-9 items-center justify-center rounded-lg text-foreground"
+            : "grid size-9 shrink-0 place-items-center text-muted transition hover:text-danger"
+        }
       >
-        <FlagIcon />
+        <FlagIcon size={variant === "toolbar" ? 20 : 18} />
       </button>
       <dialog
         ref={ref}
-        aria-labelledby="raise-issue-title"
+        aria-labelledby={headingId}
         onClick={(e) => e.target === ref.current && close()}
         className="m-auto w-[calc(100%-2rem)] max-w-lg rounded-2xl bg-surface p-0 text-foreground shadow-2xl"
       >
@@ -54,7 +62,7 @@ export function RaiseIssueButton({ songId, title }: { songId: string; title: str
           }}
         >
           <div>
-            <h2 id="raise-issue-title" className="font-display text-2xl font-semibold">
+            <h2 id={headingId} className="font-display text-2xl font-semibold">
               Raise an issue
             </h2>
             <p className="text-sm text-muted">{title}</p>

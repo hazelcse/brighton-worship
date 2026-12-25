@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useState, useTransition } from "react";
 import { rescanVersion } from "@/app/(app)/songs/actions";
 import { IssueList } from "@/components/songs/issue-list";
@@ -28,13 +27,11 @@ export function SongVersions({
   version,
   canReplace,
   canRescan,
-  canTranspose,
 }: {
   songId: string;
   version: Version | null;
   canReplace: boolean;
   canRescan: boolean;
-  canTranspose: boolean;
 }) {
   const [pending, start] = useTransition();
   const [message, setMessage] = useState<string | null>(null);
@@ -45,8 +42,8 @@ export function SongVersions({
     v?.issues.filter((i) => i.severity !== "info" && !(v.keyInfo.confirmedAt && KEY_ISSUE_CODES.has(i.code))) ?? [];
 
   return (
-    // 16px heading, a little closer to the top edge (2 Dec 2026, at the owner's request), as Details.
-    <section aria-labelledby="sheet-title" className="space-y-3 rounded-xl border border-border bg-surface p-4 pt-3 sm:p-5 sm:pt-4">
+    // In the song page's Scanner popup.
+    <section aria-labelledby="sheet-title" className="space-y-3 p-4 pt-3 sm:p-5 sm:pt-4">
       <div className="flex items-center justify-between gap-2">
         <h2 id="sheet-title" className="text-base font-semibold">
           Songsheet
@@ -74,15 +71,6 @@ export function SongVersions({
             >
               Download
             </a>
-            {canTranspose && v.scan_status === "done" && (
-              <Link
-                href={`/songs/transpose?song=${songId}`}
-                // Phones and tablets have it in the song page's top toolbar instead.
-                className="rounded-lg bg-ink px-3 py-1.5 text-sm font-medium text-ink-foreground hover:bg-ink/90 max-lg:hidden"
-              >
-                Transpose…
-              </Link>
-            )}
             {canRescan && (
               <button
                 type="button"
