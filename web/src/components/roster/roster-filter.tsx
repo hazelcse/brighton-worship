@@ -193,6 +193,26 @@ function MineToggle({ on, onChange }: { on: boolean; onChange: (v: boolean) => v
   );
 }
 
+/** Shows only the sessions the viewer is serving at, or every session again. Same look as the eye beside it. */
+function OnlyMineToggle({ on, onChange }: { on: boolean; onChange: (v: boolean) => void }) {
+  const label = on ? "Show everyone's sessions" : "Show only your sessions";
+  return (
+    <button
+      type="button"
+      aria-pressed={on}
+      aria-label="Show only your sessions"
+      title={label}
+      onClick={() => onChange(!on)}
+      className={`flex size-8 items-center justify-center rounded-full border ${on ? "border-ink bg-ink text-ink-foreground" : "border-foreground bg-surface text-foreground"}`}
+    >
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+        <circle cx="12" cy="8" r="4" />
+        <path d="M4 21a8 8 0 0 1 16 0" />
+      </svg>
+    </button>
+  );
+}
+
 // Whether the viewer has turned the box off, in this browser's localStorage (a per-viewer convenience).
 const MINE_KEY = "roster.showMine";
 const mineListeners = new Set<() => void>();
@@ -435,6 +455,9 @@ export function FilteredRosterTable({
     mineListeners.forEach((l) => l());
   };
   const hasMine = Boolean(meId) && assignments.some((a) => a.member_id === meId);
+  // The person button: only the viewer's own sessions. Off again each time the page is opened.
+  const [onlyMine, setOnlyMine] = useState(false);
+  const mySessions = onlyMine && hasMine ? new Set(assignments.filter((a) => a.member_id === meId).map((a) => a.session_id)) : null;
   // Everyone on this roster, for the People filter.
   const people = [...new Map(assignments.map((a) => [a.member_id, { id: a.member_id, name: a.name }])).values()].sort((a, b) =>
     a.name.localeCompare(b.name),
@@ -443,7 +466,7 @@ export function FilteredRosterTable({
   const withPicked =
     peopleFilter && picked.length ? new Set(assignments.filter((a) => picked.includes(a.member_id)).map((a) => a.session_id)) : null;
   const shown = sessions.filter(
-    (s) => (s.ministry === "any" || ministries.includes(s.ministry)) && types.includes(typeOf(s)) && (!withPicked || withPicked.has(s.id)),
+    (s) => (s.ministry === "any" || ministries.includes(s.ministry)) && types.includes(typeOf(s)) && (!withPicked || withPicked.has(s.id)) && (!mySessions || mySessions.has(s.id)),
   );
   const ids = new Set(shown.map((s) => s.id));
   const active = shown.filter((s) => !s.cancelled).length;
@@ -468,9 +491,10 @@ export function FilteredRosterTable({
             {active} sessions{checking && <span role="status"> · checking…</span>}
           </span>
         </div>
-        {/* Right end of the row: the eye (only when the viewer is on this roster; every width), then e.g. the edited / published toggle. */}
+        {/* Right end of the row: the person and the eye (only when the viewer is on this roster; every width), then e.g. the edited / published toggle. */}
         {(hasMine || toolbarEnd) && (
           <div className="ml-auto flex shrink-0 items-center gap-2">
+            {hasMine && <OnlyMineToggle on={onlyMine} onChange={setOnlyMine} />}
             {hasMine && <MineToggle on={showMine} onChange={toggleMine} />}
             {toolbarEnd}
           </div>

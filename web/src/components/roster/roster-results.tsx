@@ -58,6 +58,9 @@ const HEADER: Record<string, string> = {
   "adult mentor": "Mentor",
 };
 
+/** Short service names, only for this table: "EM Sunday Service" → "EM Sun Svc", "CM Prayer & Praise" → "CM PnP". */
+const shortService = (name: string) => name.replace(/^(EM|CM) Sunday Service$/i, "$1 Sun Svc").replace(/^(EM|CM) Prayer (&|and) Praise$/i, "$1 PnP");
+
 /** The roster as a table: one row per session, one column per part, names stacked in each cell. */
 /** Phones: the date column stays put while the table scrolls sideways, with a line down its right edge. */
 const FROZEN = "max-sm:sticky max-sm:left-0 max-sm:z-10 max-sm:shadow-[1px_0_0_var(--color-border)]";
@@ -134,6 +137,8 @@ export function RosterTable({
   const columns = COLUMNS.filter(
     (c) => active.some((s) => (s.composition as Record<string, number>)[c] > 0) || active.some((s) => removed.has(`${s.id}|${c}`)),
   );
+  // The rehearsal column, only when some session has a rehearsal (media crews have none).
+  const showRehearsal = active.some((s) => s.rehearsal_date);
   // Alternate weeks (Monday to Sunday) are lightly tinted: the 1st, 3rd, 5th… week shown.
   const weekOf = (d: string) => addDays(d, -((weekday(d) + 6) % 7));
   const tinted = new Set<string>();
@@ -181,6 +186,13 @@ export function RosterTable({
                 <th key="date" scope="col" className={`px-2 py-1.5 font-semibold ${FIT} ${FROZEN} max-sm:bg-background`}>
                   Date
                 </th>,
+                ...(showRehearsal
+                  ? [
+                      <th key="rehearsal" scope="col" className={`px-2 py-1.5 font-semibold ${FIT}`}>
+                        Rehearsal
+                      </th>,
+                    ]
+                  : []),
                 <th key="service" scope="col" className={`px-2 py-1.5 font-semibold ${FIT}`}>
                   Service
                 </th>,
@@ -230,10 +242,21 @@ export function RosterTable({
                   <span className="max-sm:block">{formatDate(s.date, { day: "numeric", month: "short" })}</span>
                 </SessionLink>
               </td>,
+              ...(showRehearsal ? [
+                <td key="rehearsal" className={`px-2 py-1.5 ${FIT} ${thisWeek.includes(s.id) ? "font-bold" : ""}`}>
+                  {s.rehearsal_date ? (
+                    `${formatDate(s.rehearsal_date, { weekday: "short" })} ${formatDate(s.rehearsal_date, { day: "numeric", month: "short" })}`
+                  ) : (
+                    <span className="text-border" aria-label="no rehearsal">
+                      –
+                    </span>
+                  )}
+                </td>,
+              ] : []),
               // Phones: the name may wrap onto two lines (balanced, at least 112px wide).
               <td key="service" className={`px-2 py-1.5 ${FIT} max-sm:min-w-28 max-sm:whitespace-normal max-sm:text-balance ${thisWeek.includes(s.id) ? "font-bold" : ""}`}>
                 <SessionLink session={s} onClick={onSessionClick}>
-                  {s.name}
+                  {shortService(s.name)}
                 </SessionLink>
               </td>,
               ...(showMinistry ? [

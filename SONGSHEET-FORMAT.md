@@ -211,6 +211,28 @@ lyrics                     │            │ | A | E/G# |       │
 - Single `|` bar lines, with `||:` and `:||` only for repeats *(convention)*.
 - Flats are plain `Bb`, not superscript *(convention)*.
 
+#### Transitions
+
+How to show the chords that lead from one section to another:
+
+- **Part of a larger section** (Verse, Chorus, Bridge, Tag and so on): keep the bar at the end of that
+  section, with an italic note in brackets after it. Don't give it its own heading.
+
+  ```
+  Chorus
+  | G | Em |
+  | C | D | G |
+  | D | (to Bridge)
+  ```
+
+- **Written on its own**, not as part of a section: give it a bold "X to Y" heading, with its chords
+  below.
+
+  ```
+  Chorus to Verse
+  | Bb | Am | Dm Cm7 | Bb C |
+  ```
+
 ### Key changes
 
 **Only one section is in the new key:** put the key in that section's header. There is no separate key

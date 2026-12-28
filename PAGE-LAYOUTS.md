@@ -105,8 +105,9 @@ Sizes: Tailwind units are 4px (`p-4` = 16px). `max-w-md` 448px, `xl` 576, `2xl` 
   sessions are filtered out); both at the left of the row, no words or arrows, since 1 Dec 2026), then
   `overflow-x-auto rounded-xl border` table (the viewer's own part cells, not the date, get a 2px
   soft orange (orange-300 at 70%) inset border; root and developers get it only on published rosters, not the roster editor; a 32px round eye button at the right end of
-  the filter row (black with a white eye when on, white with a black border and eye when off), shown at every width when the viewer is on the roster, turns it off and on, remembered per browser), `text-[13px]`, sticky
-  header. The **Service** chips are only the roster's own kinds of session, then Ad-hoc (Main: Sunday
+  the filter row (black with a white eye when on, white with a black border and eye when off), shown at every width when the viewer is on the roster, turns it off and on, remembered per browser; just left of it, 8px apart, a matching round person button shows only the viewer's own sessions, off each time the page opens (28 Dec 2026, owner's request)), `text-[13px]`, sticky
+  header. Date is followed by a **Rehearsal** column ("Tue 1 Dec", "–" for none; left out when no session shown has a rehearsal, e.g. media crews),
+  then Service, with short names: "EM Sun Svc", "CM Sun Svc", "EM PnP", "CM PnP" (28 Dec 2026, owner's request). The **Service** chips are only the roster's own kinds of session, then Ad-hoc (Main: Sunday
   service, P&P, Ad-hoc; Youth: Saturday service, Ad-hoc); Ministry only when it has EM or CM
   sessions. **Phones (below 640px)**: the Ministry and Service chips are one `h-10` "Filter"
   dropdown (tick boxes under Ministry and Service, at least one on in each; plain border, never
